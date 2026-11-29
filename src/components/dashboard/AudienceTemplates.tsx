@@ -19,6 +19,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { CampaignSearchSelect } from './CampaignSearchSelect';
 import { useAudienceTemplates, AudienceTemplate, SyncResult } from '@/hooks/useAudienceTemplates';
+import { TargetingChangeReport } from './TargetingChangeReport';
 import { BulkFacetImportDialog } from './BulkFacetImportDialog';
 import type { TargetingEntity } from '@/hooks/useSavedAudiences';
 
@@ -313,6 +314,12 @@ export function AudienceTemplates({ accessToken, selectedAccount, campaigns, can
     const setter = bucket === 'include' ? setInclude : setExclude;
     const list = bucket === 'include' ? include : exclude;
     if (list.some((x) => x.urn === e.urn)) return;
+    // A value can't be both included and excluded: adding it here moves it.
+    const other = bucket === 'include' ? exclude : include;
+    if (other.some((x) => x.urn === e.urn)) {
+      (bucket === 'include' ? setExclude : setInclude)(other.filter((x) => x.urn !== e.urn));
+      toast({ title: `Moved to ${bucket}`, description: `${e.name} was removed from ${bucket === 'include' ? 'exclusions' : 'inclusions'}.` });
+    }
     setter([...list, e]);
   };
 
@@ -324,8 +331,17 @@ export function AudienceTemplates({ accessToken, selectedAccount, campaigns, can
       toast({ title: 'Already added', description: 'All of those values are in the list.' });
       return;
     }
+    const freshUrns = new Set(fresh.map((e) => e.urn));
+    const other = to === 'include' ? exclude : include;
+    const moved = other.filter((x) => freshUrns.has(x.urn));
+    if (moved.length) (to === 'include' ? setExclude : setInclude)(other.filter((x) => !freshUrns.has(x.urn)));
     (to === 'include' ? setInclude : setExclude)([...list, ...fresh]);
-    toast({ title: `Added ${fresh.length} to ${to}` });
+    toast({
+      title: `Added ${fresh.length} to ${to}`,
+      description: moved.length
+        ? `${moved.length} moved from ${to === 'include' ? 'exclusions' : 'inclusions'}: ${moved.map((x) => x.name).join(', ')}`
+        : undefined,
+    });
   };
 
 
@@ -868,21 +884,14 @@ export function AudienceTemplates({ accessToken, selectedAccount, campaigns, can
             )}
 
             {syncResults && syncResults.length > 0 && (
-              <div className="rounded-lg border border-border p-3 text-xs">
-                {syncResults.map((r) => (
-                  <div key={r.campaignId} className="flex gap-2 py-0.5">
-                    {r.success ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />
-                    ) : (
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />
-                    )}
-                    <span className="font-medium">
-                      {campaigns.find((c) => c.id === r.campaignId)?.name || r.campaignId}
-                    </span>
-                    <span className="text-muted-foreground">{r.message}</span>
-                  </div>
-                ))}
-              </div>
+              <TargetingChangeReport
+                rows={syncResults}
+                title="Sync result"
+                mode="replace"
+                campaignName={(id) => campaigns.find((c) => c.id === id)?.name || id}
+                nameFor={(urn) => [...include, ...exclude].find((e) => e.urn === urn)?.name || urn.split(':').pop() || urn}
+                onDismiss={() => setSyncResults(null)}
+              />
             )}
           </CardContent>
         </Card>

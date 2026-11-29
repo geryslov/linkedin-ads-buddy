@@ -6,7 +6,7 @@ import { createCreativeReader, CREATIVE_READ_VERSION, metadataCopy } from './cre
 import { isInMailRef, readInMailContent, type MessageAdContent } from './message-ad-content.ts';
 import { fetchCompetitorAds } from './ad-library.ts';
 import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, resolveLeadOrg } from './account-intel.ts';
-import { targetingCompatibilityError } from './targeting-compatibility.ts';
+import { targetingCompatibilityError, resolveTargetingConflicts, type TargetingMove } from './targeting-compatibility.ts';
 import { createCompanyAudience, getCompanyAudience } from './audiences.ts';
 
 const corsHeaders = {
@@ -9559,7 +9559,7 @@ serve(async (req) => {
         }
         
         type FacetStat = { facet: string; existing: number; requested: number; willAdd: number; total: number; room: number; overLimit: boolean; dropped: number };
-        const results: { campaignId: string; success: boolean; message: string; errorCode?: string; accountId?: string; facets?: FacetStat[] }[] = [];
+        const results: { campaignId: string; success: boolean; message: string; errorCode?: string; accountId?: string; facets?: FacetStat[]; moves?: TargetingMove[]; rejectedFacets?: string[] }[] = [];
         
         for (const currentCampaignId of idsToUpdate) {
           try {
@@ -9719,7 +9719,7 @@ serve(async (req) => {
 
             // Build the criteria from an arbitrary subset of the requested facets, so a
             // LinkedIn rejection can be narrowed down to the exact offending facet.
-            const buildCriteria = (payload: Array<[string, string[]]>): any => {
+            const buildBaseCriteria = (payload: Array<[string, string[]]>): any => {
               if (mode === 'exclude') {
                 // EXCLUDE MODE — leave include untouched, merge into exclusion facets (single OR map).
                 const existingExcludeOr: Record<string, string[]> = existingTargeting?.exclude?.or || {};
@@ -9813,6 +9813,13 @@ serve(async (req) => {
                 exclude: { ...existingTargeting?.exclude, or: existingTargeting?.exclude?.or || {} }
               };
             };
+            // Including something that is excluded (or the reverse) moves it to the
+            // requested side instead of conflicting; the move is reported per campaign.
+            const conflictDirection: 'include' | 'exclude' = (mode === 'exclude' || mode === 'replace_exclude') ? 'exclude' : 'include';
+            const buildCriteria = (payload: Array<[string, string[]]>): any =>
+              resolveTargetingConflicts(buildBaseCriteria(payload), payload, conflictDirection).criteria;
+            const movesFor = (payload: Array<[string, string[]]>): TargetingMove[] =>
+              resolveTargetingConflicts(buildBaseCriteria(payload), payload, conflictDirection).moves;
 
             const compatibilityError = targetingCompatibilityError(buildCriteria(facetPayload));
             if (compatibilityError) {
@@ -9830,6 +9837,7 @@ serve(async (req) => {
                 errorCode: offenders.length ? 'FACET_LIMIT_EXCEEDED' : undefined,
                 accountId: derivedAccountId,
                 facets: facetStats,
+                moves: movesFor(facetPayload),
                 message: offenders.length
                   ? offenders.map((s) => `${facetLabel(s.facet)}: ${s.existing} existing + ${s.willAdd} new = ${s.total} (max ${MAX_FACET_VALUES}, room for ${s.room})`).join('; ')
                   : 'Fits within LinkedIn limits',
@@ -9870,6 +9878,7 @@ serve(async (req) => {
             };
 
             let attempt = await applyCriteria(facetPayload);
+            let appliedPayload: Array<[string, string[]]> = facetPayload;
             const rejectedFacets: string[] = [];
 
             // LinkedIn answers one unacceptable value with a 400 on the WHOLE criteria, so a
@@ -9893,6 +9902,7 @@ serve(async (req) => {
                 lastAttempt = await applyCriteria(accepted);
               }
               if (accepted.length) attempt = lastAttempt;
+              appliedPayload = accepted;
             }
 
             const updateResponse = { ok: attempt.ok, status: attempt.status };
@@ -9905,7 +9915,10 @@ serve(async (req) => {
                 campaignId: currentCampaignId, 
                 success: true, 
                 message: rejectedFacets.length ? `Partially updated.${rejectedNote}` : 'Updated',
-                accountId: derivedAccountId 
+                accountId: derivedAccountId,
+                facets: facetStats.filter((st) => appliedPayload.some(([f]) => f === st.facet)),
+                moves: movesFor(appliedPayload),
+                rejectedFacets: rejectedFacets.length ? rejectedFacets : undefined,
               });
             } else {
               const errorText = attempt.text;
@@ -9976,7 +9989,8 @@ serve(async (req) => {
                 success: false, 
                 message: errorMessage,
                 errorCode,
-                accountId: derivedAccountId
+                accountId: derivedAccountId,
+                facets: facetStats,
               });
             }
           } catch (err) {

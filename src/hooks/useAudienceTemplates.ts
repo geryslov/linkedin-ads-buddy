@@ -37,6 +37,8 @@ export interface SyncResult {
     overLimit: boolean;
     dropped: number;
   }>;
+  moves?: Array<{ facet: string; urns: string[]; from: 'include' | 'exclude'; to: 'include' | 'exclude' }>;
+  rejectedFacets?: string[];
 }
 
 /** Legacy short kinds → full LinkedIn facet URNs (older templates have no `facet` field). */
@@ -269,7 +271,13 @@ export function useAudienceTemplates(accountId: string | null) {
             byId.set(r.campaignId, {
               campaignId: r.campaignId,
               success: (prev?.success ?? true) && r.success,
-              message: [prev?.message, r.message].filter(Boolean).join(' · '),
+              errorCode: prev?.success === false ? prev.errorCode : r.errorCode,
+              message: [prev?.message, r.message].filter((m) => m && m !== 'Updated').join(' · ') || 'Updated',
+              facets: [...(prev?.facets || []), ...(r.facets || [])],
+              moves: [...(prev?.moves || []), ...(r.moves || [])],
+              rejectedFacets: [...(prev?.rejectedFacets || []), ...(r.rejectedFacets || [])].length
+                ? [...(prev?.rejectedFacets || []), ...(r.rejectedFacets || [])]
+                : undefined,
             });
           });
           results = Array.from(byId.values());

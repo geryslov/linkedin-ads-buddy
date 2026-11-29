@@ -18,6 +18,7 @@ import { useSavedAudiences, TargetingEntity } from '@/hooks/useSavedAudiences';
 import { SaveAudienceDialog } from './SaveAudienceDialog';
 import { BulkImportDialog } from './BulkImportDialog';
 import { CampaignSearchSelect } from './CampaignSearchSelect';
+import { TargetingChangeReport, describeMove, type TargetingMove } from './TargetingChangeReport';
 import {
   Search,
   Plus,
@@ -89,6 +90,8 @@ interface TargetingUpdateResult {
   errorCode?: string;
   accountId?: string;
   facets?: FacetStat[];
+  moves?: TargetingMove[];
+  rejectedFacets?: string[];
 }
 
 const facetLabel = (facet: string) => {
@@ -132,6 +135,8 @@ export function CampaignTargetingEditor({
   // LinkedIn caps each targeting facet at 100 values per campaign — capacity UX
   const [fillToLimit, setFillToLimit] = useState(false);
   const [applyResults, setApplyResults] = useState<TargetingUpdateResult[] | null>(null);
+  // Snapshot of names + mode at apply time: the selection is cleared after a successful run.
+  const [reportContext, setReportContext] = useState<{ names: Record<string, string>; mode: 'add' | 'replace' | 'exclude' }>({ names: {}, mode: 'add' });
   const [preflight, setPreflight] = useState<TargetingUpdateResult[] | null>(null);
   const [isPreflighting, setIsPreflighting] = useState(false);
   const [showPreflightDetail, setShowPreflightDetail] = useState(false);
@@ -597,17 +602,12 @@ export function CampaignTargetingEditor({
 
   const overLimitPreflight = (preflight || []).filter(r => r.errorCode === 'FACET_LIMIT_EXCEEDED');
   const compatibilityPreflight = (preflight || []).filter(r => r.errorCode === 'INCOMPATIBLE_TARGETING_COMBINATION');
+  const movePreflight = (preflight || []).filter(r => r.moves?.length);
+  const selectionName = useCallback(
+    (urn: string) => selectedEntities.find(e => e.urn === urn)?.name || urn.split(':').pop() || urn,
+    [selectedEntities]
+  );
 
-  const copyReport = useCallback((rows: TargetingUpdateResult[]) => {
-    const text = rows
-      .map(r => {
-        const status = r.success ? 'UPDATED' : r.errorCode === 'FACET_LIMIT_EXCEEDED' ? 'SKIPPED (over limit)' : 'FAILED';
-        return `${status}\t${campaignName(r.campaignId)}\t${r.message}`;
-      })
-      .join('\n');
-    navigator.clipboard.writeText(text);
-    toast({ title: 'Report copied', description: `${rows.length} row(s) copied to clipboard.` });
-  }, [campaignName, toast]);
 
 
   const handleApplyTargeting = async () => {
@@ -632,6 +632,10 @@ export function CampaignTargetingEditor({
     
     setIsUpdating(true);
     setApplyResults(null);
+    setReportContext({
+      names: Object.fromEntries(selectedEntities.map(e => [e.urn, e.name])),
+      mode: updateMode === 'append' ? 'add' : updateMode,
+    });
 
     try {
       // NOTE: accountId is no longer sent - backend derives it from campaign
@@ -662,7 +666,7 @@ export function CampaignTargetingEditor({
       if (successCount === totalCount) {
         toast({ 
           title: 'Targeting Updated', 
-          description: `Successfully ${updateMode === 'append' ? 'added' : updateMode === 'exclude' ? 'excluded' : 'replaced'} targeting on ${successCount} campaign(s).`,
+          description: `Successfully ${updateMode === 'append' ? 'added' : updateMode === 'exclude' ? 'excluded' : 'replaced'} targeting on ${successCount} campaign(s).${results.some(r => r.moves?.length) ? ` Values moved between inclusions and exclusions on ${results.filter(r => r.moves?.length).length} — see the report.` : ''}`,
         });
         clearSelection();
         setSelectedCampaignIds([]);
@@ -893,43 +897,34 @@ export function CampaignTargetingEditor({
               </div>
             )}
 
+            {!isPreflighting && movePreflight.length > 0 && (
+              <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                <p className="font-medium">
+                  {movePreflight.length} of {selectedCampaignIds.length} campaigns already have some of these values on the opposite side.
+                  They'll be moved — no conflict.
+                </p>
+                <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-muted-foreground">
+                  {movePreflight.map(r => (
+                    <li key={r.campaignId}>
+                      <span className="font-medium text-foreground">{campaignName(r.campaignId)}</span>
+                      {' — '}
+                      {(r.moves || []).map(m => describeMove(m, selectionName)).join('; ')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* ── PER-CAMPAIGN RESULT REPORT ── */}
             {applyResults && applyResults.length > 0 && (
-              <div className="mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-semibold">
-                    Result — {applyResults.filter(r => r.success).length} updated
-                    {applyResults.some(r => r.errorCode === 'FACET_LIMIT_EXCEEDED') && `, ${applyResults.filter(r => r.errorCode === 'FACET_LIMIT_EXCEEDED').length} skipped`}
-                    {applyResults.some(r => !r.success && r.errorCode !== 'FACET_LIMIT_EXCEEDED') && `, ${applyResults.filter(r => !r.success && r.errorCode !== 'FACET_LIMIT_EXCEEDED').length} failed`}
-                  </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => copyReport(applyResults)}>
-                      Copy report
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setApplyResults(null)}>
-                      Dismiss
-                    </Button>
-                  </div>
-                </div>
-                <ScrollArea className="max-h-48">
-                  <ul className="space-y-1 pr-2">
-                    {applyResults.map(r => {
-                      const skipped = r.errorCode === 'FACET_LIMIT_EXCEEDED';
-                      const tone = r.success
-                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                        : skipped
-                          ? 'text-amber-800 bg-amber-50 border-amber-200'
-                          : 'text-destructive bg-destructive/5 border-destructive/20';
-                      return (
-                        <li key={r.campaignId} className={`rounded-md border px-2 py-1.5 text-xs leading-snug ${tone}`}>
-                          <span className="font-medium">{campaignName(r.campaignId)}</span>
-                          {' — '}
-                          {r.success ? 'Updated' : skipped ? r.message : r.message}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </ScrollArea>
+              <div className="mt-3">
+                <TargetingChangeReport
+                  rows={applyResults}
+                  campaignName={campaignName}
+                  nameFor={(urn) => reportContext.names[urn] || urn.split(':').pop() || urn}
+                  mode={reportContext.mode}
+                  onDismiss={() => setApplyResults(null)}
+                />
               </div>
             )}
           </CardContent>

@@ -109,6 +109,8 @@ Groups and items:
 
 Campaign Editor preflight and writes reject separate Company names AND Company size/Industry include clauses with a clear compatibility message, leaving existing filters unchanged. Failed updates retain the per-campaign result report instead of throwing away details for an aggregate toast.
 
+Include/exclude conflicts never fail: in every targeting write (`update_campaign_targeting` / preflight, all modes, used by Campaign Editor, Audience Templates and MCP) a value being included is removed from that campaign's exclusions and a value being excluded is removed from its inclusions (`resolveTargetingConflicts` in `targeting-compatibility.ts`; an emptied include clause is dropped). Each result carries `moves`, the preflight warns before applying, and the Audience Templates editor moves a value between its own Include/Exclude lists the same way. Results render in the shared [TargetingChangeReport](src/components/dashboard/TargetingChangeReport.tsx): every campaign, per-facet changes, moved values by name, status filters, copy-to-spreadsheet and CSV download.
+
 - **AI chat** — [AgenticChatDrawer](src/components/dashboard/AgenticChatDrawer.tsx), global drawer with tool-calling
 - **AI analysis panel** — [AIAnalysisPanel](src/components/dashboard/AIAnalysisPanel.tsx) + [useAIAnalysis](src/hooks/useAIAnalysis.ts)
 - **Custom fields** — [CustomFieldEditor](src/components/dashboard/CustomFieldEditor.tsx), per campaign / campaign group
