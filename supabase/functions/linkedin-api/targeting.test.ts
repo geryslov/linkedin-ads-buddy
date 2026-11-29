@@ -60,3 +60,34 @@ describe('Company targeting compatibility', () => {
     expect(criteria.include).toEqual(original.include);
   });
 });
+describe('Country targeting in the Campaign Editor', () => {
+  const locationFacet = 'urn:li:adTargetingFacet:locations';
+  const industryFacet = 'urn:li:adTargetingFacet:industries';
+  const usa = 'urn:li:geo:103644278';
+  const germany = 'urn:li:geo:101282230';
+  const israel = 'urn:li:geo:101620260';
+  const base = () => ({ include: { and: [
+    { or: { [locationFacet]: [usa] } },
+    { or: { [titlesFacet]: ['urn:li:title:1'] } },
+  ] } });
+
+  test('Include (Add) widens the existing country list instead of narrowing it', () => {
+    const criteria = build('append', base(), employerFacet, industryFacet, [[locationFacet, [germany]]]);
+    expect(criteria.include.and).toHaveLength(2);
+    expect(criteria.include.and[0].or[locationFacet]).toEqual([usa, germany]);
+  });
+
+  test('Exclude adds countries to exclusions and leaves included countries alone', () => {
+    const criteria = build('exclude', base(), employerFacet, industryFacet, [[locationFacet, [israel]]]);
+    expect(criteria.exclude.or[locationFacet]).toEqual([israel]);
+    expect(criteria.include.and[0].or[locationFacet]).toEqual([usa]);
+  });
+
+  test('Replace swaps the country list and keeps other targeting', () => {
+    const criteria = build('replace', base(), employerFacet, industryFacet, [[locationFacet, [germany]]]);
+    const locClauses = criteria.include.and.filter((c: any) => c.or[locationFacet]);
+    expect(locClauses).toHaveLength(1);
+    expect(locClauses[0].or[locationFacet]).toEqual([germany]);
+    expect(criteria.include.and.some((c: any) => c.or[titlesFacet])).toBe(true);
+  });
+});

@@ -39,7 +39,10 @@ import {
   Info,
   Megaphone,
   Factory,
+  Globe,
 } from 'lucide-react';
+
+const LOCATION_FACET = 'urn:li:adTargetingFacet:locations';
 
 interface Campaign {
   id: string;
@@ -112,7 +115,7 @@ export function CampaignTargetingEditor({
   const { toast } = useToast();
   
   // Search state
-  const [searchType, setSearchType] = useState<'titles' | 'skills' | 'companies' | 'industries'>('titles');
+  const [searchType, setSearchType] = useState<'titles' | 'skills' | 'companies' | 'industries' | 'locations'>('titles');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<TargetingEntity[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -146,6 +149,7 @@ export function CampaignTargetingEditor({
   const [showBulkSkillsImport, setShowBulkSkillsImport] = useState(false);
   const [showBulkCompanyImport, setShowBulkCompanyImport] = useState(false);
   const [showBulkIndustryImport, setShowBulkIndustryImport] = useState(false);
+  const [showBulkLocationImport, setShowBulkLocationImport] = useState(false);
 
   // Skill suggestions
   const [skillSuggestions, setSkillSuggestions] = useState<TargetingEntity[]>([]);
@@ -203,12 +207,16 @@ export function CampaignTargetingEditor({
           ? 'search_skills'
           : searchType === 'companies'
             ? 'search_companies'
-            : 'search_industries';
+            : searchType === 'locations'
+              ? 'search_targeting_entities'
+              : 'search_industries';
       const { data, error } = await supabase.functions.invoke('linkedin-api', {
         body: { 
           action, 
           accessToken,
-          params: { query: searchQuery.trim() }
+          params: searchType === 'locations'
+            ? { facet: LOCATION_FACET, query: searchQuery.trim() }
+            : { query: searchQuery.trim() }
         }
       });
       
@@ -220,12 +228,14 @@ export function CampaignTargetingEditor({
           ? data.skills
           : searchType === 'companies'
             ? data.companies
-            : data.industries;
+            : searchType === 'locations'
+              ? data.entities
+              : data.industries;
       const entities: TargetingEntity[] = (items || []).map((item: any) => ({
         id: item.id,
         urn: item.urn,
         name: item.name,
-        type: searchType === 'titles' ? 'title' : searchType === 'skills' ? 'skill' : searchType === 'companies' ? 'company' : 'industry',
+        type: searchType === 'titles' ? 'title' : searchType === 'skills' ? 'skill' : searchType === 'companies' ? 'company' : searchType === 'locations' ? 'location' : 'industry',
         targetable: item.targetable,
       }));
       
@@ -324,11 +334,11 @@ export function CampaignTargetingEditor({
   // query longer than 100 chars — so resolve one name at a time, a few in parallel.
   const resolveEntityList = async (
     names: string[],
-    kind: 'companies' | 'industries',
+    kind: 'companies' | 'industries' | 'locations',
   ): Promise<{ results: TargetingEntity[]; notFound: string[] }> => {
     if (!accessToken) return { results: [], notFound: names };
-    const action = kind === 'companies' ? 'search_companies' : 'search_industries';
-    const key = kind;
+    const action = kind === 'companies' ? 'search_companies' : kind === 'locations' ? 'search_targeting_entities' : 'search_industries';
+    const key = kind === 'locations' ? 'entities' : kind;
     const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
     const found: TargetingEntity[] = [];
     const missing: string[] = [];
@@ -336,7 +346,13 @@ export function CampaignTargetingEditor({
 
     const lookup = async (name: string) => {
       const { data, error } = await supabase.functions.invoke('linkedin-api', {
-        body: { action, accessToken, params: { query: name.slice(0, 90) } },
+        body: {
+          action,
+          accessToken,
+          params: kind === 'locations'
+            ? { facet: LOCATION_FACET, query: name.slice(0, 90) }
+            : { query: name.slice(0, 90) },
+        },
       });
       if (error) throw error;
       const list = (data?.[key] || data?.results || []) as TargetingEntity[];
@@ -362,7 +378,7 @@ export function CampaignTargetingEditor({
       for (const { n, hit } of settled) {
         if (hit && !seen.has(hit.urn)) {
           seen.add(hit.urn);
-          found.push({ ...hit, type: kind === 'companies' ? 'company' : 'industry' });
+          found.push({ ...hit, type: kind === 'companies' ? 'company' : kind === 'locations' ? 'location' : 'industry' });
         } else if (!hit) {
           missing.push(n);
         }
@@ -535,6 +551,12 @@ export function CampaignTargetingEditor({
     skillUrns: selectedEntities.filter(e => e.type === 'skill').map(e => e.urn),
     companyUrns: selectedEntities.filter(e => e.type === 'company').map(e => e.urn),
     industryUrns: selectedEntities.filter(e => e.type === 'industry').map(e => e.urn),
+    // Countries/locations ride the generic facet map; the backend merges them
+    // into the campaign's existing location facet (Add) or its exclusions.
+    facets: (() => {
+      const locs = selectedEntities.filter(e => e.type === 'location').map(e => e.urn);
+      return locs.length ? { [LOCATION_FACET]: locs } : {};
+    })(),
   }), [selectedEntities]);
 
   // ── Capacity pre-check: read-only, runs before the user clicks Apply ──
@@ -696,6 +718,7 @@ export function CampaignTargetingEditor({
   const skillCount = selectedEntities.filter(e => e.type === 'skill').length;
   const companyCount = selectedEntities.filter(e => e.type === 'company').length;
   const industryCount = selectedEntities.filter(e => e.type === 'industry').length;
+  const locationCount = selectedEntities.filter(e => e.type === 'location').length;
 
   const formatAudienceSize = (n: number) => {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -935,6 +958,8 @@ export function CampaignTargetingEditor({
                           ? <><Sparkles className="h-3.5 w-3.5 text-purple-500" /><span>Skills</span></>
                           : searchType === 'companies'
                             ? <><Building2 className="h-3.5 w-3.5 text-emerald-600" /><span>Companies</span></>
+                            : searchType === 'locations'
+                            ? <><Globe className="h-3.5 w-3.5 text-sky-600" /><span>Countries</span></>
                             : <><Factory className="h-3.5 w-3.5 text-amber-600" /><span>Industries</span></>
                       }
                       <ChevronDown className="h-3.5 w-3.5 text-muted-foreground ml-auto" />
@@ -953,11 +978,14 @@ export function CampaignTargetingEditor({
                     <DropdownMenuItem onClick={() => { setSearchType('industries'); setSearchResults([]); }} className="gap-2">
                       <Factory className="h-4 w-4 text-amber-600" /> Industries
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => { setSearchType('locations'); setSearchResults([]); }} className="gap-2">
+                      <Globe className="h-4 w-4 text-sky-600" /> Countries &amp; Locations
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
 
                 <Input
-                  placeholder={`Search ${searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'company names' : 'industries'}…`}
+                  placeholder={`Search ${searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'company names' : searchType === 'locations' ? 'countries, regions or cities' : 'industries'}…`}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyPress={handleKeyPress}
@@ -978,6 +1006,7 @@ export function CampaignTargetingEditor({
                         if (searchType === 'titles') setShowBulkImport(true);
                         else if (searchType === 'skills') setShowBulkSkillsImport(true);
                         else if (searchType === 'companies') setShowBulkCompanyImport(true);
+                        else if (searchType === 'locations') setShowBulkLocationImport(true);
                         else setShowBulkIndustryImport(true);
                       }}
                     >
@@ -985,7 +1014,7 @@ export function CampaignTargetingEditor({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {`Bulk import ${searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'companies' : 'industries'}`}
+                    {`Bulk import ${searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'companies' : searchType === 'locations' ? 'countries' : 'industries'}`}
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -1024,6 +1053,8 @@ export function CampaignTargetingEditor({
                               ? <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-purple-500'}`} />
                               : entity.type === 'company'
                                 ? <Building2 className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-emerald-600'}`} />
+                                : entity.type === 'location'
+                                ? <Globe className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-sky-600'}`} />
                                 : <Factory className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-amber-600'}`} />
                           }
                           <span className="flex-1 truncate">{entity.name}</span>
@@ -1038,7 +1069,7 @@ export function CampaignTargetingEditor({
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8">
                     <Search className="h-8 w-8 mb-2 opacity-20" />
-                    <p className="text-sm">Search {searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'companies' : 'industries'} above</p>
+                    <p className="text-sm">Search {searchType === 'titles' ? 'job titles' : searchType === 'skills' ? 'skills' : searchType === 'companies' ? 'companies' : searchType === 'locations' ? 'countries' : 'industries'} above</p>
                   </div>
                 )}
               </ScrollArea>
@@ -1181,6 +1212,23 @@ export function CampaignTargetingEditor({
                           </div>
                         </div>
                       )}
+                      {locationCount > 0 && (
+                        <div>
+                          <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
+                            <Globe className="h-3 w-3 text-sky-600" /> Countries &amp; Locations ({locationCount})
+                          </p>
+                          <div className="space-y-1">
+                            {selectedEntities.filter(e => e.type === 'location').map(entity => (
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-100 group hover:border-sky-200 transition-colors">
+                                <span className="flex-1 text-xs text-sky-800 truncate font-medium">{entity.name}</span>
+                                <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {skillCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
@@ -1257,6 +1305,7 @@ export function CampaignTargetingEditor({
         <BulkImportDialog open={showBulkSkillsImport} onOpenChange={setShowBulkSkillsImport} onResolve={handleBulkSkillsResolve} onAddToSelection={addMultipleToSelection} type="skills" />
         <BulkImportDialog open={showBulkCompanyImport} onOpenChange={setShowBulkCompanyImport} onResolve={(n) => resolveEntityList(n, 'companies')} onAddToSelection={addMultipleToSelection} type="companies" />
         <BulkImportDialog open={showBulkIndustryImport} onOpenChange={setShowBulkIndustryImport} onResolve={(n) => resolveEntityList(n, 'industries')} onAddToSelection={addMultipleToSelection} type="industries" />
+        <BulkImportDialog open={showBulkLocationImport} onOpenChange={setShowBulkLocationImport} onResolve={(n) => resolveEntityList(n, 'locations')} onAddToSelection={addMultipleToSelection} type="locations" />
       </div>
     </TooltipProvider>
   );

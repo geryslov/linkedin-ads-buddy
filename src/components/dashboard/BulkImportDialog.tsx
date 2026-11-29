@@ -29,7 +29,7 @@ interface BulkImportDialogProps {
   onOpenChange: (open: boolean) => void;
   onResolve: (names: string[]) => Promise<{ results: TargetingEntity[]; notFound: string[] }>;
   onAddToSelection: (entities: TargetingEntity[]) => void;
-  type?: 'titles' | 'skills' | 'companies' | 'industries';
+  type?: 'titles' | 'skills' | 'companies' | 'industries' | 'locations';
 }
 
 const COPY = {
@@ -52,6 +52,11 @@ const COPY = {
     label: 'Industry',
     plural: 'Industries',
     placeholder: 'Banking\nInsurance\nHospitals and Health Care\nSoftware Development',
+  },
+  locations: {
+    label: 'Country',
+    plural: 'Countries',
+    placeholder: 'United States\nUnited Kingdom\nGermany\nIsrael',
   },
 } as const;
 
