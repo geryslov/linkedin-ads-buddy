@@ -8,6 +8,7 @@ import { fetchCompetitorAds } from './ad-library.ts';
 import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, resolveLeadOrg } from './account-intel.ts';
 import { targetingCompatibilityError, resolveTargetingConflicts, type TargetingMove } from './targeting-compatibility.ts';
 import { createCompanyAudience, getCompanyAudience } from './audiences.ts';
+import { fetchAccountLists } from './account-lists.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -1357,6 +1358,15 @@ serve(async (req) => {
         return new Response(JSON.stringify(analytics), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
+      }
+
+      case 'get_account_targeting_lists': {
+        try {
+          const result = await fetchAccountLists(accessToken, params?.accountId, LINKEDIN_VERSION);
+          return new Response(JSON.stringify(result), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
       }
 
       case 'get_audiences': {

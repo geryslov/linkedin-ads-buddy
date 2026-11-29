@@ -18,6 +18,7 @@ import { useSavedAudiences, TargetingEntity } from '@/hooks/useSavedAudiences';
 import { SaveAudienceDialog } from './SaveAudienceDialog';
 import { BulkImportDialog } from './BulkImportDialog';
 import { CampaignSearchSelect } from './CampaignSearchSelect';
+import { AccountListPicker } from './AccountListPicker';
 import { TargetingChangeReport, describeMove, type TargetingMove } from './TargetingChangeReport';
 import {
   Search,
@@ -155,6 +156,7 @@ export function CampaignTargetingEditor({
   const [showBulkCompanyImport, setShowBulkCompanyImport] = useState(false);
   const [showBulkIndustryImport, setShowBulkIndustryImport] = useState(false);
   const [showBulkLocationImport, setShowBulkLocationImport] = useState(false);
+  const [showAccountLists, setShowAccountLists] = useState(false);
 
   // Skill suggestions
   const [skillSuggestions, setSkillSuggestions] = useState<TargetingEntity[]>([]);
@@ -177,6 +179,13 @@ export function CampaignTargetingEditor({
       fetchAudiences();
     }
   }, [selectedAccount, fetchAudiences]);
+
+  useEffect(() => {
+    setSelectedEntities([]);
+    setSelectedCampaignIds([]);
+    setApplyResults(null);
+    setPreflight(null);
+  }, [selectedAccount]);
 
   // Note: mode is always user-controlled. "Add" merges companies/industries into the
   // campaign's existing facet as an OR (widening the audience), so a one-off company
@@ -559,8 +568,12 @@ export function CampaignTargetingEditor({
     // Countries/locations ride the generic facet map; the backend merges them
     // into the campaign's existing location facet (Add) or its exclusions.
     facets: (() => {
-      const locs = selectedEntities.filter(e => e.type === 'location').map(e => e.urn);
-      return locs.length ? { [LOCATION_FACET]: locs } : {};
+      const facets: Record<string, string[]> = {};
+      for (const entity of selectedEntities) {
+        const facet = entity.facet || (entity.type === 'location' ? LOCATION_FACET : undefined);
+        if (facet) (facets[facet] ||= []).push(entity.urn);
+      }
+      return facets;
     })(),
   }), [selectedEntities]);
 
@@ -723,6 +736,7 @@ export function CampaignTargetingEditor({
   const companyCount = selectedEntities.filter(e => e.type === 'company').length;
   const industryCount = selectedEntities.filter(e => e.type === 'industry').length;
   const locationCount = selectedEntities.filter(e => e.type === 'location').length;
+  const listEntities = selectedEntities.filter(e => e.type === 'audienceMatchingSegments');
 
   const formatAudienceSize = (n: number) => {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -941,6 +955,10 @@ export function CampaignTargetingEditor({
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4 space-y-4">
+
+              <Button variant="outline" onClick={() => setShowAccountLists(true)} disabled={!selectedAccount || !accessToken || isUpdating}>
+                <FolderOpen className="mr-2 h-4 w-4" />Account lists
+              </Button>
 
               {/* Search row */}
               <div className="flex gap-2">
@@ -1224,6 +1242,17 @@ export function CampaignTargetingEditor({
                           </div>
                         </div>
                       )}
+                      {listEntities.length > 0 && (
+                        <div>
+                          <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}><FolderOpen className="h-3 w-3" />Account lists ({listEntities.length})</p>
+                          <div className="space-y-1">
+                            {listEntities.map(entity => <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted border border-border">
+                              <span className="flex-1 min-w-0 text-xs font-medium break-words">{entity.name}</span>
+                              <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label={`Remove ${entity.name}`} onClick={() => removeFromSelection(entity.urn)}><X className="h-3 w-3" /></Button>
+                            </div>)}
+                          </div>
+                        </div>
+                      )}
                       {skillCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
@@ -1295,6 +1324,7 @@ export function CampaignTargetingEditor({
         </div>
 
         {/* Dialogs */}
+        <AccountListPicker open={showAccountLists} onOpenChange={setShowAccountLists} accountId={selectedAccount} accessToken={accessToken} mode={updateMode} onSelect={(entities, mode) => { addMultipleToSelection(entities); setUpdateMode(mode); }} />
         <SaveAudienceDialog open={showSaveDialog} onOpenChange={setShowSaveDialog} onSave={handleSaveAudience} isLoading={isSaving} />
         <BulkImportDialog open={showBulkImport} onOpenChange={setShowBulkImport} onResolve={handleBulkResolve} onAddToSelection={addMultipleToSelection} type="titles" />
         <BulkImportDialog open={showBulkSkillsImport} onOpenChange={setShowBulkSkillsImport} onResolve={handleBulkSkillsResolve} onAddToSelection={addMultipleToSelection} type="skills" />

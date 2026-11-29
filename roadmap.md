@@ -1,4 +1,6 @@
 # Creative API update
+- [x] Add account-specific contact/company/third-party list picker; 27 checks passed, desktop/phone popup checked with fixtures, and linkedin-api deployed.
+- [ ] Verify real account lists and a live targeting edit; blocked by no available LinkedIn session.
 - [x] Upgrade creative reads to 202610 metadata with bounded requests and fallbacks.
 - [x] Run creative regression checks and deploy only linkedin-api (11 passed; live validation response confirmed).
 - [ ] Verify live creative data; blocked by no available LinkedIn session. Account access remains unverified.

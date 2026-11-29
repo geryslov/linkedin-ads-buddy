@@ -94,6 +94,27 @@ describe('Country targeting in the Campaign Editor', () => {
   });
 });
 
+describe('Matched account list targeting', () => {
+  const facet = 'urn:li:adTargetingFacet:audienceMatchingSegments';
+  const industry = 'urn:li:adTargetingFacet:industries';
+  const first = 'urn:li:adSegment:1';
+  const second = 'urn:li:adSegment:2';
+  test('include widens the existing list and moves an excluded list into inclusions', () => {
+    const existing = { include: { and: [{ or: { [facet]: [first] } }] }, exclude: { or: { [facet]: [second] } } };
+    const { criteria, moves } = run('append', existing, employerFacet, industry, [[facet, [second]]]);
+    expect(criteria.include.and).toEqual([{ or: { [facet]: [first, second] } }]);
+    expect(criteria.exclude.or[facet]).toBeUndefined();
+    expect(moves).toEqual([{ facet, urns: [second], from: 'exclude', to: 'include' }]);
+  });
+  test('exclude moves included lists into exclusions and reports the move', () => {
+    const existing = { include: { and: [{ or: { [facet]: [first, second] } }] }, exclude: { or: {} } };
+    const { criteria, moves } = run('exclude', existing, employerFacet, industry, [[facet, [second]]]);
+    expect(criteria.include.and[0].or[facet]).toEqual([first]);
+    expect(criteria.exclude.or[facet]).toEqual([second]);
+    expect(moves).toEqual([{ facet, urns: [second], from: 'include', to: 'exclude' }]);
+  });
+});
+
 describe('Include/exclude conflicts move the value instead of failing', () => {
   const industryFacet = 'urn:li:adTargetingFacet:industries';
   const t1 = 'urn:li:title:1';
