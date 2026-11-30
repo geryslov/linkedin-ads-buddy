@@ -106,7 +106,7 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
   };
 
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
       <SegmentedControl size="sm" options={DAYS} value={days} onChange={setDays} />
       <Button size="sm" onClick={() => load(!!data)} disabled={loading || !accessToken || !selectedAccount}>
         {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -116,10 +116,10 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
   );
 
   const header = (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
+    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+      <div className="min-w-0 flex-1">
         <div className="text-xs text-muted-foreground">Pipelight × {accountName || selectedAccount || 'account'} · LinkedIn Ads · {range.start} → {range.end}</div>
-        {report && <h2 className="font-display text-xl md:text-2xl font-bold leading-tight mt-1">{report.headline.text}</h2>}
+        {report && <h2 className="font-display text-xl md:text-2xl font-medium leading-tight mt-1 max-w-4xl">{report.headline.text}</h2>}
       </div>
       {toolbar}
     </div>
@@ -182,10 +182,10 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
           { label: 'Saw 1 activity', value: pct(totals.singlePct), primary: true },
           { label: 'Saw 3+ activities', value: pct(totals.threePlusPct) },
         ].map((k) => (
-          <div key={k.label} title={k.hint} className={`rounded-xl border p-3 ${k.primary ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-border'}`}>
-            <div className={`text-[11px] ${k.primary ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{k.label}</div>
-            <div className="font-display text-2xl font-bold tabular-nums mt-0.5">{k.value}</div>
-            {k.sub && <div className="text-[11px] text-muted-foreground mt-0.5">{k.sub}</div>}
+          <div key={k.label} title={k.hint} className="rounded-xl border border-border bg-card p-4">
+            <div className="text-xs text-muted-foreground">{k.label}</div>
+            <div className={`font-display text-[28px] leading-none font-medium tabular-nums mt-2 ${k.primary ? 'text-primary' : ''}`}>{k.value}</div>
+            {k.sub && <div className="text-xs text-muted-foreground mt-2">{k.sub}</div>}
           </div>
         ))}
       </div>
@@ -204,10 +204,10 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
                 <div className="bg-foreground/80" style={{ width: `${(1 - t.onlyPct) * 100}%` }} title={`${num(t.reach - t.only)} also saw other activities`} />
                 <div className="bg-primary" style={{ width: `${t.onlyPct * 100}%` }} title={`${num(t.only)} saw only this`} />
               </div>
-              <div className="tabular-nums text-right whitespace-nowrap"><span className="font-medium">{num(t.reach)}</span> <span className={t.onlyPct >= 0.5 ? 'text-primary font-medium' : 'text-muted-foreground'}>{pct(t.onlyPct)} only</span></div>
+              <div className="tabular-nums text-right whitespace-nowrap"><span className="font-medium">{num(t.reach)}</span> <span className={t.onlyPct >= 0.5 ? 'font-medium' : 'text-muted-foreground'}>{pct(t.onlyPct)} only</span></div>
             </div>
           ))}
-          <div className="flex gap-4 text-[11px] text-muted-foreground pt-1">
+          <div className="flex gap-4 text-xs text-muted-foreground pt-1">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground/80" />Also saw others</span>
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" />Only this</span>
           </div>
@@ -246,7 +246,7 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
                   <div role="cell" className="px-2 py-2 text-right hidden lg:block">{t.avgTouches.toFixed(1)}</div>
                   <div role="cell" className="px-2 py-2 text-right hidden lg:block">{num(t.heavy)}</div>
                   <div role="cell" className="px-2 py-2 text-right hidden md:block">{num(t.clicks)}</div>
-                  <div role="cell" className="px-3 py-2 text-right whitespace-nowrap">{num(t.only)} <span className={t.onlyPct >= 0.5 ? 'text-primary font-semibold' : 'text-muted-foreground'}>{pct(t.onlyPct)}</span></div>
+                  <div role="cell" className="px-3 py-2 text-right whitespace-nowrap">{num(t.only)} <span className={t.onlyPct >= 0.5 ? 'font-medium' : 'text-muted-foreground'}>{pct(t.onlyPct)}</span></div>
                 </div>
                 {open && <div className="bg-secondary/20 px-3 py-3 border-t border-border/40"><TypeDrill t={t} nameOf={nameOf} /></div>}
               </Fragment>
@@ -279,7 +279,7 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
                       return i === j ? (
                         <td key={b.type} className="text-center text-muted-foreground rounded-md bg-muted/40 py-2">·</td>
                       ) : (
-                        <td key={b.type} className={`text-center tabular-nums rounded-md py-2 ${v > 0.5 ? 'text-white font-semibold' : ''}`}
+                        <td key={b.type} className={`text-center tabular-nums rounded-md py-2 ${v > 0.5 ? 'text-white' : ''}`}
                           style={{ background: `hsl(var(--primary) / ${(0.9 * v).toFixed(3)})` }}
                           title={`${pct(v)} of ${num(a.reach)} ${a.type} companies also saw ${b.type}`}>
                           {pct(v)}
@@ -335,17 +335,18 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
         ) : (
           <div className="divide-y divide-border/40">
             {matches.map((c) => (
-              <div key={c.urn} className="py-2 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-xs">
-                <div className="sm:w-56 min-w-0 shrink-0">
+              <div key={c.urn} className="py-2 grid grid-cols-1 sm:grid-cols-[minmax(0,14rem)_6rem_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4 text-xs">
+                <div className="min-w-0">
                   <div className="font-medium truncate" title={nameOf(c.urn)}>{nameOf(c.urn)}</div>
                   <div className="text-muted-foreground tabular-nums">{num(c.touches)} touches · {c.campaigns} campaign{c.campaigns === 1 ? '' : 's'}</div>
                 </div>
-                <div className="flex flex-wrap gap-1">
+                <MixBar c={c} types={types} />
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
                   {Object.entries(c.byType).sort((a, b) => b[1] - a[1]).map(([type, n]) => {
                     const t = typeByName.get(type);
                     return (
-                      <span key={type} className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5" title={type}>
-                        <span className="h-2 w-2 rounded-sm" style={{ background: colorOf(t?.colorIndex ?? -1) }} />{t?.short || type} <span className="tabular-nums text-muted-foreground">{num(n)}</span>
+                      <span key={type} className="inline-flex items-center gap-1.5 whitespace-nowrap" title={type}>
+                        <span className="h-2 w-2 rounded-sm" style={{ background: colorOf(t?.colorIndex ?? -1) }} />{t?.short || type} <span className="tabular-nums text-foreground">{num(n)}</span>
                       </span>
                     );
                   })}
@@ -372,7 +373,7 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
                 <div key={c.id} className="py-1.5 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_14rem] gap-1.5 sm:gap-3 items-center text-xs">
                   <div className="min-w-0">
                     <div className={`truncate ${delivering ? 'font-medium' : 'text-muted-foreground'}`} title={c.name}>{c.name}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">
+                    <div className="text-xs text-muted-foreground truncate">
                       {[c.status, c.format, c.objectiveType].filter(Boolean).join(' · ')}{!delivering && ' · no companies in period'} · {k.source === 'override' ? 'overridden' : k.source === 'rule' ? 'by rule' : 'by format/name'}
                     </div>
                   </div>
@@ -388,7 +389,7 @@ export function ActivityOverlap({ accessToken, selectedAccount, accountName }: P
       </WidgetCard>
 
       {/* Footnote + exports */}
-      <div className="flex flex-wrap items-start justify-between gap-3 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
         <div className="space-y-1 max-w-3xl">
           <p>
             Source: LinkedIn Ad Analytics (company × campaign) · account {selectedAccount} · {range.start} → {range.end}. A touch is one impression to a member of the company (one delivery for InMail).
@@ -441,7 +442,7 @@ function TypeDrill({ t, nameOf }: { t: TypeStats; nameOf: (urn: string) => strin
               <tr key={c.urn} className="border-t border-border/40">
                 <td className="py-1 truncate" title={nameOf(c.urn)}>{nameOf(c.urn)}</td>
                 <td className="py-1 text-right tabular-nums">{num(c.touches)}</td>
-                <td className="py-1 text-right tabular-nums">{c.otherTypes || <span className="text-primary">only</span>}</td>
+                <td className="py-1 text-right tabular-nums">{c.otherTypes || <span className="text-muted-foreground">only</span>}</td>
               </tr>
             ))}
           </tbody>
