@@ -29,6 +29,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           additional_budget_amount?: number
@@ -71,6 +72,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -98,16 +100,17 @@ export type Database = {
       activities: {
         Row: {
           account_id: string
-          campaign_ids: Json
+          campaign_ids: NonNullable<Json>
           created_at: string
           id: string
           name: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
-          campaign_ids?: Json
+          campaign_ids?: NonNullable<Json>
           created_at?: string
           id?: string
           name: string
@@ -116,7 +119,7 @@ export type Database = {
         }
         Update: {
           account_id?: string
-          campaign_ids?: Json
+          campaign_ids?: NonNullable<Json>
           created_at?: string
           id?: string
           name?: string
@@ -139,6 +142,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           audience_id: string
@@ -187,6 +191,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -226,6 +231,7 @@ export type Database = {
           user_id: string
           user_role: string | null
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           account_urn: string
@@ -267,6 +273,7 @@ export type Database = {
           source: string
           vanity_name: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -295,6 +302,7 @@ export type Database = {
           linkedin_token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           api_key: string
           linkedin_token: string
@@ -313,17 +321,18 @@ export type Database = {
           created_at: string | null
           entity_type: string
           id: string
-          segments: Json
+          segments: NonNullable<Json>
           separator: string
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string | null
           entity_type?: string
           id?: string
-          segments: Json
+          segments: NonNullable<Json>
           separator?: string
           updated_at?: string | null
           user_id: string
@@ -333,7 +342,7 @@ export type Database = {
           created_at?: string | null
           entity_type?: string
           id?: string
-          segments?: Json
+          segments?: NonNullable<Json>
           separator?: string
           updated_at?: string | null
           user_id?: string
@@ -351,6 +360,7 @@ export type Database = {
           linkedin_profile_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -378,7 +388,7 @@ export type Database = {
           account_id: string
           client_name: string
           id: string
-          kpi_snapshot: Json
+          kpi_snapshot: NonNullable<Json>
           narrative_markdown: string
           published_at: string
           raw_data: Json | null
@@ -388,11 +398,12 @@ export type Database = {
           week_end: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           client_name: string
           id?: string
-          kpi_snapshot: Json
+          kpi_snapshot: NonNullable<Json>
           narrative_markdown: string
           published_at?: string
           raw_data?: Json | null
@@ -406,7 +417,7 @@ export type Database = {
           account_id?: string
           client_name?: string
           id?: string
-          kpi_snapshot?: Json
+          kpi_snapshot?: NonNullable<Json>
           narrative_markdown?: string
           published_at?: string
           raw_data?: Json | null
@@ -423,19 +434,20 @@ export type Database = {
           account_id: string
           created_at: string | null
           description: string | null
-          entities: Json
-          exclude_entities: Json
+          entities: NonNullable<Json>
+          exclude_entities: NonNullable<Json>
           id: string
           name: string
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string | null
           description?: string | null
-          entities?: Json
-          exclude_entities?: Json
+          entities?: NonNullable<Json>
+          exclude_entities?: NonNullable<Json>
           id?: string
           name: string
           updated_at?: string | null
@@ -445,8 +457,8 @@ export type Database = {
           account_id?: string
           created_at?: string | null
           description?: string | null
-          entities?: Json
-          exclude_entities?: Json
+          entities?: NonNullable<Json>
+          exclude_entities?: NonNullable<Json>
           id?: string
           name?: string
           updated_at?: string | null
@@ -468,6 +480,7 @@ export type Database = {
           override_reason: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           confidence?: number
           created_at?: string | null
@@ -505,6 +518,7 @@ export type Database = {
           title_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           function_urn?: string | null
@@ -535,6 +549,7 @@ export type Database = {
           user_id: string
           user_role: string | null
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           account_name?: string | null
@@ -566,6 +581,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -591,7 +607,7 @@ export type Database = {
           account_id: string
           client_name: string
           id: string
-          kpi_snapshot: Json
+          kpi_snapshot: NonNullable<Json>
           narrative_markdown: string
           published_at: string
           raw_data: Json | null
