@@ -142,6 +142,13 @@ export function MemberAccessManager() {
         description: error?.message || data?.error,
         variant: "destructive",
       });
+      return;
+    }
+    if (data?.mcpKeysRevoked > 0) {
+      toast({
+        title: "Disconnected from Claude",
+        description: `Removed ${data.mcpKeysRevoked} saved Claude ${data.mcpKeysRevoked === 1 ? "key" : "keys"}. Chats already open keep working until they end.`,
+      });
     }
   };
 
@@ -155,7 +162,8 @@ export function MemberAccessManager() {
             accounts each person sees (listed as of their last visit); here you
             choose their tabs and features. New users start with the client
             preset and no features. The AI chat and Social Listener come with
-            full access. Changes apply within a minute.
+            full access. Unticking Connect Claude or switching access off also
+            disconnects their Claude. Changes apply within a minute.
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>

@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 2, 2026 — Disconnect Claude from the Admin page
+
+The MCP API key users paste into Claude is permanent, but it only points at a LinkedIn token stored in `mcp_api_keys`. Unticking Connect Claude or switching a user's access off now deletes every row whose token belongs to that member (matched via `/v2/me`), and the login-time re-sync already refuses users without the feature, so the key stays dead. Open sessions survive until they end or Railway restarts.
+
 ### Dec 2, 2026 — Claude activity on the Admin page
 
 Logs every MCP tool call per LinkedIn member in a new `mcp_call_log` table (requests without a browser Origin and without the service key), and shows them on `/admin` as a per-user summary with the latest calls. No `intent` field was added to the MCP tools, so the log shows what Claude looked up, not the question.

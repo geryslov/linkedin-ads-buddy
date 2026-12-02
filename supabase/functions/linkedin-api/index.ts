@@ -465,6 +465,29 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
   return access;
 }
 
+// Delete every saved Claude (MCP) key whose stored LinkedIn token belongs to
+// this member. mcp_api_keys has no owner column, so each stored token is
+// resolved to its member (cached). Tokens LinkedIn no longer accepts cannot be
+// resolved, but those keys are already dead. Returns how many keys were removed.
+async function revokeMcpKeys(memberId: string): Promise<number> {
+  const { data: rows, error } = await supabaseClient.from('mcp_api_keys').select('api_key, linkedin_token');
+  if (error || !rows) {
+    console.warn('[mcp_revoke] read failed:', error?.message);
+    return 0;
+  }
+  const owned = await Promise.all(rows.map(async (r: { api_key: string; linkedin_token: string | null }) =>
+    r.linkedin_token && (await resolveMember(r.linkedin_token))?.id === memberId ? r.api_key : null));
+  const keys = owned.filter((k): k is string => !!k);
+  if (keys.length) {
+    const { error: delErr } = await supabaseClient.from('mcp_api_keys').delete().in('api_key', keys);
+    if (delErr) {
+      console.warn('[mcp_revoke] delete failed:', delErr.message);
+      return 0;
+    }
+  }
+  return keys.length;
+}
+
 // True when the caller is an app admin: either a Supabase session JWT with the
 // admin role, or a LinkedIn token whose member id (derived server-side) belongs
 // to an admin's profile. The second path lets admins who only use "Continue with
@@ -1224,7 +1247,13 @@ async function handleRequest(req: Request): Promise<Response> {
           });
         }
         accessByMember.delete(String(memberId));
-        return new Response(JSON.stringify({ success: true }), {
+        // Taking away Connect Claude, or switching access off, also disconnects
+        // Claude now: the user's saved MCP keys stop resolving to a token.
+        let mcpKeysRevoked = 0;
+        if ((Array.isArray(features) && !features.includes('connect_claude')) || status === 'blocked') {
+          mcpKeysRevoked = await revokeMcpKeys(String(memberId));
+        }
+        return new Response(JSON.stringify({ success: true, mcpKeysRevoked }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
