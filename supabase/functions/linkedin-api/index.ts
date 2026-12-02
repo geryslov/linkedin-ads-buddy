@@ -1088,7 +1088,7 @@ function normalizeCompanyUrn(urn: string): { id: string | null; originalUrn: str
   return { id: null, originalUrn: urn };
 }
 
-serve(async (req) => {
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
@@ -1138,6 +1138,30 @@ serve(async (req) => {
           features: admin ? MEMBER_FEATURES : mine.features,
           isAdmin: admin,
         }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // Claude (MCP) tool calls of the last 30 days, newest first, for the Admin page.
+      case 'admin_mcp_activity': {
+        const { admin } = await isAdminRequest(req, accessToken);
+        if (!admin) {
+          return new Response(JSON.stringify({ error: 'Admins only' }), {
+            status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const { data, error } = await supabaseClient
+          .from('mcp_call_log')
+          .select('id, member_id, action, account_id, params, ok, status, duration_ms, created_at')
+          .gte('created_at', new Date(Date.now() - 30 * 86_400_000).toISOString())
+          .order('created_at', { ascending: false })
+          .limit(2000);
+        if (error) {
+          return new Response(JSON.stringify({ error: error.message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ calls: data || [] }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
       }
 
       case 'admin_list_member_access':
@@ -16470,4 +16494,85 @@ serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
+}
+
+// ============ CLAUDE (MCP) CALL LOG ============
+// The MCP servers call this function server-side, so their requests carry no
+// browser Origin; dashboard calls always do, and the AI chat (analyze-data)
+// uses the service key. Only MCP calls are logged, per LinkedIn member, for the
+// Admin page's Claude activity view. Claude never sends the user's question, so
+// the log holds the tool call (action + inputs), not the prompt.
+const MCP_LOG_SKIP_PARAMS = new Set(['linkedinToken', 'apiKey', 'accessToken', 'token']);
+
+function isMcpRequest(req: Request): boolean {
+  if (req.method !== 'POST' || req.headers.get('origin')) return false;
+  const auth = req.headers.get('Authorization') || '';
+  return auth !== `Bearer ${supabaseServiceKey}`;
+}
+
+function accountOf(params: any): string | null {
+  const id = params?.accountId ?? params?.account_id ?? (Array.isArray(params?.accountIds) ? params.accountIds[0] : null);
+  return id == null ? null : String(id).replace('urn:li:sponsoredAccount:', '');
+}
+
+function cleanParams(params: any): unknown {
+  if (!params || typeof params !== 'object') return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (!MCP_LOG_SKIP_PARAMS.has(k)) out[k] = v;
+  }
+  const json = JSON.stringify(out);
+  return json.length > 4000 ? { truncated: json.slice(0, 4000) } : out;
+}
+
+// Many actions answer 200 with {"error": ...} or {"success": false}; peek at
+// the start of the body (without reading all of it) to tell.
+async function looksLikeError(res: Response): Promise<boolean> {
+  if (res.status >= 400) return true;
+  try {
+    const reader = res.body?.getReader();
+    if (!reader) return false;
+    const { value } = await reader.read();
+    await reader.cancel();
+    const head = new TextDecoder().decode(value ?? new Uint8Array()).slice(0, 300);
+    return /^\s*\{\s*"error"\s*:/.test(head) || /"success"\s*:\s*false/.test(head);
+  } catch {
+    return false;
+  }
+}
+
+async function logMcpCall(body: any, res: Response, startedAt: number) {
+  try {
+    const member = body?.accessToken ? await resolveMember(String(body.accessToken)) : null;
+    const failed = await looksLikeError(res);
+    await supabaseClient.from('mcp_call_log').insert({
+      member_id: member?.id ?? null,
+      action: String(body?.action ?? 'unknown').slice(0, 100),
+      account_id: accountOf(body?.params),
+      params: cleanParams(body?.params),
+      ok: !failed,
+      status: res.status,
+      duration_ms: Date.now() - startedAt,
+    });
+    // Keep 90 days. Roughly one insert in 200 also prunes.
+    if (Math.random() < 0.005) {
+      await supabaseClient.from('mcp_call_log').delete()
+        .lt('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString());
+    }
+  } catch (e) {
+    console.warn('[mcp_log] failed:', (e as Error).message);
+  }
+}
+
+serve(async (req) => {
+  if (!isMcpRequest(req)) return handleRequest(req);
+  const startedAt = Date.now();
+  const body = await req.clone().json().catch(() => null);
+  const res = await handleRequest(req);
+  if (!body?.action) return res;
+  const pending = logMcpCall(body, res.clone(), startedAt);
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(pending);
+  else await pending;
+  return res;
 });

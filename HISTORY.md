@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 2, 2026 — Claude activity on the Admin page
+
+Logs every MCP tool call per LinkedIn member in a new `mcp_call_log` table (requests without a browser Origin and without the service key), and shows them on `/admin` as a per-user summary with the latest calls. No `intent` field was added to the MCP tools, so the log shows what Claude looked up, not the question.
+
 ### Dec 2, 2026 — Access: features and ad accounts per user
 
 Connect Claude and Google Ads became per-user features (`member_access.features`), ticked on the Admin page and no longer implied by full access: Google for Gery, Mike and Alex, Connect Claude for Gery and Mike. `sync_mcp_token` now refuses users without `connect_claude`, so the automatic MCP sync on login quietly fails for them. `get_ad_accounts` records each member's ad accounts (name and LinkedIn role) for the Admin page. Columns added via a Lovable migration that also records the table.

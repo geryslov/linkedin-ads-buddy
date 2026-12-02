@@ -34,6 +34,10 @@ Clients log in with their own LinkedIn account; LinkedIn already limits each tok
 - **Edge actions**: `get_my_access` (admins always full), `admin_list_member_access`, `admin_update_member_access`. **Admin** = a Supabase session with the admin role, *or* a LinkedIn token whose member id (derived server-side) matches `profiles.linkedin_profile_id` of an admin user, so admins who only use "Continue with LinkedIn" can open `/admin` (which now checks `get_my_access.isAdmin` and sends logged-out visitors to `/auth?returnTo=/admin`).
 - **Admin**: [MemberAccessManager](src/components/admin/MemberAccessManager.tsx) on `/admin` — per user: ad accounts (from their last visit, with role), a tab picker (Full access / client preset / individual tabs), Connect Claude and Google Ads checkboxes, and an access switch.
 
+### Claude activity (mcp_call_log)
+
+Every call that reaches `linkedin-api` without a browser `Origin` and without the service key (i.e. from an MCP server) is logged after it answers: member id (from the token), action, account, inputs (tokens and keys stripped, capped at 4 KB), ok (status < 400 and the body does not start with `{"error"` / contain `"success": false`), status, duration. The `serve` wrapper does this with `EdgeRuntime.waitUntil`; dashboard and AI-chat calls are not logged. Rows older than 90 days are pruned on about one insert in 200. Claude never sends the user's question, so this is the tool call, not the prompt. `admin_mcp_activity` returns the last 30 days (max 2,000 rows); [ClaudeActivity](src/components/admin/ClaudeActivity.tsx) on `/admin` groups them per user (calls, failures, last used, top tools, top accounts) and expands to the latest 100 calls. Table created via `drizzle/migrations/0002_add_mcp_call_log.sql`; service role only.
+
 ## Dashboard navigation
 
 Defined in [Sidebar.tsx](src/components/dashboard/Sidebar.tsx). Eight groups.
