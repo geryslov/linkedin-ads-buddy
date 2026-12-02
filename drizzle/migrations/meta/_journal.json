@@ -15,6 +15,13 @@
       "when": 1796219482373,
       "tag": "0001_record_member_access_and_add_features_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796220020385,
+      "tag": "0002_add_mcp_call_log",
+      "breakpoints": true
     }
   ]
 }

@@ -315,6 +315,43 @@ export type Database = {
         }
         Relationships: []
       }
+      mcp_call_log: {
+        Row: {
+          account_id: string | null
+          action: string
+          created_at: string
+          duration_ms: number | null
+          id: number
+          member_id: string | null
+          ok: boolean
+          params: Json | null
+          status: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id?: string | null
+          action: string
+          created_at?: string
+          duration_ms?: number | null
+          id?: number
+          member_id?: string | null
+          ok: boolean
+          params?: Json | null
+          status?: number | null
+        }
+        Update: {
+          account_id?: string | null
+          action?: string
+          created_at?: string
+          duration_ms?: number | null
+          id?: number
+          member_id?: string | null
+          ok?: boolean
+          params?: Json | null
+          status?: number | null
+        }
+        Relationships: []
+      }
       member_access: {
         Row: {
           ad_accounts: Json | null
