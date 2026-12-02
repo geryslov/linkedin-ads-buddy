@@ -9563,9 +9563,9 @@ async function handleRequest(req: Request): Promise<Response> {
       case 'get_audience_count': {
         // LinkedIn Audience Counts API - estimate reach for targeting criteria
         // Docs: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/audience-counts
-        const { titleUrns = [], skillUrns = [], locationUrns = [] } = params;
+        const { titleUrns = [], skillUrns = [], locationUrns = [], staffCountRangeUrns = [], industryUrns = [], seniorityUrns = [], excludeTitleUrns = [] } = params;
 
-        if (titleUrns.length === 0 && skillUrns.length === 0 && locationUrns.length === 0) {
+        if (titleUrns.length === 0 && skillUrns.length === 0 && locationUrns.length === 0 && staffCountRangeUrns.length === 0 && industryUrns.length === 0 && seniorityUrns.length === 0) {
           return new Response(JSON.stringify({ total: 0, active: 0 }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           });
@@ -9590,11 +9590,20 @@ async function handleRequest(req: Request): Promise<Response> {
           const locationList = locationUrns.map((u: string) => e(u)).join(',');
           facets.push(`(or:(${facetKey}:List(${locationList})))`);
         }
+        for (const [facetName, urns] of [['staffCountRanges', staffCountRangeUrns], ['industries', industryUrns], ['seniorities', seniorityUrns]] as [string, string[]][]) {
+          if (urns.length > 0) {
+            const facetKey = e(`urn:li:adTargetingFacet:${facetName}`);
+            facets.push(`(or:(${facetKey}:List(${urns.map((u: string) => e(u)).join(',')})))`);
+          }
+        }
 
-        const targetingCriteria = `(include:(and:List(${facets.join(',')})))`;
+        const includePart = `include:(and:List(${facets.join(',')}))`;
+        const targetingCriteria = excludeTitleUrns.length > 0
+          ? `(${includePart},exclude:(or:(${e('urn:li:adTargetingFacet:titles')}:List(${excludeTitleUrns.map((u: string) => e(u)).join(',')}))))`
+          : `(${includePart})`;
         const url = `https://api.linkedin.com/rest/audienceCounts?q=targetingCriteriaV2&targetingCriteria=${targetingCriteria}`;
 
-        console.log(`[get_audience_count] titles=${titleUrns.length} skills=${skillUrns.length} locations=${locationUrns.length}`);
+        console.log(`[get_audience_count] titles=${titleUrns.length} skills=${skillUrns.length} locations=${locationUrns.length} staffCountRanges=${staffCountRangeUrns.length} industries=${industryUrns.length} seniorities=${seniorityUrns.length} excludeTitles=${excludeTitleUrns.length}`);
         const acResponse = await fetch(url, {
           headers: {
             'Authorization': `Bearer ${accessToken}`,
@@ -9606,7 +9615,7 @@ async function handleRequest(req: Request): Promise<Response> {
         if (!acResponse.ok) {
           const errText = await acResponse.text();
           console.error(`[get_audience_count] API error ${acResponse.status}: ${errText}`);
-          return new Response(JSON.stringify({ error: `API error ${acResponse.status}`, total: 0, active: 0 }), {
+          return new Response(JSON.stringify({ error: `API error ${acResponse.status}`, detail: errText, total: 0, active: 0 }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           });
         }
