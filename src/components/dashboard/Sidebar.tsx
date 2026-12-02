@@ -47,6 +47,10 @@ interface SidebarProps {
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
   onConnectClaude?: () => void;
+  /** Tabs this user may see (member_access). Defaults to all. */
+  canView?: (tab: string) => boolean;
+  /** Full-access users also see the standalone pages (Social Listener). */
+  fullAccess?: boolean;
 }
 
 interface NavItem {
@@ -207,6 +211,8 @@ export function Sidebar({
   collapsed = false,
   onCollapsedChange,
   onConnectClaude,
+  canView = () => true,
+  fullAccess = true,
 }: SidebarProps) {
   const navigate = useNavigate();
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -265,7 +271,7 @@ export function Sidebar({
         {navGroups.map((group, groupIdx) => {
           const isGroupCollapsed = collapsedGroups[group.id] ?? false;
           const hasLabel = !!group.label;
-          const visibleItems = group.items.filter((item) => !item.hidden);
+          const visibleItems = group.items.filter((item) => !item.hidden && canView(item.id));
 
           // Whole group is frozen — render nothing (no orphan header)
           if (visibleItems.length === 0) return null;
@@ -306,15 +312,17 @@ export function Sidebar({
         })}
 
         {/* Social Listener */}
-        <div className="mt-3 pt-3 border-t border-sidebar-border">
-          <NavRow
-            icon={Radio}
-            label="Social Listener"
-            collapsed={collapsed}
-            onClick={() => navigate("/social-listener")}
-            className="text-emerald-600 hover:!text-emerald-700 hover:!bg-emerald-50 [&>svg]:text-emerald-600"
-          />
-        </div>
+        {fullAccess && (
+          <div className="mt-3 pt-3 border-t border-sidebar-border">
+            <NavRow
+              icon={Radio}
+              label="Social Listener"
+              collapsed={collapsed}
+              onClick={() => navigate("/social-listener")}
+              className="text-emerald-600 hover:!text-emerald-700 hover:!bg-emerald-50 [&>svg]:text-emerald-600"
+            />
+          </div>
+        )}
 
         {/* Admin */}
         {isAdmin && (

@@ -11,7 +11,7 @@ What exists in LinkedIn Ads Buddy today. See [CLAUDE.md](CLAUDE.md) for architec
 | `/callback` | [Callback.tsx](src/pages/Callback.tsx) — LinkedIn OAuth return | No |
 | `/dashboard` | [Dashboard.tsx](src/pages/Dashboard.tsx) — everything below | **No route guard** — see note |
 | `/admin` | [Admin.tsx](src/pages/Admin.tsx) — user + account admin | Yes (admin) |
-| `/social-listener` | [SocialListener.tsx](src/pages/SocialListener.tsx) — Apify-backed post/reactor listening | Yes |
+| `/social-listener` | [SocialListener.tsx](src/pages/SocialListener.tsx) — Apify-backed post/reactor listening | Full-access LinkedIn users (`FullAccessOnly` in App.tsx) |
 | `/edge-status` | [EdgeFunctionStatus.tsx](src/pages/EdgeFunctionStatus.tsx) — edge function health | Yes |
 | `/report/:token` | [PublishedReport.tsx](src/pages/PublishedReport.tsx) — public client report | **No** |
 
@@ -22,6 +22,17 @@ everything except the JWT-gated actions (Bulk Editing's writes, Prospect Finder)
 `AUTH_REQUIRED` for a LinkedIn-only user. That is the same "owner may be null" path that makes
 `get_google_ads_links` leak. Was documented as "Auth: Yes", which is what the page *intends*, not
 what it enforces.
+
+## Client access (member_access)
+
+Clients log in with their own LinkedIn account; LinkedIn already limits each token to the ad accounts that member has a role on, so there is no account grant table. What the app adds is per-user **tabs**, a **block** switch, and a lock on shared credentials.
+
+- **Table** `public.member_access` (LinkedIn member id → `status` active/blocked, `allowed_views text[]`, null = full access, names, first/last seen). Service role only; no anon/authenticated grant. Created by direct SQL on Dec 2, 2026; it is **not** in `drizzle/migrations`.
+- **Identity** is derived in the edge function from the token (`/v2/me`, falling back to `/v2/userinfo` for OIDC tokens), cached 30 min per token; access cached 60 s per member. First sight inserts a row with `CLIENT_PRESET_VIEWS` (Activity Overlap, Company Timeline, Company Journey, Forms & Leads, Lead Records). The 2 users who existed before were backfilled as full access.
+- **Enforced server-side** (gate at the top of `serve` in [index.ts](supabase/functions/linkedin-api/index.ts)): blocked members get 403 on every action except `get_auth_url`, `exchange_token`, `get_my_access`. `FULL_ACCESS_ACTIONS` need a full-access member or a Supabase admin JWT: every Google Ads action (shared credential), MoltSets `find_prospects`/`moltsets_status` (owner's key), budget pacing and `save_account_budget` (rows keyed only by accountId), and `update_company_name` (shared cache). The matching tabs (Budget Pacing, Prospect Finder, Account Health) are `FULL_ACCESS_ONLY_TABS` and cannot be given as custom access. A token LinkedIn cannot identify is treated as not blocked but not full access.
+- **UI only**: tabs ([useMemberAccess](src/hooks/useMemberAccess.ts) → `canView` filters Sidebar and ⌘K, redirects `?tab=` to the first allowed tab, fails closed with a retry screen). The AI chat drawer, Connect Claude and Social Listener are shown only to full-access users. AI itself runs in `analyze-data`, which has no access check.
+- **Edge actions**: `get_my_access` (admins always full), `admin_list_member_access`, `admin_update_member_access` (Supabase admin JWT).
+- **Admin**: [MemberAccessManager](src/components/admin/MemberAccessManager.tsx) on `/admin` — per user, a tab picker (Full access / client preset / individual tabs) and an access switch.
 
 ## Dashboard navigation
 

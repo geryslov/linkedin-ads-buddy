@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useState } from "react";
+import { format } from "date-fns";
+import { ChevronDown, RefreshCw } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { navGroups } from "@/components/dashboard/Sidebar";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
+import { FULL_ACCESS_ONLY_TABS } from "@/hooks/useMemberAccess";
+
+interface MemberRow {
+  member_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  status: "active" | "blocked";
+  allowed_views: string[] | null;
+  first_seen_at: string;
+  last_seen_at: string | null;
+}
+
+const tabGroups = navGroups
+  .map((g) => ({
+    label: g.label ?? "General",
+    items: g.items.filter((i) => !i.hidden),
+  }))
+  .filter((g) => g.items.length > 0);
+const tabLabel = new Map(
+  tabGroups.flatMap((g) => g.items.map((i) => [i.id, i.label] as const)),
+);
+
+/** Admin: which tabs each LinkedIn user sees, and who is blocked. */
+export function MemberAccessManager() {
+  const { toast } = useToast();
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [presetViews, setPresetViews] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase.functions.invoke("linkedin-api", {
+      body: { action: "admin_list_member_access" },
+    });
+    setLoading(false);
+    if (error || data?.error) {
+      toast({
+        title: "Could not load access",
+        description: error?.message || data?.error,
+        variant: "destructive",
+      });
+      return;
+    }
+    setMembers(data.members || []);
+    setPresetViews(data.presetViews || []);
+  }, [toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const save = async (
+    memberId: string,
+    patch: { status?: MemberRow["status"]; allowedViews?: string[] | null },
+  ) => {
+    const before = members;
+    setMembers((rows) =>
+      rows.map((r) =>
+        r.member_id !== memberId
+          ? r
+          : {
+              ...r,
+              ...(patch.status !== undefined && { status: patch.status }),
+              ...(patch.allowedViews !== undefined && {
+                allowed_views: patch.allowedViews,
+              }),
+            },
+      ),
+    );
+    const { data, error } = await supabase.functions.invoke("linkedin-api", {
+      body: {
+        action: "admin_update_member_access",
+        params: { memberId, ...patch },
+      },
+    });
+    if (error || data?.error) {
+      setMembers(before);
+      toast({
+        title: "Change not saved",
+        description: error?.message || data?.error,
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <Card className="mb-8">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0">
+        <div>
+          <CardTitle>Dashboard access</CardTitle>
+          <CardDescription className="mt-1.5 max-w-2xl">
+            Everyone who has logged in with LinkedIn. LinkedIn decides which ad
+            accounts each person sees; here you choose which tabs they get. New
+            users start with the client preset. Only full-access users can use
+            Google Ads, the AI chat and Social Listener. Changes apply within a
+            minute.
+          </CardDescription>
+        </div>
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+          <RefreshCw
+            className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`}
+          />
+          Refresh
+        </Button>
+      </CardHeader>
+      <CardContent>
+        {loading && members.length === 0 ? (
+          <div className="space-y-3">
+            {[...Array(3)].map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : members.length === 0 ? (
+          <p className="text-muted-foreground text-center py-8">
+            Nobody has logged in with LinkedIn yet
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Last seen</TableHead>
+                <TableHead>Tabs</TableHead>
+                <TableHead className="text-right">Access on</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.map((m) => {
+                const name =
+                  `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() ||
+                  "Unknown name";
+                const full = m.allowed_views === null;
+                const views = m.allowed_views ?? [];
+                return (
+                  <TableRow
+                    key={m.member_id}
+                    className={
+                      m.status === "blocked" ? "opacity-60" : undefined
+                    }
+                  >
+                    <TableCell>
+                      <p className="font-medium">{name}</p>
+                      <p className="text-xs text-muted-foreground font-mono">
+                        {m.member_id}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground tabular-nums">
+                      {m.last_seen_at
+                        ? format(new Date(m.last_seen_at), "MMM d, yyyy HH:mm")
+                        : "–"}
+                    </TableCell>
+                    <TableCell>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 max-w-xs justify-between gap-2"
+                          >
+                            <span className="truncate">
+                              {full
+                                ? "Full access"
+                                : views.length === 0
+                                  ? "No tabs"
+                                  : views
+                                      .map((v) => tabLabel.get(v) ?? v)
+                                      .join(", ")}
+                            </span>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-72 p-0">
+                          <div className="p-3 border-b border-border space-y-2">
+                            <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                              <Checkbox
+                                checked={full}
+                                onCheckedChange={(on) =>
+                                  save(m.member_id, {
+                                    allowedViews: on ? null : presetViews,
+                                  })
+                                }
+                              />
+                              Full access
+                            </label>
+                            {!full && (
+                              <button
+                                className="text-xs text-primary hover:underline"
+                                onClick={() =>
+                                  save(m.member_id, {
+                                    allowedViews: presetViews,
+                                  })
+                                }
+                              >
+                                Reset to client preset
+                              </button>
+                            )}
+                          </div>
+                          <div className="max-h-80 overflow-y-auto p-3 space-y-3">
+                            {tabGroups.map((g) => (
+                              <div key={g.label}>
+                                <p className="text-xs text-muted-foreground mb-1">
+                                  {g.label}
+                                </p>
+                                {g.items.map((item) => {
+                                  const fullOnly =
+                                    FULL_ACCESS_ONLY_TABS.includes(item.id);
+                                  return (
+                                    <label
+                                      key={item.id}
+                                      className="flex items-center gap-2 py-1 text-sm cursor-pointer"
+                                    >
+                                      <Checkbox
+                                        disabled={full || fullOnly}
+                                        checked={
+                                          full ||
+                                          (!fullOnly && views.includes(item.id))
+                                        }
+                                        onCheckedChange={(on) =>
+                                          save(m.member_id, {
+                                            allowedViews: on
+                                              ? [...views, item.id]
+                                              : views.filter(
+                                                  (v) => v !== item.id,
+                                                ),
+                                          })
+                                        }
+                                      />
+                                      {item.label}
+                                      {fullOnly && (
+                                        <span className="text-xs text-muted-foreground">
+                                          full access only
+                                        </span>
+                                      )}
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ))}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Switch
+                        checked={m.status === "active"}
+                        onCheckedChange={(on) =>
+                          save(m.member_id, {
+                            status: on ? "active" : "blocked",
+                          })
+                        }
+                        aria-label={`Access for ${name}`}
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

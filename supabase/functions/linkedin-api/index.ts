@@ -350,6 +350,125 @@ async function resolveOwnerId(req: Request): Promise<string | null> {
   }
 }
 
+// ============ DASHBOARD ACCESS (member_access table) ============
+// Keyed by LinkedIn member id, derived here from the token so a browser cannot
+// claim someone else's row. LinkedIn already limits each token to its own ad
+// accounts; this table adds which tabs a user sees (hidden in the UI), whether
+// they are blocked, and whether they may call FULL_ACCESS_ACTIONS (enforced). allowed_views null = full access.
+const CLIENT_PRESET_VIEWS = ['activity_overlap', 'company_timeline', 'company_journey', 'forms_leads', 'lead_records'];
+
+// Actions that run on the owner's credentials or money, or read rows keyed only
+// by accountId (no per-caller check): the shared Google Ads connection and link
+// table, MoltSets prospect search, and account budgets. Only admins and
+// full-access members may call them.
+const FULL_ACCESS_ACTIONS = new Set([
+  'list_google_ads_accounts', 'get_google_ads_links', 'save_google_ads_link', 'get_google_spend',
+  'get_google_campaigns', 'get_google_campaign_report', 'get_google_ad_group_report', 'get_google_ad_report',
+  'get_google_ad_copy', 'get_google_keywords', 'get_google_search_terms', 'google_ads_search',
+  'find_prospects', 'moltsets_status',
+  'get_budget_pacing', 'get_budget_pacing_summary', 'save_account_budget',
+  'update_company_name', // writes the shared company cache everyone reads
+]);
+
+// Actions that run before a user has a working token, or that report access itself.
+const ACCESS_EXEMPT_ACTIONS = new Set(['get_auth_url', 'exchange_token', 'get_my_access']);
+
+type MemberIdentity = { id: string; firstName: string | null; lastName: string | null };
+type MemberAccess = { memberId: string | null; status: 'active' | 'blocked'; allowedViews: string[] | null };
+
+const memberByToken = new Map<string, { member: MemberIdentity | null; at: number }>();
+const accessByMember = new Map<string, { access: MemberAccess; at: number }>();
+const MEMBER_TTL = 30 * 60_000;
+const ACCESS_TTL = 60_000; // admin changes reach every isolate within a minute
+
+async function resolveMember(accessToken: string): Promise<MemberIdentity | null> {
+  const hit = memberByToken.get(accessToken);
+  if (hit && Date.now() - hit.at < MEMBER_TTL) return hit.member;
+  let member: MemberIdentity | null = null;
+  try {
+    // Dashboard tokens carry r_liteprofile (/v2/me); MCP-product tokens are OIDC (/v2/userinfo).
+    const me = await fetch('https://api.linkedin.com/v2/me', { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (me.ok) {
+      const d = await me.json();
+      if (d?.id) member = { id: String(d.id), firstName: d.localizedFirstName ?? null, lastName: d.localizedLastName ?? null };
+    }
+    if (!member) {
+      const ui = await fetch('https://api.linkedin.com/v2/userinfo', { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (ui.ok) {
+        const d = await ui.json();
+        if (d?.sub) member = { id: String(d.sub), firstName: d.given_name ?? null, lastName: d.family_name ?? null };
+      }
+    }
+  } catch (e) {
+    console.warn('[access] member lookup failed:', (e as Error).message);
+  }
+  // Only cache successes, so a transient LinkedIn error does not stick for 30 minutes.
+  if (member) memberByToken.set(accessToken, { member, at: Date.now() });
+  return member;
+}
+
+// Unknown token (LinkedIn could not say who it is): not blocked, but not full
+// access either, so the Google gate stays closed.
+async function getMemberAccess(accessToken: string | null | undefined): Promise<MemberAccess> {
+  const unknown: MemberAccess = { memberId: null, status: 'active', allowedViews: CLIENT_PRESET_VIEWS };
+  if (!accessToken) return unknown;
+  const member = await resolveMember(accessToken);
+  if (!member) return unknown;
+
+  const hit = accessByMember.get(member.id);
+  if (hit && Date.now() - hit.at < ACCESS_TTL) return hit.access;
+
+  const { data: row, error } = await supabaseClient
+    .from('member_access')
+    .select('status, allowed_views, last_seen_at')
+    .eq('member_id', member.id)
+    .maybeSingle();
+  if (error) {
+    console.warn('[access] read failed:', error.message);
+    return { ...unknown, memberId: member.id };
+  }
+
+  let access: MemberAccess;
+  if (!row) {
+    // First visit: record the user with the client preset so they show up on the Admin page.
+    await supabaseClient.from('member_access').upsert({
+      member_id: member.id,
+      first_name: member.firstName,
+      last_name: member.lastName,
+      allowed_views: CLIENT_PRESET_VIEWS,
+      last_seen_at: new Date().toISOString(),
+    }, { onConflict: 'member_id', ignoreDuplicates: true });
+    access = { memberId: member.id, status: 'active', allowedViews: CLIENT_PRESET_VIEWS };
+  } else {
+    access = {
+      memberId: member.id,
+      status: row.status === 'blocked' ? 'blocked' : 'active',
+      allowedViews: row.allowed_views ?? null,
+    };
+    const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
+    if (Date.now() - seen > 60 * 60_000) {
+      await supabaseClient.from('member_access')
+        .update({ last_seen_at: new Date().toISOString(), first_name: member.firstName, last_name: member.lastName })
+        .eq('member_id', member.id);
+    }
+  }
+  accessByMember.set(member.id, { access, at: Date.now() });
+  return access;
+}
+
+// True when the request carries a Supabase session JWT of an app admin.
+async function isAdminRequest(req: Request): Promise<{ admin: boolean; userId: string | null }> {
+  const userId = await resolveOwnerId(req);
+  if (!userId) return { admin: false, userId: null };
+  const { data } = await supabaseClient
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', userId)
+    .eq('role', 'admin')
+    .limit(1);
+  return { admin: !!data && data.length > 0, userId };
+}
+
 // Google Ads links for the given LinkedIn ad accounts.
 async function getGoogleLinks(accountIds: string[], ownerId: string | null) {
   if (!accountIds.length) return [] as Array<{
@@ -948,9 +1067,94 @@ serve(async (req) => {
     const { action, accessToken, params } = await req.json();
     console.log(`LinkedIn API action: ${action}`);
 
+    // Access gate (member_access). Blocked users get nothing; FULL_ACCESS_ACTIONS
+    // are limited to admins and full-access members.
+    const memberAccess = accessToken && !ACCESS_EXEMPT_ACTIONS.has(action)
+      ? await getMemberAccess(accessToken)
+      : null;
+    if (memberAccess?.status === 'blocked') {
+      return new Response(JSON.stringify({ error: 'Your access to this dashboard has been turned off.' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (FULL_ACCESS_ACTIONS.has(action) && memberAccess?.allowedViews !== null && !(await isAdminRequest(req)).admin) {
+      return new Response(JSON.stringify({ error: 'This feature is available to full-access users only.' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const readCreative = createCreativeReader(accessToken);
 
     switch (action) {
+      // What the signed-in LinkedIn user may see. Admins always get everything.
+      case 'get_my_access': {
+        const mine = await getMemberAccess(accessToken);
+        const { admin } = await isAdminRequest(req);
+        return new Response(JSON.stringify({
+          memberId: mine.memberId,
+          status: admin ? 'active' : mine.status,
+          allowedViews: admin ? null : mine.allowedViews,
+          isAdmin: admin,
+        }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      case 'admin_list_member_access':
+      case 'admin_update_member_access': {
+        const { admin, userId: adminId } = await isAdminRequest(req);
+        if (!admin) {
+          return new Response(JSON.stringify({ error: 'Admins only' }), {
+            status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        if (action === 'admin_list_member_access') {
+          const { data, error } = await supabaseClient
+            .from('member_access')
+            .select('member_id, first_name, last_name, status, allowed_views, first_seen_at, last_seen_at, updated_at')
+            .order('last_seen_at', { ascending: false, nullsFirst: false });
+          if (error) {
+            return new Response(JSON.stringify({ error: error.message }), {
+              status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response(JSON.stringify({ members: data || [], presetViews: CLIENT_PRESET_VIEWS }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const { memberId, status, allowedViews } = params || {};
+        if (!memberId) {
+          return new Response(JSON.stringify({ error: 'memberId is required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: adminId };
+        if (status !== undefined) {
+          if (status !== 'active' && status !== 'blocked') {
+            return new Response(JSON.stringify({ error: 'status must be active or blocked' }), {
+              status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          patch.status = status;
+        }
+        if (allowedViews !== undefined) {
+          if (allowedViews !== null && !(Array.isArray(allowedViews) && allowedViews.every((v: unknown) => typeof v === 'string'))) {
+            return new Response(JSON.stringify({ error: 'allowedViews must be null or a list of tab ids' }), {
+              status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          patch.allowed_views = allowedViews;
+        }
+        const { error } = await supabaseClient.from('member_access').update(patch).eq('member_id', String(memberId));
+        if (error) {
+          return new Response(JSON.stringify({ error: error.message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        accessByMember.delete(String(memberId));
+        return new Response(JSON.stringify({ success: true }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       case 'get_auth_url': {
         const redirectUri = params?.redirectUri || `${req.headers.get('origin')}/callback`;
 

@@ -3,9 +3,10 @@ import { useSearchParams } from "react-router-dom";
 import { useLinkedInAuth } from "@/hooks/useLinkedInAuth";
 import { useLinkedInAds } from "@/hooks/useLinkedInAds";
 import { useAuth } from "@/hooks/useAuth";
+import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { Sidebar } from "@/components/dashboard/Sidebar";
+import { Sidebar, navGroups } from "@/components/dashboard/Sidebar";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AccountSelector } from "@/components/dashboard/AccountSelector";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -120,6 +121,15 @@ export default function Dashboard() {
     (tab: string) => setSearchParams(tab === "overview" ? {} : { tab }),
     [setSearchParams]
   );
+  // Which tabs this LinkedIn user may see (member_access). Unknown tabs in the
+  // URL fall back to the first tab they can open.
+  const { access, failed: accessFailed, retry: retryAccess, isLoading: accessLoading, fullAccess, canView } = useMemberAccess(accessToken);
+  const firstAllowedTab = navGroups.flatMap((g) => g.items).find((i) => !i.hidden && canView(i.id))?.id;
+  useEffect(() => {
+    if (access && !canView(activeTab) && firstAllowedTab) {
+      setSearchParams(firstAllowedTab === "overview" ? {} : { tab: firstAllowedTab }, { replace: true });
+    }
+  }, [access, activeTab, canView, firstAllowedTab, setSearchParams]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [connectClaudeOpen, setConnectClaudeOpen] = useState(false);
   const lastFetchedAccountsTokenRef = useRef<string | null>(null);
@@ -187,6 +197,35 @@ export default function Dashboard() {
 
   const meta = tabMeta[activeTab] ?? { group: "", title: "Dashboard", subtitle: "" };
 
+  const redirecting = !!access && access.status !== "blocked" && !!firstAllowedTab && !canView(activeTab);
+  const noAccess = !!access && (access.status === "blocked" || !firstAllowedTab);
+  if (accessLoading || redirecting || accessFailed || noAccess) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="max-w-sm text-center">
+          {accessLoading || redirecting ? (
+            <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground mx-auto" />
+          ) : (
+            <>
+              <h1 className="font-display text-xl font-medium">
+                {noAccess ? "No access yet" : "Couldn't load your access"}
+              </h1>
+              <p className="text-sm text-muted-foreground mt-2">
+                {noAccess
+                  ? "Your access to this dashboard is turned off. Ask your account manager to enable it."
+                  : "Check your connection and try again."}
+              </p>
+              <div className="mt-6 flex justify-center gap-2">
+                {!noAccess && <Button size="sm" onClick={retryAccess}>Try again</Button>}
+                <Button size="sm" variant="outline" onClick={logout}>Log out</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <Sidebar
@@ -194,10 +233,12 @@ export default function Dashboard() {
         onTabChange={setActiveTab}
         onLogout={logout}
         profileName={profileName}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin || !!access?.isAdmin}
+        canView={canView}
+        fullAccess={fullAccess}
         collapsed={sidebarCollapsed}
         onCollapsedChange={setSidebarCollapsed}
-        onConnectClaude={() => setConnectClaudeOpen(true)}
+        onConnectClaude={fullAccess ? () => setConnectClaudeOpen(true) : undefined}
       />
       <ConnectClaude
         open={connectClaudeOpen}
@@ -221,9 +262,11 @@ export default function Dashboard() {
           <div className="flex items-center gap-2 shrink-0">
             <CommandPalette
               onNavigate={setActiveTab}
-              onConnectClaude={() => setConnectClaudeOpen(true)}
+              onConnectClaude={fullAccess ? () => setConnectClaudeOpen(true) : undefined}
               onLogout={logout}
-              isAdmin={isAdmin}
+              isAdmin={isAdmin || !!access?.isAdmin}
+              canView={canView}
+              fullAccess={fullAccess}
             />
             <AccountSelector
               accounts={adAccounts}
@@ -618,7 +661,7 @@ export default function Dashboard() {
       </main>
 
       {/* Global AI Advisor — floating chat available on every tab */}
-      <AgenticChatDrawer accessToken={accessToken} selectedAccount={selectedAccount} />
+      {fullAccess && <AgenticChatDrawer accessToken={accessToken} selectedAccount={selectedAccount} />}
     </div>
   );
 }

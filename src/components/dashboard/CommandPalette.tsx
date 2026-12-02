@@ -17,10 +17,12 @@ interface CommandPaletteProps {
   onConnectClaude?: () => void;
   onLogout: () => void;
   isAdmin?: boolean;
+  canView?: (tab: string) => boolean;
+  fullAccess?: boolean;
 }
 
 /** ⌘K palette — jump to any screen or action from anywhere. */
-export function CommandPalette({ onNavigate, onConnectClaude, onLogout, isAdmin }: CommandPaletteProps) {
+export function CommandPalette({ onNavigate, onConnectClaude, onLogout, isAdmin, canView = () => true, fullAccess = true }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -60,7 +62,7 @@ export function CommandPalette({ onNavigate, onConnectClaude, onLogout, isAdmin 
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
           {navGroups.map((group) => {
-            const items = group.items.filter((item) => !item.hidden);
+            const items = group.items.filter((item) => !item.hidden && canView(item.id));
             if (items.length === 0) return null;
             return (
               <CommandGroup key={group.id} heading={group.label ?? "General"}>
@@ -80,10 +82,12 @@ export function CommandPalette({ onNavigate, onConnectClaude, onLogout, isAdmin 
           })}
           <CommandSeparator />
           <CommandGroup heading="Actions">
-            <CommandItem onSelect={() => run(() => navigate("/social-listener"))} className="gap-2.5">
-              <Radio className="h-4 w-4 text-muted-foreground" />
-              Open Social Listener
-            </CommandItem>
+            {fullAccess && (
+              <CommandItem onSelect={() => run(() => navigate("/social-listener"))} className="gap-2.5">
+                <Radio className="h-4 w-4 text-muted-foreground" />
+                Open Social Listener
+              </CommandItem>
+            )}
             {onConnectClaude && (
               <CommandItem onSelect={() => run(onConnectClaude)} className="gap-2.5">
                 <Bot className="h-4 w-4 text-muted-foreground" />
