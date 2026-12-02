@@ -9228,9 +9228,9 @@ serve(async (req) => {
       case 'get_audience_count': {
         // LinkedIn Audience Counts API - estimate reach for targeting criteria
         // Docs: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/audience-counts
-        const { titleUrns = [], skillUrns = [] } = params;
+        const { titleUrns = [], skillUrns = [], locationUrns = [] } = params;
 
-        if (titleUrns.length === 0 && skillUrns.length === 0) {
+        if (titleUrns.length === 0 && skillUrns.length === 0 && locationUrns.length === 0) {
           return new Response(JSON.stringify({ total: 0, active: 0 }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           });
@@ -9250,11 +9250,16 @@ serve(async (req) => {
           const skillList = skillUrns.map((u: string) => e(u)).join(',');
           facets.push(`(or:(${facetKey}:List(${skillList})))`);
         }
+        if (locationUrns.length > 0) {
+          const facetKey = e('urn:li:adTargetingFacet:locations');
+          const locationList = locationUrns.map((u: string) => e(u)).join(',');
+          facets.push(`(or:(${facetKey}:List(${locationList})))`);
+        }
 
         const targetingCriteria = `(include:(and:List(${facets.join(',')})))`;
         const url = `https://api.linkedin.com/rest/audienceCounts?q=targetingCriteriaV2&targetingCriteria=${targetingCriteria}`;
 
-        console.log(`[get_audience_count] titles=${titleUrns.length} skills=${skillUrns.length}`);
+        console.log(`[get_audience_count] titles=${titleUrns.length} skills=${skillUrns.length} locations=${locationUrns.length}`);
         const acResponse = await fetch(url, {
           headers: {
             'Authorization': `Bearer ${accessToken}`,

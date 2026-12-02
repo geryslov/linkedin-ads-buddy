@@ -209,7 +209,7 @@ rows. Details and the open decision in CLAUDE.md.
 
 **Titles & skills** — `search_job_titles`, `bulk_search_titles`, `get_title_suggestions`, `get_title_details`, `get_job_titles_index`, `get_job_seniority_matrix`, `resolve_titles_to_functions`, `override_title_mapping`, `test_titles_api`, `search_skills`, `bulk_search_skills`, `get_skill_suggestions`, `get_skills_for_titles`
 
-**Audiences & budget** — `get_audiences`, `get_audience_count`, `get_audience_expansion`, `get_budget_pacing`, `get_budget_pacing_summary`
+**Audiences & budget** — `get_audiences`, `get_audience_count` (with `titleUrns`/`skillUrns` and optional `locationUrns` geo URNs, e.g. `urn:li:geo:103644278`; each non-empty set becomes its own AND facet, all empty short-circuits to zero), `get_audience_expansion`, `get_budget_pacing`, `get_budget_pacing_summary`
 
 **Custom fields** — `get_custom_fields`, `set_custom_field`, `bulk_set_custom_fields`, `delete_custom_field`
 
