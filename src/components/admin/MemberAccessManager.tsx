@@ -46,6 +46,15 @@ const tabGroups = navGroups
     items: g.items.filter((i) => !i.hidden),
   }))
   .filter((g) => g.items.length > 0);
+// Admins who only use "Continue with LinkedIn" are recognised from their token.
+const linkedinToken = () => {
+  try {
+    return localStorage.getItem('linkedin_access_token');
+  } catch {
+    return null;
+  }
+};
+
 const tabLabel = new Map(
   tabGroups.flatMap((g) => g.items.map((i) => [i.id, i.label] as const)),
 );
@@ -60,7 +69,7 @@ export function MemberAccessManager() {
   const load = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase.functions.invoke("linkedin-api", {
-      body: { action: "admin_list_member_access" },
+      body: { action: "admin_list_member_access", accessToken: linkedinToken() },
     });
     setLoading(false);
     if (error || data?.error) {
@@ -100,6 +109,7 @@ export function MemberAccessManager() {
     const { data, error } = await supabase.functions.invoke("linkedin-api", {
       body: {
         action: "admin_update_member_access",
+        accessToken: linkedinToken(),
         params: { memberId, ...patch },
       },
     });

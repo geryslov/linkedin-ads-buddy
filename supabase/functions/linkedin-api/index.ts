@@ -456,17 +456,38 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
   return access;
 }
 
-// True when the request carries a Supabase session JWT of an app admin.
-async function isAdminRequest(req: Request): Promise<{ admin: boolean; userId: string | null }> {
+// True when the caller is an app admin: either a Supabase session JWT with the
+// admin role, or a LinkedIn token whose member id (derived server-side) belongs
+// to an admin's profile. The second path lets admins who only use "Continue with
+// LinkedIn" open /admin. profiles.linkedin_profile_id is written by each user for
+// their own row, so a user can only point their own (non-admin) profile at an id.
+async function isAdminRequest(req: Request, accessToken?: string | null): Promise<{ admin: boolean; userId: string | null }> {
+  const hasAdminRole = async (ids: string[]) => {
+    if (!ids.length) return false;
+    const { data } = await supabaseClient
+      .from('user_roles')
+      .select('user_id')
+      .in('user_id', ids)
+      .eq('role', 'admin')
+      .limit(1);
+    return !!data && data.length > 0;
+  };
   const userId = await resolveOwnerId(req);
-  if (!userId) return { admin: false, userId: null };
-  const { data } = await supabaseClient
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('role', 'admin')
-    .limit(1);
-  return { admin: !!data && data.length > 0, userId };
+  if (userId && await hasAdminRole([userId])) return { admin: true, userId };
+  if (accessToken) {
+    const member = await resolveMember(accessToken);
+    if (member) {
+      const { data: profs } = await supabaseClient
+        .from('profiles')
+        .select('user_id')
+        .eq('linkedin_profile_id', member.id);
+      const ids = (profs || []).map((p: { user_id: string }) => p.user_id);
+      for (const id of ids) {
+        if (await hasAdminRole([id])) return { admin: true, userId: id };
+      }
+    }
+  }
+  return { admin: false, userId };
 }
 
 // Google Ads links for the given LinkedIn ad accounts.
@@ -1077,7 +1098,7 @@ serve(async (req) => {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    if (FULL_ACCESS_ACTIONS.has(action) && memberAccess?.allowedViews !== null && !(await isAdminRequest(req)).admin) {
+    if (FULL_ACCESS_ACTIONS.has(action) && memberAccess?.allowedViews !== null && !(await isAdminRequest(req, accessToken)).admin) {
       return new Response(JSON.stringify({ error: 'This feature is available to full-access users only.' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -1089,7 +1110,7 @@ serve(async (req) => {
       // What the signed-in LinkedIn user may see. Admins always get everything.
       case 'get_my_access': {
         const mine = await getMemberAccess(accessToken);
-        const { admin } = await isAdminRequest(req);
+        const { admin } = await isAdminRequest(req, accessToken);
         return new Response(JSON.stringify({
           memberId: mine.memberId,
           status: admin ? 'active' : mine.status,
@@ -1100,7 +1121,7 @@ serve(async (req) => {
 
       case 'admin_list_member_access':
       case 'admin_update_member_access': {
-        const { admin, userId: adminId } = await isAdminRequest(req);
+        const { admin, userId: adminId } = await isAdminRequest(req, accessToken);
         if (!admin) {
           return new Response(JSON.stringify({ error: 'Admins only' }), {
             status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },

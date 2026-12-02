@@ -20,20 +20,20 @@ export default function Admin() {
 
   useEffect(() => {
     const checkAdmin = async () => {
+      // Admins may sign in with their email login or with "Continue with LinkedIn";
+      // the edge function maps a LinkedIn member to an admin profile.
+      const linkedinToken = (() => { try { return localStorage.getItem('linkedin_access_token'); } catch { return null; } })();
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        navigate('/auth');
+      if (!session && !linkedinToken) {
+        navigate('/auth?returnTo=/admin');
         return;
       }
 
-      // Check if user has admin role
-      const { data: roles, error } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', session.user.id)
-        .eq('role', 'admin');
+      const { data, error } = await supabase.functions.invoke('linkedin-api', {
+        body: { action: 'get_my_access', accessToken: linkedinToken },
+      });
 
-      if (error || !roles || roles.length === 0) {
+      if (error || !data?.isAdmin) {
         toast({
           title: 'Access Denied',
           description: 'You do not have admin privileges.',

@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 2, 2026 — Admin via LinkedIn login
+
+`/admin` only recognised admins with an email (Supabase) session, but the owner signs in with "Continue with LinkedIn", so the page bounced to the dashboard. The edge function now also treats a LinkedIn token as admin when its member id belongs to an admin's profile; the Admin page and the access table use that.
+
 ### Dec 2, 2026 — Client access: per-user tabs, block switch, Google lock
 
 Clients log in with their own LinkedIn account and LinkedIn limits the ad accounts they see, so access is per LinkedIn member, not per account. New `member_access` table (created by SQL on production, not a repo migration, because Lovable now owns `drizzle/migrations`), keyed by a member id the edge function derives from the token. New members get a client preset of five tabs; the two existing users were backfilled as full access. Server-side: blocked members get 403, and every action on a shared credential or unchecked account-keyed rows now needs full access or an admin session: Google Ads (previously readable with any valid LinkedIn token), MoltSets prospect search, budget pacing/saving, company renames. Tabs, the AI chat, Connect Claude and Social Listener are hidden in the UI for non-full users; `analyze-data` stays ungated. Admin page gained a Dashboard access table.
