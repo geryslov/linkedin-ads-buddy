@@ -5,7 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { createCreativeReader, CREATIVE_READ_VERSION, metadataCopy } from './creative-metadata.ts';
 import { isInMailRef, readInMailContent, type MessageAdContent } from './message-ad-content.ts';
 import { fetchCompetitorAds } from './ad-library.ts';
-import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, resolveLeadOrg } from './account-intel.ts';
+import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCampaignTitle, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, resolveLeadOrg } from './account-intel.ts';
 import { targetingCompatibilityError, resolveTargetingConflicts, type TargetingMove } from './targeting-compatibility.ts';
 import { createCompanyAudience, getCompanyAudience } from './audiences.ts';
 import { fetchAccountLists } from './account-lists.ts';
@@ -3609,6 +3609,10 @@ serve(async (req) => {
           // Campaign → creative drill-down comes from Ad Analytics (Account Intel has no creative filter).
           if (ai.breakdown === 'creative') {
             const result = await fetchCreativeBreakdown(accessToken, { accountId: ai.accountId, campaignId: ai.campaignId, lookbackWindow: ai.lookbackWindow });
+            return new Response(JSON.stringify(result), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+          }
+          if (ai.breakdown === 'campaign_title') {
+            const result = await fetchCampaignTitle(accessToken, { accountId: ai.accountId, lookbackWindow: ai.lookbackWindow, from: ai.from, to: ai.to, campaignIds: Array.isArray(ai.campaignIds) ? ai.campaignIds.map(String) : [] });
             return new Response(JSON.stringify(result), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
           }
           if (ai.breakdown === 'campaign_seniority') {

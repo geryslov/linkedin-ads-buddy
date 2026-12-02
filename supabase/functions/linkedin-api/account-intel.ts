@@ -431,6 +431,55 @@ export async function fetchCampaignSeniority(
   return { bySeniority, meta: { accountId, lookbackWindow, campaignsQueried: ids.length, failed, durationMs: Date.now() - started } };
 }
 
+export type TitleMetrics = { titleId: string; impressions: number; clicks: number; spend: number; leads: number; conversions: number };
+
+// Member job titles per campaign; uses the same bounded analytics reads as seniority.
+export async function fetchCampaignTitle(
+  accessToken: string,
+  q: { accountId: string; lookbackWindow?: string; campaignIds: string[]; from?: string; to?: string },
+  fetchImpl: typeof fetch = fetch,
+  now = Date.now(),
+) {
+  const accountId = String(q.accountId || '').replace(/\D/g, '');
+  if (!accountId) throw new AccountIntelError('accountId is required', 400, 'bad_request');
+  const ids = [...new Set((Array.isArray(q.campaignIds) ? q.campaignIds : []).map((id) => String(id).replace(/\D/g, '')).filter(Boolean))].slice(0, MAX_BREAKDOWN_CAMPAIGNS);
+  if (!ids.length) throw new AccountIntelError('campaignIds must be a non-empty array', 400, 'bad_request');
+  const lookbackWindow = q.lookbackWindow || 'LAST_90_DAYS';
+  let start = new Date(now - (LOOKBACK_DAYS[lookbackWindow] ?? 90) * 86400000);
+  let end = new Date(now);
+  if (q.from !== undefined && q.to !== undefined) {
+    const parseDate = (value: string) => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new AccountIntelError('from/to must be YYYY-MM-DD dates', 400, 'bad_request');
+      const date = new Date(`${value}T00:00:00Z`);
+      if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new AccountIntelError('from/to must be valid YYYY-MM-DD dates', 400, 'bad_request');
+      return date;
+    };
+    start = parseDate(q.from);
+    end = parseDate(q.to);
+    if (start > end) throw new AccountIntelError('from must not be after to', 400, 'bad_request');
+  }
+  const dateRange = { start: ymd(start), end: ymd(end) };
+  const started = Date.now();
+  const byTitle: Record<string, TitleMetrics[]> = {};
+  const failed: { slice: string; error: string }[] = [];
+  await pool(ids, CONCURRENCY, async (id) => {
+    try {
+      const rows = await analyticsRows(accessToken, (s) => analyticsUrl(dateRange, 'MEMBER_JOB_TITLE', `campaigns[0]=${encodeURIComponent(`urn:li:sponsoredCampaign:${id}`)}`,
+        'pivotValue,impressions,clicks,costInLocalCurrency,oneClickLeads,externalWebsiteConversions', s), fetchImpl);
+      byTitle[id] = rows.map((r) => ({
+        titleId: String(r?.pivotValue || '').match(/^urn:li:title:(\d+)$/)?.[1] || '',
+        impressions: Number(r?.impressions) || 0, clicks: Number(r?.clicks) || 0,
+        spend: Number(r?.costInLocalCurrency) || 0, leads: Number(r?.oneClickLeads) || 0,
+        conversions: Number(r?.externalWebsiteConversions) || 0,
+      })).filter((r) => r.titleId);
+    } catch (e) {
+      if ((e as AccountIntelError)?.kind === 'token_invalid') throw e;
+      failed.push({ slice: id, error: String((e as Error)?.message || e) });
+    }
+  });
+  return { byTitle, meta: { accountId, from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), lookbackWindow, campaignsQueried: ids.length, failed, durationMs: Date.now() - started } };
+}
+
 export async function fetchAudienceBreakdown(accessToken: string, q: { accountId: string }, fetchImpl: typeof fetch = fetch) {
   const accountId = String(q.accountId || '').replace(/\D/g, '');
   if (!accountId) throw new AccountIntelError('accountId is required', 400, 'bad_request');

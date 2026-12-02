@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { buildFilterCriteria, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, mergeBySeniority, normalizeCompany, resolveLeadOrg, selectBreakdownCampaigns } from './account-intel.ts';
+import { buildFilterCriteria, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCampaignTitle, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, mergeBySeniority, normalizeCompany, resolveLeadOrg, selectBreakdownCampaigns } from './account-intel.ts';
 
 // Element shape from the docs' 202606+ sample response.
 const el = (name: string, o: Record<string, unknown> = {}) => ({
@@ -375,6 +375,91 @@ test('campaign seniority: one MEMBER_SENIORITY call per campaign, failures per s
 test('campaign seniority: an invalid token fails the whole request', async () => {
   const fake = (async () => json({}, 401)) as unknown as typeof fetch;
   await expect(fetchCampaignSeniority('t', { accountId: '9', campaignIds: ['1'] }, fake)).rejects.toMatchObject({ kind: 'token_invalid' });
+});
+
+test('campaign title: explicit dates, requested fields, numeric title ids and per-campaign failures', async () => {
+  const urls: string[] = [];
+  const fake = (async (url: string) => {
+    urls.push(url);
+    if (url.includes('sponsoredCampaign%3A2')) return json({}, 500);
+    return json({ elements: [{ pivotValue: 'urn:li:title:123', impressions: 1000, clicks: 12, costInLocalCurrency: '50.5', oneClickLeads: 2, externalWebsiteConversions: 1 }] });
+  }) as unknown as typeof fetch;
+  const r = await fetchCampaignTitle('t', { accountId: '9', campaignIds: ['1', '2', '1'], from: '2026-08-01', to: '2026-09-15' }, fake);
+  expect(urls).toHaveLength(2);
+  const query = new URL(urls[0]).searchParams;
+  expect(query.get('pivot')).toBe('MEMBER_JOB_TITLE');
+  expect(query.get('campaigns[0]')).toBe('urn:li:sponsoredCampaign:1');
+  expect(query.get('fields')).toBe('pivotValue,impressions,clicks,costInLocalCurrency,oneClickLeads,externalWebsiteConversions');
+  expect(query.get('dateRange.start.day')).toBe('1');
+  expect(query.get('dateRange.start.month')).toBe('8');
+  expect(query.get('dateRange.start.year')).toBe('2026');
+  expect(query.get('dateRange.end.day')).toBe('15');
+  expect(query.get('dateRange.end.month')).toBe('9');
+  expect(query.get('dateRange.end.year')).toBe('2026');
+  expect(r.byTitle['1']).toEqual([{ titleId: '123', impressions: 1000, clicks: 12, spend: 50.5, leads: 2, conversions: 1 }]);
+  expect(r.byTitle['2']).toBeUndefined();
+  expect(r.meta).toMatchObject({ accountId: '9', from: '2026-08-01', to: '2026-09-15', lookbackWindow: 'LAST_90_DAYS', campaignsQueried: 2, failed: [{ slice: '2', error: 'Ad Analytics request failed (500)' }] });
+  expect(r.meta.durationMs).toBeGreaterThanOrEqual(0);
+});
+
+test('campaign title: missing either date falls back exactly to seniority lookback', async () => {
+  const now = Date.UTC(2026, 10, 17);
+  for (const dates of [{}, { from: '2026-01-01' }, { to: '2026-01-31' }]) {
+    const urls: string[] = [];
+    const fake = (async (url: string) => { urls.push(url); return json({ elements: [] }); }) as unknown as typeof fetch;
+    const q = { accountId: '9', campaignIds: ['1'], lookbackWindow: 'LAST_30_DAYS' };
+    const r = await fetchCampaignTitle('t', { ...q, ...dates }, fake, now);
+    await fetchCampaignSeniority('t', q, fake, now);
+    expect(urls[0].replace('MEMBER_JOB_TITLE', 'MEMBER_SENIORITY')).toBe(urls[1]);
+    expect(r.meta).toMatchObject({ from: '2026-10-18', to: '2026-11-17' });
+  }
+});
+
+test('campaign title: at most 60 distinct campaigns with concurrency bounded to four', async () => {
+  let active = 0;
+  let maximum = 0;
+  let calls = 0;
+  const fake = (async () => {
+    calls++; active++; maximum = Math.max(maximum, active);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    active--;
+    return json({ elements: [] });
+  }) as unknown as typeof fetch;
+  const r = await fetchCampaignTitle('t', { accountId: '9', campaignIds: Array.from({ length: 65 }, (_, i) => String(i + 1)) }, fake);
+  expect(calls).toBe(60);
+  expect(maximum).toBe(4);
+  expect(r.meta.campaignsQueried).toBe(60);
+  expect(Object.keys(r.byTitle)).toHaveLength(60);
+});
+
+test('campaign title: keeps every row including subsequent full-page results, without a top-N cap', async () => {
+  const starts: number[] = [];
+  const fake = (async (url: string) => {
+    const start = Number(new URL(url).searchParams.get('start'));
+    starts.push(start);
+    return json({ elements: Array.from({ length: start === 0 ? 10000 : 2 }, (_, i) => ({ pivotValue: `urn:li:title:${start + i + 1}`, impressions: 1 })) });
+  }) as unknown as typeof fetch;
+  const r = await fetchCampaignTitle('t', { accountId: '9', campaignIds: ['1'] }, fake);
+  expect(starts).toEqual([0, 10000]);
+  expect(r.byTitle['1']).toHaveLength(10002);
+  expect(r.byTitle['1'][10001]).toEqual({ titleId: '10002', impressions: 1, clicks: 0, spend: 0, leads: 0, conversions: 0 });
+});
+
+test('campaign title: invalid tokens fail the entire request', async () => {
+  const fake = (async () => json({}, 401)) as unknown as typeof fetch;
+  await expect(fetchCampaignTitle('t', { accountId: '9', campaignIds: ['1'] }, fake)).rejects.toMatchObject({ kind: 'token_invalid' });
+});
+
+test('campaign title: invalid input is rejected before analytics calls', async () => {
+  let calls = 0;
+  const fake = (async () => { calls++; return json({ elements: [] }); }) as unknown as typeof fetch;
+  for (const q of [
+    { accountId: '', campaignIds: ['1'] }, { accountId: '9', campaignIds: [] },
+    { accountId: '9', campaignIds: ['1'], from: '2026-02-30', to: '2026-03-01' },
+    { accountId: '9', campaignIds: ['1'], from: '2026-3-01', to: '2026-03-02' },
+    { accountId: '9', campaignIds: ['1'], from: '2026-03-02', to: '2026-03-01' },
+  ]) await expect(fetchCampaignTitle('t', q, fake)).rejects.toMatchObject({ kind: 'bad_request' });
+  expect(calls).toBe(0);
 });
 
 test('lead org match: work-email domain, legal-suffix-insensitive name, free mail ignored, window-scoped', async () => {

@@ -105,6 +105,8 @@ Groups and items:
 | Forms & Leads | [LeadGenFormsTable](src/components/dashboard/LeadGenFormsTable.tsx), [LeadSyncReport](src/components/dashboard/LeadSyncReport.tsx) |
 | Lead Records | [LeadRecordsViewer](src/components/dashboard/LeadRecordsViewer.tsx) |
 
+Company Intelligence also supports the backend-only `breakdown: 'campaign_title'`: `fetchCampaignTitle` returns `byTitle[campaignId]` with numeric title IDs (strings), impressions, clicks, spend, leads and conversions. Explicit `from`/`to` YYYY-MM-DD dates override the seniority-style lookback when both are supplied; up to 60 campaigns run four at a time with per-campaign failures and no top-N row trimming. MCP `call_linkedin_action` forwards these params unchanged; no dashboard controls were added.
+
 ## Cross-cutting features
 
 Campaign Editor → **Account lists** opens an account-scoped popup with search, list-type filtering, multi-selection and Include/Exclude controls. It reads every available contact, company and third-party ad segment (paginated), optionally labels subtypes from DMP metadata, shows processing/unusable status, and adds selected lists to the targeting set. Apply uses the shared preflight, overlap-moving rules and full change report; switching accounts clears the old targeting selection. LinkedIn may withhold company/contact subtype metadata even when list targeting is available.

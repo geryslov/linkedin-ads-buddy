@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 2, 2026 — Backend campaign job-title breakdown
+
+Added `get_company_intelligence` → `campaign_title` and `fetchCampaignTitle`, modeled on campaign seniority without changing its behavior. Uses MEMBER_JOB_TITLE per campaign, paired explicit UTC dates or the existing lookback fallback, the same 60-campaign cap/four-worker pool, and per-campaign failures. Returns every title row read with the six requested metrics and effective range metadata. MCP's existing generic passthrough forwards all parameters without changes. All 30 account-intelligence tests passed, including six new title cases; an isolated MCP call verified forwarding and result readback. Deployed only linkedin-api and verified the new handler returns token_invalid for a dummy token. No UI/config changes; real LinkedIn metrics remain unverified.
+
 Chronological record of how LinkedIn Ads Buddy got built. Reconstructed from git history (~1,054 commits, Dec 2025 → Jul 2026).
 
 Most commits are Lovable auto-commits titled `Changes`; the dated entries below are the meaningful ones. Timeline is grouped by the theme that dominated each period.

@@ -1,3 +1,7 @@
+# Campaign title breakdown
+- [x] Add backend-only campaign_title breakdown with paired explicit dates and unchanged MCP parameter forwarding.
+- [x] Run campaign intelligence regression tests (30 passed), verify MCP forwarding/result readback with fixtures, and deploy linkedin-api; live dummy-token probe recognized the new handler. Real-account metrics were not tested.
+
 # Creative API update
 - [x] Add account-specific contact/company/third-party list picker; 27 checks passed, desktop/phone popup checked with fixtures, and linkedin-api deployed.
 - [ ] Verify real account lists and a live targeting edit; blocked by no available LinkedIn session.
