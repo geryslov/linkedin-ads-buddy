@@ -315,6 +315,43 @@ export type Database = {
         }
         Relationships: []
       }
+      member_access: {
+        Row: {
+          allowed_views: string[] | null
+          first_name: string | null
+          first_seen_at: string
+          last_name: string | null
+          last_seen_at: string | null
+          member_id: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_views?: string[] | null
+          first_name?: string | null
+          first_seen_at?: string
+          last_name?: string | null
+          last_seen_at?: string | null
+          member_id: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allowed_views?: string[] | null
+          first_name?: string | null
+          first_seen_at?: string
+          last_name?: string | null
+          last_seen_at?: string | null
+          member_id?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       naming_conventions: {
         Row: {
           account_id: string
