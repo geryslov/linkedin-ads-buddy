@@ -8,6 +8,8 @@ export interface MemberAccess {
   status: 'active' | 'blocked';
   /** null = every tab */
   allowedViews: string[] | null;
+  /** Per-user features ticked on the Admin page: 'connect_claude', 'google_ads' */
+  features: string[];
   isAdmin: boolean;
 }
 
@@ -39,6 +41,7 @@ export function useMemberAccess(accessToken: string | null) {
         setAccess({
           status: data.status === 'blocked' ? 'blocked' : 'active',
           allowedViews: Array.isArray(data.allowedViews) ? data.allowedViews : null,
+          features: Array.isArray(data.features) ? data.features : [],
           isAdmin: !!data.isAdmin,
         });
       });
@@ -60,6 +63,7 @@ export function useMemberAccess(accessToken: string | null) {
     retry: () => setAttempt((n) => n + 1),
     isLoading: !!accessToken && access === null && !failed,
     fullAccess: !!access && !access.allowedViews,
+    hasFeature: (feature: string) => !!access?.features.includes(feature),
     canView,
   };
 }

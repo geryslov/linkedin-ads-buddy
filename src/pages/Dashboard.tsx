@@ -123,7 +123,7 @@ export default function Dashboard() {
   );
   // Which tabs this LinkedIn user may see (member_access). Unknown tabs in the
   // URL fall back to the first tab they can open.
-  const { access, failed: accessFailed, retry: retryAccess, isLoading: accessLoading, fullAccess, canView } = useMemberAccess(accessToken);
+  const { access, failed: accessFailed, retry: retryAccess, isLoading: accessLoading, fullAccess, hasFeature, canView } = useMemberAccess(accessToken);
   const firstAllowedTab = navGroups.flatMap((g) => g.items).find((i) => !i.hidden && canView(i.id))?.id;
   useEffect(() => {
     if (access && !canView(activeTab) && firstAllowedTab) {
@@ -238,7 +238,7 @@ export default function Dashboard() {
         fullAccess={fullAccess}
         collapsed={sidebarCollapsed}
         onCollapsedChange={setSidebarCollapsed}
-        onConnectClaude={fullAccess ? () => setConnectClaudeOpen(true) : undefined}
+        onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
       />
       <ConnectClaude
         open={connectClaudeOpen}
@@ -262,7 +262,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-2 shrink-0">
             <CommandPalette
               onNavigate={setActiveTab}
-              onConnectClaude={fullAccess ? () => setConnectClaudeOpen(true) : undefined}
+              onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
               onLogout={logout}
               isAdmin={isAdmin || !!access?.isAdmin}
               canView={canView}

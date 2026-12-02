@@ -36,6 +36,9 @@ interface MemberRow {
   last_name: string | null;
   status: "active" | "blocked";
   allowed_views: string[] | null;
+  features: string[] | null;
+  ad_accounts: { id: string; name: string; role: string }[] | null;
+  ad_accounts_synced_at: string | null;
   first_seen_at: string;
   last_seen_at: string | null;
 }
@@ -54,6 +57,18 @@ const linkedinToken = () => {
     return null;
   }
 };
+
+const FEATURES = [
+  { id: "connect_claude", label: "Connect Claude" },
+  { id: "google_ads", label: "Google Ads" },
+];
+
+// LinkedIn role codes → words. VIEWER is the role to give clients.
+const roleLabel = (role: string) =>
+  role
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/^\w/, (c) => c.toUpperCase());
 
 const tabLabel = new Map(
   tabGroups.flatMap((g) => g.items.map((i) => [i.id, i.label] as const)),
@@ -90,7 +105,11 @@ export function MemberAccessManager() {
 
   const save = async (
     memberId: string,
-    patch: { status?: MemberRow["status"]; allowedViews?: string[] | null },
+    patch: {
+      status?: MemberRow["status"];
+      allowedViews?: string[] | null;
+      features?: string[];
+    },
   ) => {
     const before = members;
     setMembers((rows) =>
@@ -102,6 +121,9 @@ export function MemberAccessManager() {
               ...(patch.status !== undefined && { status: patch.status }),
               ...(patch.allowedViews !== undefined && {
                 allowed_views: patch.allowedViews,
+              }),
+              ...(patch.features !== undefined && {
+                features: patch.features,
               }),
             },
       ),
@@ -130,10 +152,10 @@ export function MemberAccessManager() {
           <CardTitle>Dashboard access</CardTitle>
           <CardDescription className="mt-1.5 max-w-2xl">
             Everyone who has logged in with LinkedIn. LinkedIn decides which ad
-            accounts each person sees; here you choose which tabs they get. New
-            users start with the client preset. Only full-access users can use
-            Google Ads, the AI chat and Social Listener. Changes apply within a
-            minute.
+            accounts each person sees (listed as of their last visit); here you
+            choose their tabs and features. New users start with the client
+            preset and no features. The AI chat and Social Listener come with
+            full access. Changes apply within a minute.
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -160,7 +182,13 @@ export function MemberAccessManager() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Last seen</TableHead>
+                <TableHead>Ad accounts</TableHead>
                 <TableHead>Tabs</TableHead>
+                {FEATURES.map((f) => (
+                  <TableHead key={f.id} className="text-center">
+                    {f.label}
+                  </TableHead>
+                ))}
                 <TableHead className="text-right">Access on</TableHead>
               </TableRow>
             </TableHeader>
@@ -171,6 +199,8 @@ export function MemberAccessManager() {
                   "Unknown name";
                 const full = m.allowed_views === null;
                 const views = m.allowed_views ?? [];
+                const features = m.features ?? [];
+                const accounts = m.ad_accounts ?? [];
                 return (
                   <TableRow
                     key={m.member_id}
@@ -188,6 +218,54 @@ export function MemberAccessManager() {
                       {m.last_seen_at
                         ? format(new Date(m.last_seen_at), "MMM d, yyyy HH:mm")
                         : "–"}
+                    </TableCell>
+                    <TableCell>
+                      {m.ad_accounts === null ? (
+                        <span className="text-sm text-muted-foreground">
+                          Shows after their next visit
+                        </span>
+                      ) : (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 max-w-xs justify-between gap-2 px-2"
+                            >
+                              <span className="truncate">
+                                {accounts.length === 1
+                                  ? accounts[0].name
+                                  : `${accounts.length} accounts`}
+                              </span>
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="start" className="w-80 p-0">
+                            <div className="max-h-80 overflow-y-auto p-3 space-y-1.5">
+                              {accounts.map((a) => (
+                                <div
+                                  key={a.id}
+                                  className="flex items-baseline justify-between gap-3 text-sm"
+                                >
+                                  <span className="truncate">{a.name}</span>
+                                  <span className="shrink-0 text-xs text-muted-foreground">
+                                    {roleLabel(a.role)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                            {m.ad_accounts_synced_at && (
+                              <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                                As of{" "}
+                                {format(
+                                  new Date(m.ad_accounts_synced_at),
+                                  "MMM d, HH:mm",
+                                )}
+                              </p>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Popover>
@@ -280,6 +358,21 @@ export function MemberAccessManager() {
                         </PopoverContent>
                       </Popover>
                     </TableCell>
+                    {FEATURES.map((f) => (
+                      <TableCell key={f.id} className="text-center">
+                        <Checkbox
+                          checked={features.includes(f.id)}
+                          onCheckedChange={(on) =>
+                            save(m.member_id, {
+                              features: on
+                                ? [...features, f.id]
+                                : features.filter((x) => x !== f.id),
+                            })
+                          }
+                          aria-label={`${f.label} for ${name}`}
+                        />
+                      </TableCell>
+                    ))}
                     <TableCell className="text-right">
                       <Switch
                         checked={m.status === "active"}

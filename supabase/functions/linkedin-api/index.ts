@@ -354,17 +354,25 @@ async function resolveOwnerId(req: Request): Promise<string | null> {
 // Keyed by LinkedIn member id, derived here from the token so a browser cannot
 // claim someone else's row. LinkedIn already limits each token to its own ad
 // accounts; this table adds which tabs a user sees (hidden in the UI), whether
-// they are blocked, and whether they may call FULL_ACCESS_ACTIONS (enforced). allowed_views null = full access.
+// they are blocked, whether they may call FULL_ACCESS_ACTIONS, and per-user
+// features (enforced). allowed_views null = full access (all tabs). Features are
+// explicit even for full access; admins get every feature.
 const CLIENT_PRESET_VIEWS = ['activity_overlap', 'company_timeline', 'company_journey', 'forms_leads', 'lead_records'];
 
-// Actions that run on the owner's credentials or money, or read rows keyed only
-// by accountId (no per-caller check): the shared Google Ads connection and link
-// table, MoltSets prospect search, and account budgets. Only admins and
-// full-access members may call them.
-const FULL_ACCESS_ACTIONS = new Set([
+// Per-user features, ticked on the Admin page.
+const MEMBER_FEATURES = ['connect_claude', 'google_ads'];
+
+// The shared Google Ads connection and link table: need the google_ads feature.
+const GOOGLE_ACTIONS = new Set([
   'list_google_ads_accounts', 'get_google_ads_links', 'save_google_ads_link', 'get_google_spend',
   'get_google_campaigns', 'get_google_campaign_report', 'get_google_ad_group_report', 'get_google_ad_report',
   'get_google_ad_copy', 'get_google_keywords', 'get_google_search_terms', 'google_ads_search',
+]);
+
+// Actions that run on the owner's money, or read rows keyed only by accountId
+// (no per-caller check): MoltSets prospect search and account budgets. Only
+// admins and full-access members may call them.
+const FULL_ACCESS_ACTIONS = new Set([
   'find_prospects', 'moltsets_status',
   'get_budget_pacing', 'get_budget_pacing_summary', 'save_account_budget',
   'update_company_name', // writes the shared company cache everyone reads
@@ -374,7 +382,7 @@ const FULL_ACCESS_ACTIONS = new Set([
 const ACCESS_EXEMPT_ACTIONS = new Set(['get_auth_url', 'exchange_token', 'get_my_access']);
 
 type MemberIdentity = { id: string; firstName: string | null; lastName: string | null };
-type MemberAccess = { memberId: string | null; status: 'active' | 'blocked'; allowedViews: string[] | null };
+type MemberAccess = { memberId: string | null; status: 'active' | 'blocked'; allowedViews: string[] | null; features: string[] };
 
 const memberByToken = new Map<string, { member: MemberIdentity | null; at: number }>();
 const accessByMember = new Map<string, { access: MemberAccess; at: number }>();
@@ -410,7 +418,7 @@ async function resolveMember(accessToken: string): Promise<MemberIdentity | null
 // Unknown token (LinkedIn could not say who it is): not blocked, but not full
 // access either, so the Google gate stays closed.
 async function getMemberAccess(accessToken: string | null | undefined): Promise<MemberAccess> {
-  const unknown: MemberAccess = { memberId: null, status: 'active', allowedViews: CLIENT_PRESET_VIEWS };
+  const unknown: MemberAccess = { memberId: null, status: 'active', allowedViews: CLIENT_PRESET_VIEWS, features: [] };
   if (!accessToken) return unknown;
   const member = await resolveMember(accessToken);
   if (!member) return unknown;
@@ -420,7 +428,7 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
 
   const { data: row, error } = await supabaseClient
     .from('member_access')
-    .select('status, allowed_views, last_seen_at')
+    .select('status, allowed_views, features, last_seen_at')
     .eq('member_id', member.id)
     .maybeSingle();
   if (error) {
@@ -438,12 +446,13 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
       allowed_views: CLIENT_PRESET_VIEWS,
       last_seen_at: new Date().toISOString(),
     }, { onConflict: 'member_id', ignoreDuplicates: true });
-    access = { memberId: member.id, status: 'active', allowedViews: CLIENT_PRESET_VIEWS };
+    access = { memberId: member.id, status: 'active', allowedViews: CLIENT_PRESET_VIEWS, features: [] };
   } else {
     access = {
       memberId: member.id,
       status: row.status === 'blocked' ? 'blocked' : 'active',
       allowedViews: row.allowed_views ?? null,
+      features: row.features ?? [],
     };
     const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
     if (Date.now() - seen > 60 * 60_000) {
@@ -1103,6 +1112,17 @@ serve(async (req) => {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+    // Google Ads: an explicit feature, not implied by full access. Budget pacing
+    // reads Google spend too, so it learns whether to include it.
+    let googleAllowed = false;
+    if (GOOGLE_ACTIONS.has(action) || action === 'get_budget_pacing' || action === 'get_budget_pacing_summary') {
+      googleAllowed = !!memberAccess?.features.includes('google_ads') || (await isAdminRequest(req, accessToken)).admin;
+      if (GOOGLE_ACTIONS.has(action) && !googleAllowed) {
+        return new Response(JSON.stringify({ error: 'Google Ads is not enabled for your user.' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     const readCreative = createCreativeReader(accessToken);
 
@@ -1115,6 +1135,7 @@ serve(async (req) => {
           memberId: mine.memberId,
           status: admin ? 'active' : mine.status,
           allowedViews: admin ? null : mine.allowedViews,
+          features: admin ? MEMBER_FEATURES : mine.features,
           isAdmin: admin,
         }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
@@ -1130,18 +1151,18 @@ serve(async (req) => {
         if (action === 'admin_list_member_access') {
           const { data, error } = await supabaseClient
             .from('member_access')
-            .select('member_id, first_name, last_name, status, allowed_views, first_seen_at, last_seen_at, updated_at')
+            .select('member_id, first_name, last_name, status, allowed_views, features, ad_accounts, ad_accounts_synced_at, first_seen_at, last_seen_at, updated_at')
             .order('last_seen_at', { ascending: false, nullsFirst: false });
           if (error) {
             return new Response(JSON.stringify({ error: error.message }), {
               status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
             });
           }
-          return new Response(JSON.stringify({ members: data || [], presetViews: CLIENT_PRESET_VIEWS }), {
+          return new Response(JSON.stringify({ members: data || [], presetViews: CLIENT_PRESET_VIEWS, features: MEMBER_FEATURES }), {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
-        const { memberId, status, allowedViews } = params || {};
+        const { memberId, status, allowedViews, features } = params || {};
         if (!memberId) {
           return new Response(JSON.stringify({ error: 'memberId is required' }), {
             status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -1163,6 +1184,14 @@ serve(async (req) => {
             });
           }
           patch.allowed_views = allowedViews;
+        }
+        if (features !== undefined) {
+          if (!(Array.isArray(features) && features.every((f: unknown) => typeof f === 'string' && MEMBER_FEATURES.includes(f)))) {
+            return new Response(JSON.stringify({ error: `features must be a list of: ${MEMBER_FEATURES.join(', ')}` }), {
+              status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            });
+          }
+          patch.features = [...new Set(features)];
         }
         const { error } = await supabaseClient.from('member_access').update(patch).eq('member_id', String(memberId));
         if (error) {
@@ -1231,6 +1260,18 @@ serve(async (req) => {
         if (!apiKey || !linkedinToken) {
           return new Response(JSON.stringify({ error: 'apiKey and linkedinToken required' }), {
             status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        // Issuing an MCP key is the connect_claude feature. The token arrives in
+        // params, not top-level, so the gate above did not check it.
+        const mcpAccess = await getMemberAccess(linkedinToken);
+        if (
+          mcpAccess.status === 'blocked' ||
+          (!mcpAccess.features.includes('connect_claude') && !(await isAdminRequest(req, linkedinToken)).admin)
+        ) {
+          return new Response(JSON.stringify({ error: 'Connect to Claude is not enabled for your user.' }), {
+            status: 403,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
@@ -1510,6 +1551,22 @@ serve(async (req) => {
         console.log(`[get_ad_accounts] adAccountUsers ok: ${adAccountUsersOk}`);
         console.log(`[get_ad_accounts] Total unique accounts: ${allAccounts.length}`);
         console.log(`[get_ad_accounts] Accounts with write access: ${allAccounts.filter(a => a.canWrite).length}`);
+
+        // Remember which ad accounts this member can see, for the Admin page.
+        // Skipped on an empty list so a LinkedIn hiccup does not wipe it.
+        if (allAccounts.length > 0 && accessToken) {
+          try {
+            const who = await resolveMember(accessToken);
+            if (who) {
+              await supabaseClient.from('member_access').update({
+                ad_accounts: allAccounts.map(a => ({ id: a.id, name: a.name, role: a.userRole })),
+                ad_accounts_synced_at: new Date().toISOString(),
+              }).eq('member_id', who.id);
+            }
+          } catch (e) {
+            console.warn('[get_ad_accounts] could not record accounts:', (e as Error).message);
+          }
+        }
 
         
         return new Response(JSON.stringify({ elements: allAccounts }), {
@@ -11005,7 +11062,7 @@ serve(async (req) => {
         let googleSpendIsLive = false;
         try {
           const pacingOwnerId = await resolveOwnerId(req);
-          const pacingLinks = await getGoogleLinks([accountId], pacingOwnerId);
+          const pacingLinks = googleAllowed ? await getGoogleLinks([accountId], pacingOwnerId) : [];
           const pacingLink = pacingLinks[0];
           if (pacingLink) {
             googleLinkedAccountName = pacingLink.google_customer_name;
@@ -13298,7 +13355,7 @@ serve(async (req) => {
 
         // Live Google Ads spend for accounts linked to a Google Ads customer.
         const summaryOwnerId = await resolveOwnerId(req);
-        const summaryLinks = await getGoogleLinks(accountIds, summaryOwnerId);
+        const summaryLinks = googleAllowed ? await getGoogleLinks(accountIds, summaryOwnerId) : [];
         const googleSpendByAccount: Record<string, number> = {};
         const googleNameByAccount: Record<string, string | null> = {};
         if (summaryLinks.length > 0) {

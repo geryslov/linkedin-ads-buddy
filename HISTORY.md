@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 2, 2026 — Access: features and ad accounts per user
+
+Connect Claude and Google Ads became per-user features (`member_access.features`), ticked on the Admin page and no longer implied by full access: Google for Gery, Mike and Alex, Connect Claude for Gery and Mike. `sync_mcp_token` now refuses users without `connect_claude`, so the automatic MCP sync on login quietly fails for them. `get_ad_accounts` records each member's ad accounts (name and LinkedIn role) for the Admin page. Columns added via a Lovable migration that also records the table.
+
 ### Dec 2, 2026 — Admin via LinkedIn login
 
 `/admin` only recognised admins with an email (Supabase) session, but the owner signs in with "Continue with LinkedIn", so the page bounced to the dashboard. The edge function now also treats a LinkedIn token as admin when its member id belongs to an admin's profile; the Admin page and the access table use that.
