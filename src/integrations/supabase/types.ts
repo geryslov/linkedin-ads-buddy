@@ -317,7 +317,10 @@ export type Database = {
       }
       member_access: {
         Row: {
+          ad_accounts: Json | null
+          ad_accounts_synced_at: string | null
           allowed_views: string[] | null
+          features: string[]
           first_name: string | null
           first_seen_at: string
           last_name: string | null
@@ -329,7 +332,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ad_accounts?: Json | null
+          ad_accounts_synced_at?: string | null
           allowed_views?: string[] | null
+          features?: string[]
           first_name?: string | null
           first_seen_at?: string
           last_name?: string | null
@@ -340,7 +346,10 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          ad_accounts?: Json | null
+          ad_accounts_synced_at?: string | null
           allowed_views?: string[] | null
+          features?: string[]
           first_name?: string | null
           first_seen_at?: string
           last_name?: string | null
