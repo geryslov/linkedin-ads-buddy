@@ -14443,6 +14443,105 @@ async function handleRequest(req: Request): Promise<Response> {
         });
       }
 
+      case 'get_account_overview': {
+        // Overview tab: per-campaign totals for a period and the equal-length period
+        // before it, plus a daily account series. Carries the video and form-open
+        // fields the other report actions leave out, so the Overview can adapt to
+        // lead gen, video and engagement accounts from one call.
+        const { accountId, dateRange } = params || {};
+        if (!accountId || !dateRange?.start || !dateRange?.end) {
+          return new Response(JSON.stringify({ error: 'accountId and dateRange required' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const DAY = 86400000;
+        const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
+        const fmt = (d: Date) => d.toISOString().split('T')[0];
+        const start = toDate(dateRange.start);
+        const end = toDate(dateRange.end);
+        const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY) + 1);
+        const prevEnd = new Date(start.getTime() - DAY);
+        const prevStart = new Date(prevEnd.getTime() - (days - 1) * DAY);
+
+        const BASE = ['impressions', 'clicks', 'landingPageClicks', 'costInLocalCurrency', 'oneClickLeads',
+          'oneClickLeadFormOpens', 'externalWebsiteConversions', 'totalEngagements'];
+        const VIDEO = ['videoViews', 'videoStarts', 'videoFirstQuartileCompletions', 'videoMidpointCompletions',
+          'videoThirdQuartileCompletions', 'videoCompletions'];
+        const range = (s: Date, e: Date) =>
+          `dateRange.start.day=${s.getUTCDate()}&dateRange.start.month=${s.getUTCMonth() + 1}&dateRange.start.year=${s.getUTCFullYear()}` +
+          `&dateRange.end.day=${e.getUTCDate()}&dateRange.end.month=${e.getUTCMonth() + 1}&dateRange.end.year=${e.getUTCFullYear()}`;
+        // If LinkedIn rejects a video field, retry without them rather than failing the whole Overview.
+        let videoAvailable = true;
+        const analytics = async (s: Date, e: Date, pivot: string, gran: string, extra: string[] = []) => {
+          const url = (fields: string[]) => `https://api.linkedin.com/v2/adAnalyticsV2?q=analytics&${range(s, e)}` +
+            `&timeGranularity=${gran}&pivot=${pivot}&accounts[0]=urn:li:sponsoredAccount:${accountId}` +
+            `&fields=${[...fields, ...extra, 'pivotValue'].join(',')}&count=10000`;
+          let res = await fetch(url([...BASE, ...VIDEO]), { headers: authHdr });
+          if (res.status === 400) {
+            videoAvailable = false;
+            res = await fetch(url(BASE), { headers: authHdr });
+          }
+          const json = await res.json();
+          if (!res.ok) throw new Error(json?.message || `LinkedIn analytics ${res.status}`);
+          return (json.elements || []) as any[];
+        };
+        const metrics = (el: any) => {
+          const out: Record<string, number> = { spend: parseFloat(el.costInLocalCurrency || '0') || 0 };
+          for (const f of [...BASE, ...VIDEO]) if (f !== 'costInLocalCurrency') out[f] = Number(el[f] || 0);
+          return out;
+        };
+        const idOf = (urn: string) => String(urn || '').split(':').pop() || '';
+
+        try {
+          const campaigns: any[] = [];
+          for (let startAt = 0; startAt < 5000; startAt += 500) {
+            const r = await fetch(`https://api.linkedin.com/v2/adCampaignsV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${accountId}` +
+              `&start=${startAt}&count=500&fields=id,name,status,objectiveType,format,type,campaignGroup`, { headers: authHdr });
+            const j = await r.json();
+            const els = j.elements || [];
+            campaigns.push(...els);
+            if (els.length < 500) break;
+          }
+          const [current, previous, daily] = await Promise.all([
+            analytics(start, end, 'CAMPAIGN', 'ALL'),
+            analytics(prevStart, prevEnd, 'CAMPAIGN', 'ALL'),
+            analytics(start, end, 'ACCOUNT', 'DAILY', ['dateRange']),
+          ]);
+          const byCampaign = (els: any[]) => Object.fromEntries(els.map((el) => [idOf(el.pivotValue), metrics(el)]));
+          const pad = (n: number) => String(n).padStart(2, '0');
+          return new Response(JSON.stringify({
+            period: { start: fmt(start), end: fmt(end), days },
+            previousPeriod: { start: fmt(prevStart), end: fmt(prevEnd) },
+            videoAvailable,
+            campaigns: campaigns.map((c) => ({
+              id: String(c.id),
+              name: c.name || String(c.id),
+              status: c.status,
+              objectiveType: c.objectiveType || null,
+              format: c.format || null,
+              type: c.type || null,
+            })),
+            current: byCampaign(current),
+            previous: byCampaign(previous),
+            daily: daily
+              .filter((el) => el.dateRange?.start)
+              .map((el) => {
+                const d = el.dateRange.start;
+                return { date: `${d.year}-${pad(d.month)}-${pad(d.day)}`, ...metrics(el) };
+              })
+              .sort((a, b) => a.date.localeCompare(b.date)),
+          }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          console.error('[get_account_overview]', error);
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_weekly_report': {
         const { accountId } = params || {};
         if (!accountId) {

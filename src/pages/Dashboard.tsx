@@ -30,6 +30,7 @@ import { CompanyConversionBreakdown } from "@/components/dashboard/CompanyConver
 import { LeadSyncReport } from "@/components/dashboard/LeadSyncReport";
 import { LeadRecordsViewer } from "@/components/dashboard/LeadRecordsViewer";
 import { WeeklyReport } from "@/components/dashboard/WeeklyReport";
+import { AccountOverview } from "@/components/dashboard/AccountOverview";
 import { ActivityReport } from "@/components/dashboard/ActivityReport";
 import { ActivityOverlap } from "@/components/dashboard/ActivityOverlap";
 import { AnalyticsDashboard } from "@/components/dashboard/AnalyticsDashboard";
@@ -58,7 +59,7 @@ import {
 
 // U8 — Page metadata: group label, title, and contextual subtitle
 const tabMeta: Record<string, { group: string; title: string; subtitle: string }> = {
-  overview:            { group: "",           title: "Dashboard Overview",          subtitle: "Your LinkedIn Ads performance at a glance" },
+  overview:            { group: "",           title: "Overview",                    subtitle: "Spend, results and audience for this account" },
   campaigns:           { group: "Campaigns",  title: "Campaign Management",         subtitle: "Manage and monitor your active campaigns" },
   budget_pacing:       { group: "Campaigns",  title: "Budget Pacing",               subtitle: "Track budget distribution across campaigns" },
   creatives:           { group: "Campaigns",  title: "Ad Creatives",                subtitle: "Browse and analyze your creative assets" },
@@ -305,137 +306,12 @@ export default function Dashboard() {
         <ErrorBoundary resetKey={activeTab} label={meta.title}>
         <div key={activeTab} className="animate-fade-in">
         {activeTab === "overview" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {isLoading || !analytics ? (
-                <>
-                  {[...Array(4)].map((_, i) => (
-                    <Skeleton key={i} className="h-32 rounded-xl bg-secondary" />
-                  ))}
-                </>
-              ) : (
-                <>
-                  <MetricCard
-                    title="Impressions"
-                    value={analytics.impressions.toLocaleString()}
-                    icon={Eye}
-                    delay={0}
-                  />
-                  <MetricCard
-                    title="Clicks"
-                    value={analytics.clicks.toLocaleString()}
-                    icon={MousePointerClick}
-                    delay={50}
-                  />
-                  <MetricCard
-                    title="Total Spend"
-                    value={`$${parseFloat(analytics.costInLocalCurrency).toLocaleString()}`}
-                    icon={DollarSign}
-                    delay={100}
-                  />
-                  <MetricCard
-                    title="Conversions"
-                    value={analytics.conversions.toLocaleString()}
-                    icon={Target}
-                    delay={150}
-                  />
-                </>
-              )}
-            </div>
-
-            {/* Derived efficiency strip — computed from the same aggregates */}
-            {analytics && !isLoading && (() => {
-              const spend = parseFloat(analytics.costInLocalCurrency) || 0;
-              const derived = [
-                {
-                  label: "CTR",
-                  value: analytics.impressions > 0
-                    ? `${((analytics.clicks / analytics.impressions) * 100).toFixed(2)}%`
-                    : "—",
-                },
-                {
-                  label: "CPC",
-                  value: analytics.clicks > 0 ? `$${(spend / analytics.clicks).toFixed(2)}` : "—",
-                },
-                {
-                  label: "CPM",
-                  value: analytics.impressions > 0
-                    ? `$${((spend / analytics.impressions) * 1000).toFixed(2)}`
-                    : "—",
-                },
-                {
-                  label: "Cost / conversion",
-                  value: analytics.conversions > 0 ? `$${(spend / analytics.conversions).toFixed(2)}` : "—",
-                },
-              ];
-              return (
-                <WidgetCard noPadding className="animate-slide-up">
-                  <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border/60">
-                    {derived.map((d) => (
-                      <div key={d.label} className="px-5 py-4">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                          {d.label}
-                        </p>
-                        <p className="text-lg font-bold tabular-nums mt-1">{d.value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </WidgetCard>
-              );
-            })()}
-
-            {/* Recent campaigns — light list, full table lives in the Campaigns tab */}
-            {isLoading ? (
-              <Skeleton className="h-64 rounded-xl bg-secondary" />
-            ) : (
-              <WidgetCard
-                noPadding
-                title="Recent campaigns"
-                subtitle="Latest 6 campaigns on this account"
-                toolbar={
-                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setActiveTab("campaigns")}>
-                    View all
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                }
-              >
-                {campaigns.length === 0 ? (
-                  <EmptyState
-                    icon={Megaphone}
-                    title="No campaigns yet"
-                    description="Create your first campaign in LinkedIn Campaign Manager and it will appear here automatically."
-                  />
-                ) : (
-                  <ul className="divide-y divide-border/60">
-                    {campaigns.slice(0, 6).map((c) => {
-                      const tone =
-                        c.status === "ACTIVE" ? "success"
-                        : c.status === "PAUSED" ? "warning"
-                        : c.status === "DRAFT" ? "info"
-                        : "neutral";
-                      const label = c.status.charAt(0) + c.status.slice(1).toLowerCase();
-                      return (
-                        <li key={c.id} className="flex items-center gap-3 px-5 py-3">
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={c.name}>
-                            {c.name}
-                          </span>
-                          <span className="hidden md:inline text-xs text-muted-foreground shrink-0">
-                            {c.type}
-                          </span>
-                          <span className="hidden sm:inline text-sm tabular-nums text-muted-foreground shrink-0 w-28 text-right">
-                            {c.dailyBudget
-                              ? `${c.dailyBudget.currencyCode} ${parseFloat(c.dailyBudget.amount).toLocaleString()}/d`
-                              : "—"}
-                          </span>
-                          <StatusPill tone={tone} label={label} className="shrink-0" />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </WidgetCard>
-            )}
-          </div>
+          <AccountOverview
+            key={selectedAccount ?? "none"}
+            accessToken={accessToken}
+            accountId={selectedAccount}
+            currency={adAccounts.find((a) => a.id === selectedAccount)?.currency}
+          />
         )}
 
         {activeTab === "campaigns" && (

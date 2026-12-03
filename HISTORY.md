@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview rebuilt from the client reports
+
+The Overview tab was four account totals and a campaign list. It now follows the reports we send clients (Classiq, Medison, Plaee, Hyro, JiBe, Intezer, Cognyte): a headline on the main program's result and cost per result, KPIs against the prior equal period, what moved, a trend, program cards with the benchmarks those reports use, a video funnel, top ads, companies and audience. Sections follow where the money went in the period, so a mixed account shows several programs. New additive edge action `get_account_overview` (campaigns, per-campaign totals for both periods, daily account series) adds the video quartile and form-open fields; if LinkedIn rejects the video fields it retries without them and reports `videoAvailable: false`. Thought leadership is detected by "TL" in the campaign name, because LinkedIn has no field for it. Pipeline and SQL influence (Hyro) are left out: they need CRM data. The tab is not in the client preset, so clients see it only when it is ticked for them in Admin.
+
 ### Dec 2, 2026 — Disconnect Claude from the Admin page
 
 The MCP API key users paste into Claude is permanent, but it only points at a LinkedIn token stored in `mcp_api_keys`. Unticking Connect Claude or switching a user's access off now deletes every row whose token belongs to that member (matched via `/v2/me`), and the login-time re-sync already refuses users without the feature, so the key stays dead. Open sessions survive until they end or Railway restarts.

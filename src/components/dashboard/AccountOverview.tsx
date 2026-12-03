@@ -1,0 +1,772 @@
+import { useEffect, useMemo, useState } from "react";
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { WidgetCard, EmptyState, SegmentedControl, ChartLegend } from "./widgets";
+import { CreativeThumbnail } from "./CreativeThumbnail";
+import { BarChart3 } from "lucide-react";
+
+/*
+ * Account Overview — modelled on the reports we send clients. Every account gets
+ * spend → delivery → results with benchmark pills, a headline, what moved, a
+ * trend, top ads and who saw them. Sections for lead gen, video, conversions and
+ * thought leadership appear according to where the money went in the period.
+ */
+
+type Kind = "lead_gen" | "video" | "conversions" | "tl" | "traffic";
+type M = Record<string, number>;
+
+interface OverviewData {
+  period: { start: string; end: string; days: number };
+  previousPeriod: { start: string; end: string };
+  videoAvailable: boolean;
+  campaigns: { id: string; name: string; status: string; objectiveType: string | null }[];
+  current: Record<string, M>;
+  previous: Record<string, M>;
+  daily: (M & { date: string })[];
+}
+
+interface CreativeRow {
+  creativeId: string;
+  creativeName: string;
+  campaignName: string;
+  imageUrl?: string;
+  impressions: number;
+  clicks: number;
+  spend: number;
+  results: number;
+}
+
+interface DemoRow { name: string; impressions: number; clicks: number }
+
+const KIND_LABEL: Record<Kind, string> = {
+  lead_gen: "Lead gen",
+  video: "Video",
+  conversions: "Website conversions",
+  tl: "Thought leadership",
+  traffic: "Awareness & traffic",
+};
+
+// Benchmarks used in client reports.
+const BENCH = { bannerCtr: 0.35, tlCtr: 3, formCompletion: 5 };
+
+// Campaign kind: objective first; thought leadership is a naming convention ("TL").
+function kindOf(c: { name: string; objectiveType: string | null }): Kind {
+  if (c.objectiveType === "LEAD_GENERATION") return "lead_gen";
+  if (/(^|[^a-z0-9])TL([^a-z0-9]|$)|thought[\s_-]?lead/i.test(c.name)) return "tl";
+  if (c.objectiveType === "VIDEO_VIEW") return "video";
+  if (c.objectiveType === "WEBSITE_CONVERSION") return "conversions";
+  return "traffic";
+}
+
+const sum = (rows: M[]): M => {
+  const out: M = {};
+  for (const r of rows) for (const [k, v] of Object.entries(r)) if (typeof v === "number") out[k] = (out[k] ?? 0) + v;
+  return out;
+};
+const g = (m: M | undefined, k: string) => m?.[k] ?? 0;
+const div = (a: number, b: number) => (b > 0 ? a / b : null);
+const pctChange = (now: number | null, before: number | null) =>
+  now === null || before === null || before === 0 ? null : ((now - before) / before) * 100;
+
+// Primary result per kind. Without video fields (videoOk false) video falls back to clicks.
+const resultOf = (kind: Kind, m: M, videoOk = true) =>
+  kind === "lead_gen" ? g(m, "oneClickLeads")
+  : kind === "video" && videoOk ? g(m, "videoViews")
+  : kind === "conversions" ? g(m, "externalWebsiteConversions")
+  : g(m, "clicks");
+const RESULT_WORD: Record<Kind, [string, string]> = {
+  lead_gen: ["lead", "CPL"],
+  video: ["view", "CPV"],
+  conversions: ["conversion", "CPA"],
+  tl: ["click", "CPC"],
+  traffic: ["click", "CPC"],
+};
+const words = (kind: Kind, videoOk = true) => RESULT_WORD[kind === "video" && !videoOk ? "traffic" : kind];
+
+const fmtInt = (n: number) => Math.round(n).toLocaleString();
+const fmtPct = (n: number | null, d = 2) => (n === null ? "—" : `${n.toFixed(d)}%`);
+const plural = (n: number, w: string) => `${fmtInt(n)} ${w}${Math.round(n) === 1 ? "" : "s"}`;
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+type Period = "7" | "30" | "90" | "mtd";
+function rangeFor(p: Period) {
+  const end = new Date();
+  const start = new Date(end);
+  if (p === "mtd") start.setDate(1);
+  else start.setDate(end.getDate() - (Number(p) - 1));
+  return { start: iso(start), end: iso(end) };
+}
+
+function Benchmark({ value, bench }: { value: number | null; bench: number }) {
+  if (value === null) return null;
+  const tone = value >= bench ? "above" : value >= bench * 0.8 ? "close" : "below";
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span
+        className={cn(
+          "px-1.5 py-px rounded-full font-medium",
+          tone === "above" && "bg-success/[0.1] text-success",
+          tone === "close" && "bg-warning/[0.1] text-warning",
+          tone === "below" && "bg-destructive/[0.08] text-destructive",
+        )}
+      >
+        {tone === "above" ? "Above" : tone === "close" ? "Close" : "Below"}
+      </span>
+      benchmark {bench}%
+    </span>
+  );
+}
+
+function Delta({ value, lowerIsBetter, label }: { value: number | null; lowerIsBetter?: boolean; label: string }) {
+  if (value === null || !isFinite(value)) return <span className="text-xs text-muted-foreground">No prior data</span>;
+  const good = lowerIsBetter ? value < 0 : value > 0;
+  return (
+    <span className="text-xs text-muted-foreground tabular-nums">
+      <span className={cn("font-medium", Math.abs(value) < 1 ? "" : good ? "text-success" : "text-destructive")}>
+        {value > 0 ? "+" : ""}
+        {value.toFixed(0)}%
+      </span>{" "}
+      vs {label}
+    </span>
+  );
+}
+
+export function AccountOverview({
+  accessToken,
+  accountId,
+  currency = "USD",
+}: {
+  accessToken: string | null;
+  accountId: string | null;
+  currency?: string;
+}) {
+  const [period, setPeriod] = useState<Period>("30");
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [creatives, setCreatives] = useState<CreativeRow[] | null>(null);
+  const [demo, setDemo] = useState<{ seniority: DemoRow[]; jobFunction: DemoRow[]; company: DemoRow[] } | null>(null);
+
+  const money = useMemo(() => {
+    const f = (d: number) =>
+      new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: d, minimumFractionDigits: d });
+    const whole = f(0);
+    const cents = f(2);
+    return (n: number | null, exact = false) => (n === null ? "—" : (exact || Math.abs(n) < 100 ? cents : whole).format(n));
+  }, [currency]);
+
+  useEffect(() => {
+    if (!accessToken || !accountId) return;
+    let cancelled = false;
+    const dateRange = rangeFor(period);
+    setLoading(true);
+    setError(null);
+    setCreatives(null);
+    setDemo(null);
+
+    supabase.functions
+      .invoke("linkedin-api", { body: { action: "get_account_overview", accessToken, params: { accountId, dateRange } } })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        setLoading(false);
+        if (error || data?.error) {
+          setError(data?.error || error?.message || "Could not load the overview");
+          return;
+        }
+        setData(data as OverviewData);
+      });
+
+    // Secondary sections load in parallel and fill in when ready.
+    supabase.functions
+      .invoke("linkedin-api", { body: { action: "get_creative_report", accessToken, params: { accountId, dateRange } } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setCreatives(
+          (data?.elements ?? []).map((el: any) => ({
+            creativeId: String(el.creativeId ?? ""),
+            creativeName: el.creativeName || `Ad ${el.creativeId}`,
+            campaignName: el.campaignName || "",
+            imageUrl: el.imageUrl || undefined,
+            impressions: Number(el.impressions || 0),
+            clicks: Number(el.clicks || 0),
+            spend: parseFloat(el.costInLocalCurrency || el.spent || "0") || 0,
+            results: Number(el.leads || 0) + Number(el.externalWebsiteConversions || el.conversions || 0),
+          })),
+        );
+      });
+
+    const pivot = (p: string) =>
+      supabase.functions
+        .invoke("linkedin-api", { body: { action: "get_demographic_analytics", accessToken, params: { accountId, dateRange, pivot: p } } })
+        .then(({ data }) =>
+          (data?.elements ?? []).map((el: any) => ({
+            name: el.entityName || "Unknown",
+            impressions: Number(el.impressions || 0),
+            clicks: Number(el.clicks || 0),
+          })) as DemoRow[],
+        )
+        .catch(() => [] as DemoRow[]);
+    Promise.all([pivot("MEMBER_SENIORITY"), pivot("MEMBER_JOB_FUNCTION"), pivot("MEMBER_COMPANY")]).then(
+      ([seniority, jobFunction, company]) => {
+        if (!cancelled) setDemo({ seniority, jobFunction, company });
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, accountId, period, attempt]);
+
+  const model = useMemo(() => {
+    if (!data) return null;
+    const camps = data.campaigns.map((c) => ({
+      ...c,
+      kind: kindOf(c),
+      now: data.current[c.id] ?? {},
+      before: data.previous[c.id] ?? {},
+    }));
+    const total = sum(camps.map((c) => c.now));
+    const prevTotal = sum(camps.map((c) => c.before));
+    const spend = g(total, "spend");
+
+    const programs = (Object.keys(KIND_LABEL) as Kind[])
+      .map((kind) => {
+        const list = camps.filter((c) => c.kind === kind);
+        const now = sum(list.map((c) => c.now));
+        const before = sum(list.map((c) => c.before));
+        return { kind, now, before, share: spend > 0 ? g(now, "spend") / spend : 0, campaigns: list };
+      })
+      .filter((p) => g(p.now, "spend") > 0 || g(p.now, "impressions") > 0)
+      .sort((a, b) => g(b.now, "spend") - g(a.now, "spend"));
+
+    const primary = programs[0]?.kind ?? "traffic";
+    const has = (k: Kind) => programs.some((p) => p.kind === k && p.share >= 0.05);
+    const active = camps.filter((c) => g(c.now, "impressions") > 0);
+    return { camps, active, total, prevTotal, spend, programs, primary, has };
+  }, [data]);
+
+  const prevLabel = data ? `prior ${data.period.days} days` : "prior period";
+
+  if (!accountId) return <EmptyState icon={BarChart3} title="Pick an ad account" description="Choose an account above to see its overview." />;
+  if (loading && !data) return <OverviewSkeleton />;
+  if (error && !data)
+    return (
+      <WidgetCard>
+        <EmptyState
+          icon={BarChart3}
+          title="Overview did not load"
+          description={error}
+          action={<Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}
+        />
+      </WidgetCard>
+    );
+  if (!model || !data) return null;
+  const errorBanner = error && (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/[0.06] px-4 py-2.5 text-sm">
+      <span className="text-destructive">Could not refresh: {error}. Showing the last loaded period.</span>
+      <Button size="sm" variant="ghost" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+    </div>
+  );
+
+  const { total, prevTotal, spend, programs, primary, has, active } = model;
+  const vOk = data.videoAvailable;
+  const ctr = div(g(total, "clicks"), g(total, "impressions"));
+  const prevCtr = div(g(prevTotal, "clicks"), g(prevTotal, "impressions"));
+
+  // KPI strip — the four every report opens with, then the ones this account is paying for.
+  const kpis: { label: string; value: string; sub?: React.ReactNode; delta: number | null; lowerIsBetter?: boolean }[] = [
+    { label: "Spend", value: money(spend), delta: pctChange(spend, g(prevTotal, "spend")) },
+    { label: "Impressions", value: fmtInt(g(total, "impressions")), delta: pctChange(g(total, "impressions"), g(prevTotal, "impressions")) },
+    {
+      label: "Clicks",
+      value: fmtInt(g(total, "clicks")),
+      sub: <span className="text-xs text-muted-foreground tabular-nums">CTR {fmtPct(ctr === null ? null : ctr * 100)}</span>,
+      delta: pctChange(g(total, "clicks"), g(prevTotal, "clicks")),
+    },
+    {
+      label: "CPC",
+      value: money(div(spend, g(total, "clicks")), true),
+      delta: pctChange(div(spend, g(total, "clicks")), div(g(prevTotal, "spend"), g(prevTotal, "clicks"))),
+      lowerIsBetter: true,
+    },
+  ];
+  const lg = programs.find((p) => p.kind === "lead_gen");
+  if (lg && has("lead_gen")) {
+    const leads = g(lg.now, "oneClickLeads");
+    const opens = g(lg.now, "oneClickLeadFormOpens");
+    const completion = div(leads, opens);
+    kpis.push(
+      { label: "Leads", value: fmtInt(leads), delta: pctChange(leads, g(lg.before, "oneClickLeads")) },
+      {
+        label: "CPL",
+        value: money(div(g(lg.now, "spend"), leads)),
+        delta: pctChange(div(g(lg.now, "spend"), leads), div(g(lg.before, "spend"), g(lg.before, "oneClickLeads"))),
+        lowerIsBetter: true,
+      },
+      {
+        label: "Form completion",
+        value: fmtPct(completion === null ? null : completion * 100, 1),
+        sub: <Benchmark value={completion === null ? null : completion * 100} bench={BENCH.formCompletion} />,
+        delta: pctChange(completion, div(g(lg.before, "oneClickLeads"), g(lg.before, "oneClickLeadFormOpens"))),
+      },
+    );
+  }
+  const vid = programs.find((p) => p.kind === "video");
+  if (vid && has("video") && data.videoAvailable) {
+    const views = g(vid.now, "videoViews");
+    kpis.push(
+      { label: "Video views", value: fmtInt(views), delta: pctChange(views, g(vid.before, "videoViews")) },
+      {
+        label: "CPV",
+        value: money(div(g(vid.now, "spend"), views), true),
+        delta: pctChange(div(g(vid.now, "spend"), views), div(g(vid.before, "spend"), g(vid.before, "videoViews"))),
+        lowerIsBetter: true,
+      },
+    );
+  }
+  const conv = programs.find((p) => p.kind === "conversions");
+  if ((conv && has("conversions")) || g(total, "externalWebsiteConversions") > 0) {
+    const n = g(total, "externalWebsiteConversions");
+    kpis.push({ label: "Conversions", value: fmtInt(n), delta: pctChange(n, g(prevTotal, "externalWebsiteConversions")) });
+  }
+
+  // Headline: the main program's result, cost per result and how it moved.
+  const main = programs[0];
+  const headline = (() => {
+    if (!main) return "No delivery in this period";
+    const [word, costWord] = words(main.kind, vOk);
+    const r = resultOf(main.kind, main.now, vOk);
+    const cpr = div(g(main.now, "spend"), r);
+    const prevCpr = div(g(main.before, "spend"), resultOf(main.kind, main.before, vOk));
+    const ch = pctChange(cpr, prevCpr);
+    const move =
+      ch === null ? "" : Math.abs(ch) < 3 ? `, flat on the ${prevLabel}` : `, ${costWord} ${ch < 0 ? "down" : "up"} ${Math.abs(ch).toFixed(0)}% on the ${prevLabel}`;
+    if (r === 0) return `${money(g(main.now, "spend"))} on ${KIND_LABEL[main.kind].toLowerCase()} with no ${word}s yet`;
+    return `${plural(r, word)} at ${money(cpr, true)} ${costWord}${move}`;
+  })();
+
+  // What moved — a few rule-based observations, strongest first.
+  const moves: string[] = [];
+  {
+    const ch = pctChange(spend, g(prevTotal, "spend"));
+    if (ch !== null && Math.abs(ch) >= 10) moves.push(`Spend ${ch > 0 ? "rose" : "fell"} ${Math.abs(ch).toFixed(0)}% to ${money(spend)}.`);
+    const scored = active
+      .map((c) => {
+        const r = resultOf(c.kind, c.now, vOk);
+        const cpr = div(g(c.now, "spend"), r);
+        const prev = div(g(c.before, "spend"), resultOf(c.kind, c.before, vOk));
+        return { c, r, cpr, change: pctChange(cpr, prev) };
+      })
+      .filter((x) => g(x.c.now, "spend") >= spend * 0.05);
+    const best = scored.filter((x) => x.c.kind === primary && x.r > 0).sort((a, b) => b.r - a.r)[0];
+    if (best) {
+      const [word, costWord] = words(best.c.kind, vOk);
+      moves.push(`${best.c.name} drove the most ${word}s: ${fmtInt(best.r)} at ${money(best.cpr, true)} ${costWord}.`);
+    }
+    const better = scored.filter((x) => x.change !== null && x.change <= -20).sort((a, b) => a.change! - b.change!)[0];
+    if (better && better.c.id !== best?.c.id)
+      moves.push(`${better.c.name} got ${Math.abs(better.change!).toFixed(0)}% cheaper per ${words(better.c.kind, vOk)[0]}.`);
+    const worse = scored.filter((x) => x.change !== null && x.change >= 25).sort((a, b) => b.change! - a.change!)[0];
+    if (worse) moves.push(`${worse.c.name} costs ${worse.change!.toFixed(0)}% more per ${words(worse.c.kind, vOk)[0]} than before.`);
+    const zero = scored.filter((x) => x.r === 0 && (x.c.kind === "lead_gen" || x.c.kind === "conversions"));
+    if (zero.length) {
+      const z = zero.sort((a, b) => g(b.c.now, "spend") - g(a.c.now, "spend"))[0];
+      moves.push(`${z.c.name} spent ${money(g(z.c.now, "spend"))} with no ${words(z.c.kind, vOk)[0]}s.`);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {errorBanner}
+      {/* Period + headline */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {data.period.start} → {data.period.end} · compared with {data.previousPeriod.start} → {data.previousPeriod.end}
+          </p>
+          <p className="font-display text-xl text-foreground mt-1 leading-snug">{headline}</p>
+        </div>
+        <SegmentedControl<Period>
+          size="sm"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { label: "7 days", value: "7" },
+            { label: "30 days", value: "30" },
+            { label: "90 days", value: "90" },
+            { label: "Month to date", value: "mtd" },
+          ]}
+        />
+      </div>
+
+      {/* KPI strip */}
+      <WidgetCard noPadding className={cn(loading && "opacity-60 transition-opacity")}>
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-px bg-border/60">
+          {kpis.map((k) => (
+            <div key={k.label} className="bg-card px-5 py-4 space-y-1">
+              <p className="text-xs text-muted-foreground">{k.label}</p>
+              <p className="text-xl font-semibold tabular-nums">{k.value}</p>
+              {k.sub}
+              <div>
+                <Delta value={k.delta} lowerIsBetter={k.lowerIsBetter} label={prevLabel} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </WidgetCard>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <TrendChart data={data} kind={primary} money={money} />
+        <WidgetCard title="What moved">
+          {moves.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Steady period, no big shifts against the {prevLabel}.</p>
+          ) : (
+            <ul className="space-y-3">
+              {moves.slice(0, 4).map((m) => (
+                <li key={m} className="flex gap-2.5 text-sm leading-snug">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                  <span>{m}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </WidgetCard>
+      </div>
+
+      {/* Programs — one card per kind of spend, with its own benchmark */}
+      {programs.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {programs.map((p) => {
+            const [word, costWord] = words(p.kind, vOk);
+            const r = resultOf(p.kind, p.now, vOk);
+            const pCtr = div(g(p.now, "clicks"), g(p.now, "impressions"));
+            const live = p.campaigns.filter((c) => g(c.now, "impressions") > 0).length;
+            return (
+              <WidgetCard key={p.kind} title={KIND_LABEL[p.kind]} subtitle={`${Math.round(p.share * 100)}% of spend · ${plural(live, "campaign")}`}>
+                <div className="grid grid-cols-3 gap-3">
+                  <Stat label="Spend" value={money(g(p.now, "spend"))} />
+                  <Stat label={`${word[0].toUpperCase()}${word.slice(1)}s`} value={fmtInt(r)} />
+                  <Stat label={costWord} value={money(div(g(p.now, "spend"), r), true)} />
+                </div>
+                <div className="mt-4 pt-3 border-t border-border/60 space-y-1.5 text-sm">
+                  {p.kind !== "video" && (
+                    <Row label="CTR" value={fmtPct(pCtr === null ? null : pCtr * 100)}>
+                      <Benchmark value={pCtr === null ? null : pCtr * 100} bench={p.kind === "tl" ? BENCH.tlCtr : BENCH.bannerCtr} />
+                    </Row>
+                  )}
+                  {p.kind === "lead_gen" && (
+                    <Row label="Form opens" value={fmtInt(g(p.now, "oneClickLeadFormOpens"))} />
+                  )}
+                  {p.kind === "video" && !vOk && (
+                    <p className="text-xs text-muted-foreground">LinkedIn did not return video views for this period, so this card counts clicks</p>
+                  )}
+                  {p.kind === "video" && vOk && (
+                    <>
+                      <Row label="View rate" value={fmtPct((div(g(p.now, "videoViews"), g(p.now, "impressions")) ?? 0) * 100, 1)} />
+                      <Row label="Completions" value={fmtInt(g(p.now, "videoCompletions"))} />
+                    </>
+                  )}
+                  {(p.kind === "tl" || p.kind === "traffic") && (
+                    <Row label="Engagements" value={fmtInt(g(p.now, "totalEngagements"))} />
+                  )}
+                </div>
+              </WidgetCard>
+            );
+          })}
+        </div>
+      )}
+
+      {vid && data.videoAvailable && <VideoFunnel m={vid.now} money={money} />}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <TopCreatives rows={creatives} money={money} primary={primary} />
+        <WidgetCard title="Companies most engaged" subtitle="By clicks · LinkedIn hides companies under its privacy threshold">
+          {demo === null ? (
+            <ListSkeleton />
+          ) : (
+            <BarList rows={[...demo.company].filter((r) => r.clicks > 0).sort((a, b) => b.clicks - a.clicks).slice(0, 8)} metric="clicks" />
+          )}
+        </WidgetCard>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <WidgetCard title="Seniority" subtitle="Share of impressions">
+          {demo === null ? <ListSkeleton /> : <BarList rows={demo.seniority} metric="impressions" share />}
+        </WidgetCard>
+        <WidgetCard title="Job function" subtitle="Share of impressions">
+          {demo === null ? <ListSkeleton /> : <BarList rows={demo.jobFunction} metric="impressions" share />}
+        </WidgetCard>
+      </div>
+
+      <CampaignList camps={model.active} spend={spend} money={money} vOk={vOk} />
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground truncate">{label}</p>
+      <p className="text-base font-semibold tabular-nums truncate">{value}</p>
+    </div>
+  );
+}
+
+function Row({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="flex items-center gap-2 tabular-nums">
+        {children}
+        <span className="font-medium">{value}</span>
+      </span>
+    </div>
+  );
+}
+
+type Money = (n: number | null, exact?: boolean) => string;
+
+function TrendChart({ data, kind, money }: { data: OverviewData; kind: Kind; money: Money }) {
+  const vOk = data.videoAvailable;
+  const [word, costWord] = words(kind, vOk);
+  // Daily up to two weeks, weekly (Monday start) beyond that.
+  const points = useMemo(() => {
+    const weekly = data.period.days > 14;
+    const buckets = new Map<string, M>();
+    for (const d of data.daily) {
+      let key = d.date;
+      if (weekly) {
+        const dt = new Date(`${d.date}T00:00:00Z`);
+        dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+        key = dt.toISOString().slice(0, 10);
+      }
+      const b = buckets.get(key) ?? {};
+      for (const [k, v] of Object.entries(d)) if (typeof v === "number") b[k] = (b[k] ?? 0) + v;
+      buckets.set(key, b);
+    }
+    return [...buckets.entries()].map(([date, m]) => {
+      const r = resultOf(kind, m, vOk);
+      return { date: date.slice(5), results: r, cost: r > 0 ? Number((g(m, "spend") / r).toFixed(2)) : null };
+    });
+  }, [data, kind, vOk]);
+
+  return (
+    <WidgetCard
+      title={`${word[0].toUpperCase()}${word.slice(1)}s and ${costWord}`}
+      subtitle={data.period.days > 14 ? "By week" : "By day"}
+      toolbar={
+        <ChartLegend
+          items={[
+            { label: `${word[0].toUpperCase()}${word.slice(1)}s`, color: "hsl(var(--primary))" },
+            { label: costWord, color: "hsl(var(--muted-foreground))" },
+          ]}
+        />
+      }
+    >
+      {points.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-12 text-center">No delivery in this period</p>
+      ) : (
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={points} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+              <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
+              <XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+              <YAxis yAxisId="r" tickLine={false} axisLine={false} width={40} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+              <YAxis yAxisId="c" orientation="right" tickLine={false} axisLine={false} width={48} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => money(v)} />
+              <Tooltip
+                contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                formatter={(v: number, name: string) => (name === "cost" ? [money(v, true), costWord] : [fmtInt(v), `${word}s`])}
+              />
+              <Bar yAxisId="r" dataKey="results" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
+              <Line yAxisId="c" dataKey="cost" stroke="hsl(var(--muted-foreground))" strokeWidth={1.5} dot={false} connectNulls type="monotone" />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </WidgetCard>
+  );
+}
+
+function VideoFunnel({ m, money }: { m: M; money: Money }) {
+  const starts = g(m, "videoStarts") || g(m, "videoViews");
+  if (starts === 0) return null;
+  const steps = [
+    { label: "Started", n: starts },
+    { label: "25%", n: g(m, "videoFirstQuartileCompletions") },
+    { label: "50%", n: g(m, "videoMidpointCompletions") },
+    { label: "75%", n: g(m, "videoThirdQuartileCompletions") },
+    { label: "Completed", n: g(m, "videoCompletions") },
+  ];
+  return (
+    <WidgetCard
+      title="Video funnel"
+      subtitle={`${fmtInt(g(m, "videoViews"))} views · ${money(div(g(m, "spend"), g(m, "videoViews")), true)} per view`}
+    >
+      <div className="grid grid-cols-5 gap-3">
+        {steps.map((s) => {
+          const pct = (s.n / starts) * 100;
+          return (
+            <div key={s.label} className="min-w-0">
+              <div className="h-24 flex items-end rounded-md bg-muted overflow-hidden">
+                <div className="w-full bg-primary/80 rounded-t-sm" style={{ height: `${Math.max(pct, 2)}%` }} />
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">{s.label}</p>
+              <p className="text-sm font-semibold tabular-nums">{fmtInt(s.n)}</p>
+              <p className="text-xs text-muted-foreground tabular-nums">{pct.toFixed(0)}%</p>
+            </div>
+          );
+        })}
+      </div>
+    </WidgetCard>
+  );
+}
+
+function TopCreatives({ rows, money, primary }: { rows: CreativeRow[] | null; money: Money; primary: Kind }) {
+  const resultWord = primary === "lead_gen" ? "leads" : primary === "conversions" ? "conversions" : null;
+  const top = useMemo(
+    () =>
+      (rows ?? [])
+        .filter((r) => r.impressions >= 200)
+        .sort((a, b) => b.results - a.results || b.clicks / b.impressions - a.clicks / a.impressions)
+        .slice(0, 6),
+    [rows],
+  );
+  return (
+    <WidgetCard title="Top ads" subtitle={resultWord ? `Ranked by ${resultWord}, then CTR` : "Ranked by CTR"}>
+      {rows === null ? (
+        <ListSkeleton />
+      ) : top.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No ads with enough impressions yet</p>
+      ) : (
+        <ul className="divide-y divide-border/60 -my-2">
+          {top.map((r) => (
+            <li key={r.creativeId} className="flex items-center gap-3 py-2.5">
+              <CreativeThumbnail imageUrl={r.imageUrl} creativeName={r.creativeName} size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium truncate" title={r.creativeName}>{r.creativeName}</p>
+                <p className="text-xs text-muted-foreground truncate">{r.campaignName}</p>
+              </div>
+              <div className="text-right shrink-0 tabular-nums">
+                <p className="text-sm font-medium">{fmtPct((r.clicks / r.impressions) * 100)} CTR</p>
+                <p className="text-xs text-muted-foreground">
+                  {resultWord ? `${fmtInt(r.results)} ${resultWord} · ` : ""}
+                  {money(r.spend)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </WidgetCard>
+  );
+}
+
+function BarList({ rows, metric, share }: { rows: DemoRow[]; metric: "impressions" | "clicks"; share?: boolean }) {
+  const sorted = [...rows].sort((a, b) => b[metric] - a[metric]).slice(0, 8);
+  const total = rows.reduce((s, r) => s + r[metric], 0);
+  const max = sorted[0]?.[metric] ?? 0;
+  if (sorted.length === 0 || max === 0)
+    return <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>;
+  return (
+    <ul className="space-y-2.5">
+      {sorted.map((r) => (
+        <li key={r.name} className="text-sm">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="truncate">{r.name}</span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">
+              {share ? `${((r[metric] / total) * 100).toFixed(0)}%` : fmtInt(r[metric])}
+              {!share && <span className="ml-2 text-xs">{fmtInt(r.impressions)} impr.</span>}
+            </span>
+          </div>
+          <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
+            <div className="h-full rounded-full bg-primary/70" style={{ width: `${(r[metric] / max) * 100}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CampaignList({
+  camps,
+  spend,
+  money,
+  vOk,
+}: {
+  camps: { id: string; name: string; kind: Kind; now: M }[];
+  spend: number;
+  money: Money;
+  vOk: boolean;
+}) {
+  const rows = [...camps].sort((a, b) => g(b.now, "spend") - g(a.now, "spend")).slice(0, 10);
+  if (rows.length === 0) return null;
+  return (
+    <WidgetCard noPadding title="Campaigns" subtitle="Top 10 by spend in this period">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-muted-foreground border-y border-border/60">
+              <th className="text-left font-normal px-5 py-2">Campaign</th>
+              <th className="text-left font-normal px-3 py-2">Type</th>
+              <th className="text-right font-normal px-3 py-2">Spend</th>
+              <th className="text-right font-normal px-3 py-2">Impr.</th>
+              <th className="text-right font-normal px-3 py-2">CTR</th>
+              <th className="text-right font-normal px-3 py-2">Results</th>
+              <th className="text-right font-normal px-5 py-2">Cost / result</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {rows.map((c) => {
+              const r = resultOf(c.kind, c.now, vOk);
+              const [word, costWord] = words(c.kind, vOk);
+              const cCtr = div(g(c.now, "clicks"), g(c.now, "impressions"));
+              return (
+                <tr key={c.id}>
+                  <td className="px-5 py-2.5 max-w-[320px]">
+                    <p className="truncate font-medium" title={c.name}>{c.name}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">{spend > 0 ? `${((g(c.now, "spend") / spend) * 100).toFixed(0)}% of spend` : ""}</p>
+                  </td>
+                  <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{KIND_LABEL[c.kind]}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{money(g(c.now, "spend"))}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtInt(g(c.now, "impressions"))}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtPct(cCtr === null ? null : cCtr * 100)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{plural(r, word)}</td>
+                  <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                    {money(div(g(c.now, "spend"), r), true)} <span className="text-xs text-muted-foreground">{costWord}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </WidgetCard>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-3">
+      {[...Array(5)].map((_, i) => (
+        <Skeleton key={i} className="h-6 w-full" />
+      ))}
+    </div>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-12 w-2/3" />
+      <Skeleton className="h-28 w-full rounded-xl" />
+      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <Skeleton className="h-80 rounded-xl" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    </div>
+  );
+}

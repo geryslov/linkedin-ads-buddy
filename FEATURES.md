@@ -49,7 +49,7 @@ Groups and items:
 ### Main
 | Item | Component |
 |---|---|
-| Overview | KPI cards + account selector |
+| Overview | [AccountOverview](src/components/dashboard/AccountOverview.tsx), edge `get_account_overview` | Shaped like the client reports. Period picker (7/30/90 days, month to date) against the equal prior period. Rule-based headline, KPI strip, "What moved" bullets, results + cost-per-result trend, one card per program (lead gen, video, website conversions, thought leadership by "TL" in the campaign name, awareness & traffic) with benchmark pills (CTR 0.35%, TL CTR 3%, form completion = leads / form opens 5%; Close = within 80%), a video funnel when video spends, top ads (`get_creative_report`), most engaged companies, seniority and job function (`get_demographic_analytics`), and the top 10 campaigns. Not in the client preset |
 
 ### Campaigns
 | Item | Component | Hook |
