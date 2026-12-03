@@ -14704,6 +14704,121 @@ async function handleRequest(req: Request): Promise<Response> {
         }
       }
 
+      case 'get_overview_top_ads': {
+        // Overview → Top ads, fast path. get_creative_report resolves every creative in
+        // the account (per-creative reads, then a serial post-content loop that mostly
+        // 403s); here: one CREATIVE-pivot analytics call, metadata for the top
+        // candidates only (parallel), merge copies of one post, and the previews for
+        // the winners in the same round trip.
+        const { accountId, dateRange, rankBy, limit } = params || {};
+        const acct = String(accountId ?? '').replace(/\D/g, '');
+        if (!acct || !dateRange?.start || !dateRange?.end) {
+          return new Response(JSON.stringify({ error: 'accountId and dateRange required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const top = Math.min(Math.max(Number(limit) || 6, 1), 12);
+        const byResults = rankBy !== 'ctr';
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const [sy, sm, sd] = String(dateRange.start).split('-').map(Number);
+        const [ey, em, ed] = String(dateRange.end).split('-').map(Number);
+        try {
+          const analyticsUrl = `https://api.linkedin.com/v2/adAnalyticsV2?q=analytics` +
+            `&dateRange.start.day=${sd}&dateRange.start.month=${sm}&dateRange.start.year=${sy}` +
+            `&dateRange.end.day=${ed}&dateRange.end.month=${em}&dateRange.end.year=${ey}` +
+            `&timeGranularity=ALL&pivot=CREATIVE&accounts[0]=urn:li:sponsoredAccount:${acct}` +
+            `&fields=impressions,clicks,costInLocalCurrency,oneClickLeads,externalWebsiteConversions,pivotValue&count=10000`;
+          const [aRes, cRes] = await Promise.all([
+            fetch(analyticsUrl, { headers: authHdr }),
+            fetch(`https://api.linkedin.com/v2/adCampaignsV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=500&fields=id,name`, { headers: authHdr }),
+          ]);
+          const aJson = await aRes.json();
+          if (!aRes.ok) throw new Error(aJson?.message || `LinkedIn analytics ${aRes.status}`);
+          const campaignNames = new Map<string, string>();
+          if (cRes.ok) for (const c of (await cRes.json()).elements || []) campaignNames.set(String(c.id), c.name);
+
+          type Row = { creativeId: string; impressions: number; clicks: number; spend: number; results: number };
+          const rows: Row[] = (aJson.elements || []).map((el: any) => ({
+            creativeId: String(el.pivotValue || '').split(':').pop() || '',
+            impressions: Number(el.impressions || 0),
+            clicks: Number(el.clicks || 0),
+            spend: parseFloat(el.costInLocalCurrency || '0') || 0,
+            results: Number(el.oneClickLeads || 0) + Number(el.externalWebsiteConversions || 0),
+          })).filter((r: Row) => /^\d+$/.test(r.creativeId) && r.impressions > 0);
+
+          // Candidates: enough to find every copy of the winning posts.
+          const candidates = [...rows]
+            .sort((a, b) => b.results - a.results || b.impressions - a.impressions)
+            .slice(0, 30);
+          const meta = new Map<string, { name: string; campaignId: string; reference: string; imageUrl: string }>();
+          await mapWithConcurrency(candidates, 8, async (r) => {
+            try {
+              const res = await readCreative(acct, r.creativeId);
+              if (!res.ok) return;
+              const c = await res.json();
+              meta.set(r.creativeId, {
+                name: typeof c.name === 'string' ? c.name.trim() : '',
+                campaignId: String(c.campaign || '').split(':').pop() || '',
+                reference: typeof c.content?.reference === 'string' ? c.content.reference : '',
+                imageUrl: metadataCopy(c).imageUrl,
+              });
+            } catch { /* keep the row with an id-only name */ }
+          });
+
+          // One row per post: copies of the same post across campaigns are summed.
+          const groups = new Map<string, Row[]>();
+          for (const r of candidates) {
+            const m = meta.get(r.creativeId);
+            const key = m?.reference ? `ref:${m.reference}` : m?.name ? `txt:${m.name.toLowerCase().replace(/\s+/g, ' ')}` : `id:${r.creativeId}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key)!.push(r);
+          }
+          const merged = [...groups.values()].map((g) => {
+            const lead = [...g].sort((a, b) => b.spend - a.spend || b.impressions - a.impressions)[0];
+            const m = meta.get(lead.creativeId);
+            const campaigns = [...new Set(g.map((r) => campaignNames.get(meta.get(r.creativeId)?.campaignId || '') || '').filter(Boolean))];
+            return {
+              creativeId: lead.creativeId,
+              creativeName: m?.name || `Ad ${lead.creativeId}`,
+              campaignName: campaignNames.get(m?.campaignId || '') || '',
+              campaigns,
+              reference: m?.reference || undefined,
+              imageUrl: m?.imageUrl || g.map((r) => meta.get(r.creativeId)?.imageUrl).find(Boolean) || undefined,
+              impressions: g.reduce((s, r) => s + r.impressions, 0),
+              clicks: g.reduce((s, r) => s + r.clicks, 0),
+              spend: g.reduce((s, r) => s + r.spend, 0),
+              results: g.reduce((s, r) => s + r.results, 0),
+            };
+          });
+          const winners = merged
+            .filter((r) => r.impressions >= 200)
+            .sort((a, b) => (byResults ? b.results - a.results : 0) || b.clicks / b.impressions - a.clicks / a.impressions)
+            .slice(0, top);
+
+          // Previews for the winners, in parallel, in this same response.
+          const accountUrn = encodeURIComponent(`urn:li:sponsoredAccount:${acct}`);
+          await mapWithConcurrency(winners, 6, async (w: any) => {
+            try {
+              const res = await fetch(
+                `https://api.linkedin.com/rest/adPreviews?q=creative&creative=${encodeURIComponent(`urn:li:sponsoredCreative:${w.creativeId}`)}&account=${accountUrn}`,
+                { headers: { ...authHdr, 'LinkedIn-Version': CREATIVE_READ_VERSION, 'X-Restli-Protocol-Version': '2.0.0' }, signal: AbortSignal.timeout(8000) },
+              );
+              if (!res.ok) { w.preview = null; return; }
+              const el = ((await res.json()).elements || []).find((e: any) => e.preview);
+              const html: string = el?.preview || '';
+              const src = html.match(/src=["']([^"']+)["']/)?.[1]?.replace(/&amp;/g, '&');
+              w.preview = src ? { url: src } : html ? { html } : null;
+            } catch { w.preview = null; }
+          });
+
+          return new Response(JSON.stringify({ ads: winners }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_weekly_report': {
         const { accountId } = params || {};
         if (!accountId) {

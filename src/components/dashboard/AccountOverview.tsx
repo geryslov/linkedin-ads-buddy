@@ -55,6 +55,8 @@ interface CreativeRow {
   placeholderName?: boolean;
   /** After merging: every campaign this post ran in. */
   campaigns?: string[];
+  /** Preview delivered with the row (fast path); undefined = fetch it, null = none. */
+  preview?: { url?: string; html?: string } | null;
   imageUrl?: string;
   impressions: number;
   clicks: number;
@@ -296,6 +298,7 @@ export function AccountOverview({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creatives, setCreatives] = useState<CreativeRow[] | null>(null);
+  const [topAds, setTopAds] = useState<CreativeRow[] | null>(null);
   const [seniority, setSeniority] = useState<DemoRow[] | null>(null);
   const [jobFunction, setJobFunction] = useState<DemoRow[] | null>(null);
   const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
@@ -334,6 +337,7 @@ export function AccountOverview({
     setLoading(true);
     setError(null);
     setCreatives(null);
+    setTopAds(null);
     setSeniority(null);
     setJobFunction(null);
     setCompanies(null);
@@ -346,24 +350,12 @@ export function AccountOverview({
       .finally(() => !cancelled && setLoading(false));
 
     // Secondary sections load in parallel and each fills in when ready.
-    cached(`${keyBase}|creatives`, () =>
-      edge<{ elements?: any[] }>("get_creative_report", accessToken, params).then((d) =>
-        (d?.elements ?? []).map((el: any) => ({
-          creativeId: String(el.creativeId ?? ""),
-          creativeName: el.creativeName || `Ad ${el.creativeId}`,
-          campaignName: el.campaignName || "",
-          reference: el.reference || undefined,
-          placeholderName: el._resolutionSource === "placeholder",
-          imageUrl: el.imageUrl || undefined,
-          impressions: Number(el.impressions || 0),
-          clicks: Number(el.clicks || 0),
-          spend: parseFloat(el.costInLocalCurrency || el.spent || "0") || 0,
-          results: Number(el.leads || 0) + Number(el.externalWebsiteConversions || el.conversions || 0),
-        })) as CreativeRow[],
-      ),
+    // Top ads: one fast call that ranks, merges copies of a post and brings the previews.
+    cached(`${keyBase}|topads`, () =>
+      edge<{ ads?: CreativeRow[] }>("get_overview_top_ads", accessToken, { ...params, rankBy: "results", limit: 6 }).then((d) => d.ads ?? []),
     )
-      .then((rows) => !cancelled && setCreatives(rows))
-      .catch(() => !cancelled && setCreatives([]));
+      .then((rows) => !cancelled && setTopAds(rows))
+      .catch(() => !cancelled && setTopAds([]));
 
     const pivot = (p: string) =>
       cached(`${keyBase}|${p}`, () =>
@@ -416,6 +408,34 @@ export function AccountOverview({
       cancelled = true;
     };
   }, [accessToken, accountId, attempt]);
+
+  // The full creative report is heavy and only feeds a campaign's "ads" list, so it
+  // loads the first time a campaign row is opened.
+  useEffect(() => {
+    if (!openCampaign || creatives !== null || !accessToken || !accountId) return;
+    let cancelled = false;
+    cached(`${keyBase}|creatives`, () =>
+      edge<{ elements?: any[] }>("get_creative_report", accessToken, { accountId, dateRange }).then((d) =>
+        (d?.elements ?? []).map((el: any) => ({
+          creativeId: String(el.creativeId ?? ""),
+          creativeName: el.creativeName || `Ad ${el.creativeId}`,
+          campaignName: el.campaignName || "",
+          reference: el.reference || undefined,
+          placeholderName: el._resolutionSource === "placeholder",
+          imageUrl: el.imageUrl || undefined,
+          impressions: Number(el.impressions || 0),
+          clicks: Number(el.clicks || 0),
+          spend: parseFloat(el.costInLocalCurrency || el.spent || "0") || 0,
+          results: Number(el.leads || 0) + Number(el.externalWebsiteConversions || el.conversions || 0),
+        })) as CreativeRow[],
+      ),
+    )
+      .then((rows) => !cancelled && setCreatives(rows))
+      .catch(() => !cancelled && setCreatives([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [openCampaign, creatives, accessToken, accountId, dateRange, keyBase]);
 
   // Companies need the delivering campaigns, so they start once the overview is in.
   useEffect(() => {
@@ -757,7 +777,7 @@ export function AccountOverview({
 
       {data.videoAvailable && <VideoFunnel camps={active} money={money} onOpen={showCampaign} />}
 
-      <TopCreatives rows={creatives} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
+      <TopCreatives rows={topAds} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
 
       {(has("lead_gen") || g(total, "oneClickLeads") > 0 || (leads?.rows.length ?? 0) > 0) && <LeadList data={leads} />}
 
@@ -1251,8 +1271,12 @@ type PreviewItem = { url?: string; html?: string };
 
 /** LinkedIn-rendered preview of the ad itself, falling back to the stored image. */
 function AdPreview({ accessToken, accountId, row }: { accessToken: string | null; accountId: string | null; row: CreativeRow }) {
-  const [preview, setPreview] = useState<PreviewItem | null | undefined>(undefined);
+  const [preview, setPreview] = useState<PreviewItem | null | undefined>(row.preview);
   useEffect(() => {
+    if (row.preview !== undefined) {
+      setPreview(row.preview);
+      return;
+    }
     if (!accessToken || !accountId || !row.creativeId) {
       setPreview(null);
       return;
@@ -1268,7 +1292,7 @@ function AdPreview({ accessToken, accountId, row }: { accessToken: string | null
     return () => {
       cancelled = true;
     };
-  }, [accessToken, accountId, row.creativeId]);
+  }, [accessToken, accountId, row.creativeId, row.preview]);
 
   if (preview === undefined) return <Skeleton className="h-[440px] w-full rounded-none" />;
   if (preview === null)
@@ -1339,6 +1363,7 @@ function TopCreatives({
   accountId: string | null;
 }) {
   const resultWord = primary === "lead_gen" ? "leads" : primary === "conversions" ? "conversions" : null;
+  const anyResults = (rows ?? []).some((r) => r.results > 0);
   const top = useMemo(
     () =>
       mergeSamePost(rows ?? [])
@@ -1350,7 +1375,7 @@ function TopCreatives({
   return (
     <WidgetCard
       title="Top ads"
-      subtitle={`${resultWord ? `Ranked by ${resultWord}, then CTR` : "Ranked by CTR"} · the same post across campaigns counts once`}
+      subtitle={`${anyResults ? "Ranked by leads and conversions, then CTR" : "Ranked by CTR"} · the same post across campaigns counts once`}
     >
       {rows === null ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: Top ads in one fast call
+
+Top ads waited on `get_creative_report`, which resolves every creative in the account (paginated listing, per-creative detail reads for up to 200, then a serial loop over up to 100 posts through endpoints that mostly 403 behind the partner gate), and then made six more preview calls from the browser. New `get_overview_top_ads` does one CREATIVE-pivot analytics call (campaign names in parallel), reads metadata for only the top 30 candidates through the existing per-request `readCreative` (8 at a time), merges copies of one post on the server, and fetches the winners' previews in parallel in the same response. `get_creative_report` is now loaded only when a campaign row is opened.
+
 ### Dec 3, 2026 — Overview: richer "What moved"
 
 "What moved" had five rules. It now weighs a wider set and tags each line: launched (first delivery this period, with early cost per result), stopped (delivered before, nothing now), paused during the period, edited (last-modified date inside the period, plus how cost per result moved), ending within 7 days, better / worse cost per result, and loss-prevention watches: under half the daily budget, CTR down ≥30% on steady delivery (likely creative fatigue), CPM up ≥35%, spend with no leads or conversions, and lead form completion under the 5% benchmark. Activity-mix shifts of 15+ points are listed too. `get_account_overview` now returns each campaign's `changeAuditStamps`, `runSchedule`, `dailyBudget` and `totalBudget`. LinkedIn's last-modified stamp does not say what changed, so "Edited" reports only the date.
