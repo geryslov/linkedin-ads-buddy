@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { fetchAccountLists, normalizeAccountLists, MATCHED_LIST_FACET } from './account-lists';
+import { fetchAccountLists, normalizeAccountLists, MATCHED_LIST_FACET } from './account-lists.ts';
 
 test('contact, company and third-party lists use matched-audience adSegment URNs', () => {
   const segments = [1, 2, 3, 4].map(id => ({ id, name: `List ${id}`, type: id > 2 ? 'MARKET_AUTOMATION' : 'BULK', status: 'READY', account: 'urn:li:sponsoredAccount:42' }));
