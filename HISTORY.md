@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: Account momentum
+
+The Overview now shows Account Intel's momentum: engaged companies, warming / new / cooling counts, decision-maker companies, and the top 6 of each list. It reuses `useCompanyIntelligence`'s `invoke` and `accountMovers`' `buildMovers`/`rankMovers`, so the two tabs classify identically. On Account Intel it is button-triggered; here it loads automatically, because it runs in the background and is cached per account. Measured on Classiq: each call takes ~11 s and returns ~2,000 companies (~1.2 MB, truncated from 7,733), so the section arrives 10–20 s after the rest of the page.
+
 ### Dec 3, 2026 — Overview: by activity, leads, titles, live ad previews
 
 Activities now include InMail (by ad type/format), events (event ad format), engagement and brand awareness, alongside lead gen, video, conversions, thought leadership and website visits. Each card shows the results that activity is bought for, with InMail sends and opens added to `get_account_overview`'s optional fields (same fallback as video). Awareness reports CPM. Top ads now render LinkedIn's own ad preview (`get_ad_preview`) instead of a thumbnail, which is gated for most creatives. A leads table (name, title from the form's JOB_TITLE answer, company, campaign) shows for accounts with lead gen, and job titles sit next to companies.

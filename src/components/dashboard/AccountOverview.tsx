@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { WidgetCard, EmptyState, SegmentedControl, ChartLegend } from "./widgets";
 import { CreativeThumbnail } from "./CreativeThumbnail";
 import { BarChart3 } from "lucide-react";
+import { invoke as intelInvoke, DECISION_MAKER_SENIORITIES } from "@/hooks/useCompanyIntelligence";
+import { buildMovers, rankMovers, MOMENTUM_RULE, type Momentum, type MoversResult } from "@/lib/accountMovers";
 
 /*
  * Account Overview — modelled on the reports we send clients. Every account gets
@@ -224,6 +226,7 @@ export function AccountOverview({
   const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
   const [titles, setTitles] = useState<DemoRow[] | null>(null);
   const [leads, setLeads] = useState<{ rows: LeadRow[]; total: number } | null>(null);
+  const [momentum, setMomentum] = useState<MoversResult | null | "error">(null);
 
   const money = useMemo(() => {
     const f = (d: number) =>
@@ -301,6 +304,29 @@ export function AccountOverview({
     };
   }, [accessToken, accountId, dateRange, keyBase, attempt]);
 
+  // Account momentum — a fixed 30d vs prior 60d window, so it ignores the period picker.
+  // Same three Account Intel calls and classification as the Account Intel tab.
+  useEffect(() => {
+    if (!accessToken || !accountId) return;
+    let cancelled = false;
+    setMomentum(null);
+    cached(`${accountId}|momentum`, async () => {
+      const [r30, r90, rdm] = await Promise.allSettled([
+        intelInvoke(accessToken, { accountId, lookbackWindow: "LAST_30_DAYS" }),
+        intelInvoke(accessToken, { accountId, lookbackWindow: "LAST_90_DAYS" }),
+        intelInvoke(accessToken, { accountId, lookbackWindow: "LAST_90_DAYS", seniorities: DECISION_MAKER_SENIORITIES }),
+      ]);
+      if (r30.status === "rejected") throw r30.reason;
+      if (r90.status === "rejected") throw r90.reason;
+      return buildMovers(r30.value.companies, r90.value.companies, rdm.status === "fulfilled" ? rdm.value.companies : null);
+    })
+      .then((r) => !cancelled && setMomentum(r))
+      .catch(() => !cancelled && setMomentum("error"));
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, accountId, attempt]);
+
   // Companies need the delivering campaigns, so they start once the overview is in.
   useEffect(() => {
     if (!accessToken || !accountId || !data || data.period.start !== dateRange.start) return;
@@ -354,7 +380,7 @@ export function AccountOverview({
   }, [data]);
 
   const retry = () => {
-    for (const k of [...cache.keys()]) if (k.startsWith(keyBase)) cache.delete(k);
+    for (const k of [...cache.keys()]) if (k.startsWith(keyBase) || k === `${accountId}|momentum`) cache.delete(k);
     setAttempt((n) => n + 1);
   };
 
@@ -589,6 +615,8 @@ export function AccountOverview({
       <TopCreatives rows={creatives} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
 
       {(has("lead_gen") || g(total, "oneClickLeads") > 0 || (leads?.rows.length ?? 0) > 0) && <LeadList data={leads} />}
+
+      <MomentumCard data={momentum} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <WidgetCard title="Companies most engaged" subtitle="By leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
@@ -980,7 +1008,7 @@ function LeadList({ data }: { data: { rows: LeadRow[]; total: number } | null })
   );
 }
 
-function CompanyLogo({ row }: { row: CompanyRow }) {
+function CompanyLogo({ row }: { row: { name: string; website: string | null; logoUrl: string | null } }) {
   const domain = (() => {
     try {
       return row.website ? new URL(row.website.startsWith("http") ? row.website : `https://${row.website}`).hostname : null;
@@ -1004,6 +1032,92 @@ function CompanyLogo({ row }: { row: CompanyRow }) {
       onError={() => setI((n) => n + 1)}
       className="h-9 w-9 rounded-md border border-border/60 bg-card object-contain shrink-0"
     />
+  );
+}
+
+const LEVEL_LABEL: Record<string, string> = { VERY_HIGH: "Very high", HIGH: "High", MEDIUM: "Medium", LOW: "Low", VERY_LOW: "Very low" };
+const MOMENTUM_GROUPS: { key: Momentum; label: string; tone: string }[] = [
+  { key: "warming", label: "Warming up", tone: "bg-success" },
+  { key: "new", label: "Newly engaged", tone: "bg-primary" },
+  { key: "cooling", label: "Cooling down", tone: "bg-warning" },
+];
+
+function MomentumCard({ data }: { data: MoversResult | null | "error" }) {
+  return (
+    <WidgetCard
+      title="Account momentum"
+      subtitle="Companies engaging with the account, last 30 days against the 60 days before · paid and organic"
+    >
+      {data === null ? (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">Reading company engagement from LinkedIn, usually 10 to 20 seconds</p>
+          <ListSkeleton />
+        </div>
+      ) : data === "error" ? (
+        <p className="text-sm text-muted-foreground">Account momentum did not load. LinkedIn's company engagement data may not be available for this account.</p>
+      ) : (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <Stat label="Engaged companies, 30 days" value={fmtInt(data.engaged30)} />
+            <Stat label="Warming up" value={fmtInt(data.counts.warming)} />
+            <Stat label="Newly engaged" value={fmtInt(data.counts.new)} />
+            <Stat label="Cooling down" value={fmtInt(data.counts.cooling)} />
+            <Stat label="With decision makers, 90 days" value={fmtInt(data.dmCompanies)} />
+          </div>
+          <div className="grid gap-6 lg:grid-cols-3">
+            {MOMENTUM_GROUPS.map((grp) => {
+              const rows = rankMovers(data, grp.key).slice(0, 6);
+              return (
+                <div key={grp.key} className="min-w-0">
+                  <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-2">
+                    <span className={cn("h-1.5 w-1.5 rounded-full", grp.tone)} />
+                    {grp.label}
+                  </p>
+                  {rows.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">None</p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {rows.map((m) => {
+                        const c = m.company;
+                        const level = LEVEL_LABEL[grp.key === "cooling" ? m.level90 : m.level30];
+                        return (
+                          <li key={c.companyPageUrl || c.companyName} className="flex items-center gap-2.5">
+                            <CompanyLogo row={{ name: c.companyName, website: c.companyWebsite || null, logoUrl: null }} />
+                            <div className="min-w-0 flex-1">
+                              {c.companyPageUrl ? (
+                                <a
+                                  href={c.companyPageUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm font-medium truncate block hover:text-primary hover:underline"
+                                >
+                                  {c.companyName}
+                                </a>
+                              ) : (
+                                <p className="text-sm font-medium truncate">{c.companyName}</p>
+                              )}
+                              <p className="text-[11px] text-muted-foreground truncate">
+                                {level ? `${level} engagement` : "Engaged"}
+                                {m.dm && " · decision makers"}
+                              </p>
+                            </div>
+                            <span className="shrink-0 text-right tabular-nums">
+                              <span className="text-sm font-medium block">{fmtInt(grp.key === "cooling" ? m.prior : m.recent)}</span>
+                              <span className="text-[11px] text-muted-foreground">{grp.key === "cooling" ? `${fmtInt(m.recent)} now` : "eng."}</span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{MOMENTUM_RULE} Decision makers are Director and above.</p>
+        </div>
+      )}
+    </WidgetCard>
   );
 }
 
