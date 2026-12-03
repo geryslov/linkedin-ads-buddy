@@ -15,14 +15,14 @@ import { BarChart3 } from "lucide-react";
  * thought leadership appear according to where the money went in the period.
  */
 
-type Kind = "lead_gen" | "video" | "conversions" | "tl" | "traffic";
+type Kind = "lead_gen" | "inmail" | "video" | "conversions" | "tl" | "event" | "engagement" | "awareness" | "traffic";
 type M = Record<string, number>;
 
 interface OverviewData {
   period: { start: string; end: string; days: number };
   previousPeriod: { start: string; end: string };
   videoAvailable: boolean;
-  campaigns: { id: string; name: string; status: string; objectiveType: string | null }[];
+  campaigns: { id: string; name: string; status: string; objectiveType: string | null; format: string | null; type: string | null }[];
   current: Record<string, M>;
   previous: Record<string, M>;
   daily: (M & { date: string })[];
@@ -40,6 +40,18 @@ interface CreativeRow {
 }
 
 interface DemoRow { name: string; impressions: number; clicks: number }
+
+interface LeadRow {
+  leadUrn: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  company: string;
+  campaignName?: string;
+  submittedAt: number;
+  testLead: boolean;
+  answers?: { label: string; value: string; predefinedField?: string }[];
+}
 
 interface CompanyActivity { campaignId: string; impressions: number; clicks: number; engagements: number; leads: number; conversions: number }
 interface CompanyRow {
@@ -75,21 +87,30 @@ async function edge<T>(action: string, accessToken: string, params: Record<strin
 
 const KIND_LABEL: Record<Kind, string> = {
   lead_gen: "Lead gen",
+  inmail: "InMail",
   video: "Video",
   conversions: "Website conversions",
   tl: "Thought leadership",
-  traffic: "Awareness & traffic",
+  event: "Events",
+  engagement: "Engagement",
+  awareness: "Brand awareness",
+  traffic: "Website visits",
 };
 
 // Benchmarks used in client reports.
 const BENCH = { bannerCtr: 0.35, tlCtr: 3, formCompletion: 5 };
 
-// Campaign kind: objective first; thought leadership is a naming convention ("TL").
-function kindOf(c: { name: string; objectiveType: string | null }): Kind {
+// Campaign activity: lead gen by objective, thought leadership by naming convention
+// ("TL"), InMail and events by ad format, everything else by objective.
+function kindOf(c: { name: string; objectiveType: string | null; format?: string | null; type?: string | null }): Kind {
   if (c.objectiveType === "LEAD_GENERATION") return "lead_gen";
   if (/(^|[^a-z0-9])TL([^a-z0-9]|$)|thought[\s_-]?lead/i.test(c.name)) return "tl";
+  if (c.type === "SPONSORED_INMAILS" || /INMAIL|SPONSORED_MESSAGE/.test(c.format ?? "")) return "inmail";
   if (c.objectiveType === "VIDEO_VIEW") return "video";
   if (c.objectiveType === "WEBSITE_CONVERSION") return "conversions";
+  if (c.format === "SPONSORED_UPDATE_EVENT") return "event";
+  if (c.objectiveType === "ENGAGEMENT") return "engagement";
+  if (c.objectiveType === "BRAND_AWARENESS") return "awareness";
   return "traffic";
 }
 
@@ -103,20 +124,37 @@ const div = (a: number, b: number) => (b > 0 ? a / b : null);
 const pctChange = (now: number | null, before: number | null) =>
   now === null || before === null || before === 0 ? null : ((now - before) / before) * 100;
 
-// Primary result per kind. Without video fields (videoOk false) video falls back to clicks.
-const resultOf = (kind: Kind, m: M, videoOk = true) =>
-  kind === "lead_gen" ? g(m, "oneClickLeads")
-  : kind === "video" && videoOk ? g(m, "videoViews")
-  : kind === "conversions" ? g(m, "externalWebsiteConversions")
-  : g(m, "clicks");
-const RESULT_WORD: Record<Kind, [string, string]> = {
-  lead_gen: ["lead", "CPL"],
-  video: ["view", "CPV"],
-  conversions: ["conversion", "CPA"],
-  tl: ["click", "CPC"],
-  traffic: ["click", "CPC"],
+// The result each activity is bought for. Without the optional fields (videoOk false:
+// video views, InMail opens) those activities fall back to clicks.
+const effective = (kind: Kind, videoOk: boolean): Kind => ((kind === "video" || kind === "inmail") && !videoOk ? "traffic" : kind);
+const resultOf = (kind: Kind, m: M, videoOk = true) => {
+  switch (effective(kind, videoOk)) {
+    case "lead_gen": return g(m, "oneClickLeads");
+    case "inmail": return g(m, "opens");
+    case "video": return g(m, "videoViews");
+    case "conversions": return g(m, "externalWebsiteConversions");
+    case "engagement": return g(m, "totalEngagements");
+    case "awareness": return g(m, "impressions");
+    default: return g(m, "clicks");
+  }
 };
-const words = (kind: Kind, videoOk = true) => RESULT_WORD[kind === "video" && !videoOk ? "traffic" : kind];
+// [result word, cost label, cost multiplier] — CPM is cost per 1,000 impressions.
+const RESULT_WORD: Record<Kind, [string, string, number]> = {
+  lead_gen: ["lead", "CPL", 1],
+  inmail: ["open", "Cost per open", 1],
+  video: ["view", "CPV", 1],
+  conversions: ["conversion", "CPA", 1],
+  tl: ["click", "CPC", 1],
+  event: ["click", "CPC", 1],
+  engagement: ["engagement", "CPE", 1],
+  awareness: ["impression", "CPM", 1000],
+  traffic: ["click", "CPC", 1],
+};
+const words = (kind: Kind, videoOk = true) => RESULT_WORD[effective(kind, videoOk)];
+const costPer = (kind: Kind, m: M, videoOk = true) => {
+  const c = div(g(m, "spend"), resultOf(kind, m, videoOk));
+  return c === null ? null : c * words(kind, videoOk)[2];
+};
 
 const fmtInt = (n: number) => Math.round(n).toLocaleString();
 const fmtPct = (n: number | null, d = 2) => (n === null ? "—" : `${n.toFixed(d)}%`);
@@ -184,6 +222,8 @@ export function AccountOverview({
   const [seniority, setSeniority] = useState<DemoRow[] | null>(null);
   const [jobFunction, setJobFunction] = useState<DemoRow[] | null>(null);
   const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
+  const [titles, setTitles] = useState<DemoRow[] | null>(null);
+  const [leads, setLeads] = useState<{ rows: LeadRow[]; total: number } | null>(null);
 
   const money = useMemo(() => {
     const f = (d: number) =>
@@ -206,6 +246,8 @@ export function AccountOverview({
     setSeniority(null);
     setJobFunction(null);
     setCompanies(null);
+    setTitles(null);
+    setLeads(null);
 
     cached(`${keyBase}|overview`, () => edge<OverviewData>("get_account_overview", accessToken, params))
       .then((d) => !cancelled && setData(d))
@@ -243,6 +285,16 @@ export function AccountOverview({
       ).catch(() => [] as DemoRow[]);
     pivot("MEMBER_SENIORITY").then((r) => !cancelled && setSeniority(r));
     pivot("MEMBER_JOB_FUNCTION").then((r) => !cancelled && setJobFunction(r));
+    pivot("MEMBER_JOB_TITLE").then((r) => !cancelled && setTitles(r));
+
+    cached(`${keyBase}|leads`, () =>
+      edge<{ leads?: LeadRow[]; total?: number }>("get_lead_form_responses", accessToken, { ...params, offset: 0 }).then((d) => ({
+        rows: (d.leads ?? []).filter((l) => !l.testLead),
+        total: d.total ?? (d.leads ?? []).length,
+      })),
+    )
+      .then((r) => !cancelled && setLeads(r))
+      .catch(() => !cancelled && setLeads({ rows: [], total: 0 }));
 
     return () => {
       cancelled = true;
@@ -385,6 +437,17 @@ export function AccountOverview({
       },
     );
   }
+  const im = programs.find((p) => p.kind === "inmail");
+  if (im && has("inmail") && vOk) {
+    kpis.push(
+      { label: "InMail sends", value: fmtInt(g(im.now, "sends")), delta: pctChange(g(im.now, "sends"), g(im.before, "sends")) },
+      {
+        label: "Open rate",
+        value: fmtPct((div(g(im.now, "opens"), g(im.now, "sends")) ?? 0) * 100, 1),
+        delta: pctChange(div(g(im.now, "opens"), g(im.now, "sends")), div(g(im.before, "opens"), g(im.before, "sends"))),
+      },
+    );
+  }
   const conv = programs.find((p) => p.kind === "conversions");
   if ((conv && has("conversions")) || g(total, "externalWebsiteConversions") > 0) {
     const n = g(total, "externalWebsiteConversions");
@@ -397,8 +460,8 @@ export function AccountOverview({
     if (!main) return "No delivery in this period";
     const [word, costWord] = words(main.kind, vOk);
     const r = resultOf(main.kind, main.now, vOk);
-    const cpr = div(g(main.now, "spend"), r);
-    const prevCpr = div(g(main.before, "spend"), resultOf(main.kind, main.before, vOk));
+    const cpr = costPer(main.kind, main.now, vOk);
+    const prevCpr = costPer(main.kind, main.before, vOk);
     const ch = pctChange(cpr, prevCpr);
     const move =
       ch === null ? "" : Math.abs(ch) < 3 ? `, flat on the ${prevLabel}` : `, ${costWord} ${ch < 0 ? "down" : "up"} ${Math.abs(ch).toFixed(0)}% on the ${prevLabel}`;
@@ -414,8 +477,8 @@ export function AccountOverview({
     const scored = active
       .map((c) => {
         const r = resultOf(c.kind, c.now, vOk);
-        const cpr = div(g(c.now, "spend"), r);
-        const prev = div(g(c.before, "spend"), resultOf(c.kind, c.before, vOk));
+        const cpr = costPer(c.kind, c.now, vOk);
+        const prev = costPer(c.kind, c.before, vOk);
         return { c, r, cpr, change: pctChange(cpr, prev) };
       })
       .filter((x) => g(x.c.now, "spend") >= spend * 0.05);
@@ -494,8 +557,10 @@ export function AccountOverview({
         </WidgetCard>
       </div>
 
-      {/* Programs — one card per kind of spend, with its own benchmark */}
+      {/* Summary by activity — one card per kind of spend, with the results it is bought for */}
       {programs.length > 0 && (
+        <section className="space-y-3">
+        <h3 className="text-sm font-bold text-foreground">By activity</h3>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {programs.map((p) => {
             const [word, costWord] = words(p.kind, vOk);
@@ -507,46 +572,30 @@ export function AccountOverview({
                 <div className="grid grid-cols-3 gap-3">
                   <Stat label="Spend" value={money(g(p.now, "spend"))} />
                   <Stat label={`${word[0].toUpperCase()}${word.slice(1)}s`} value={fmtInt(r)} />
-                  <Stat label={costWord} value={money(div(g(p.now, "spend"), r), true)} />
+                  <Stat label={costWord} value={money(costPer(p.kind, p.now, vOk), true)} />
                 </div>
                 <div className="mt-4 pt-3 border-t border-border/60 space-y-1.5 text-sm">
-                  {p.kind !== "video" && (
-                    <Row label="CTR" value={fmtPct(pCtr === null ? null : pCtr * 100)}>
-                      <Benchmark value={pCtr === null ? null : pCtr * 100} bench={p.kind === "tl" ? BENCH.tlCtr : BENCH.bannerCtr} />
-                    </Row>
-                  )}
-                  {p.kind === "lead_gen" && (
-                    <Row label="Form opens" value={fmtInt(g(p.now, "oneClickLeadFormOpens"))} />
-                  )}
-                  {p.kind === "video" && !vOk && (
-                    <p className="text-xs text-muted-foreground">LinkedIn did not return video views for this period, so this card counts clicks</p>
-                  )}
-                  {p.kind === "video" && vOk && (
-                    <>
-                      <Row label="View rate" value={fmtPct((div(g(p.now, "videoViews"), g(p.now, "impressions")) ?? 0) * 100, 1)} />
-                      <Row label="Completions" value={fmtInt(g(p.now, "videoCompletions"))} />
-                    </>
-                  )}
-                  {(p.kind === "tl" || p.kind === "traffic") && (
-                    <Row label="Engagements" value={fmtInt(g(p.now, "totalEngagements"))} />
-                  )}
+                  <ProgramRows kind={p.kind} m={p.now} vOk={vOk} money={money} />
                 </div>
               </WidgetCard>
             );
           })}
         </div>
+        </section>
       )}
 
       {vid && data.videoAvailable && <VideoFunnel m={vid.now} money={money} />}
 
+      <TopCreatives rows={creatives} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
+
+      {(has("lead_gen") || g(total, "oneClickLeads") > 0 || (leads?.rows.length ?? 0) > 0) && <LeadList data={leads} />}
+
       <div className="grid gap-6 lg:grid-cols-2">
-        <TopCreatives rows={creatives} money={money} primary={primary} />
         <WidgetCard title="Companies most engaged" subtitle="By leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
-          {companies === null ? (
-            <ListSkeleton />
-          ) : (
-            <CompanyList rows={companies} campaigns={model.camps} />
-          )}
+          {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} />}
+        </WidgetCard>
+        <WidgetCard title="Job titles" subtitle="Share of impressions">
+          {titles === null ? <ListSkeleton /> : <BarList rows={titles} metric="impressions" share />}
         </WidgetCard>
       </div>
 
@@ -562,6 +611,95 @@ export function AccountOverview({
       <CampaignList camps={model.active} spend={spend} money={money} vOk={vOk} />
     </div>
   );
+}
+
+function ProgramRows({ kind, m, vOk, money }: { kind: Kind; m: M; vOk: boolean; money: Money }) {
+  const pct = (a: number, b: number, d = 2) => fmtPct(b > 0 ? (a / b) * 100 : null, d);
+  const ctr = div(g(m, "clicks"), g(m, "impressions"));
+  const ctrRow = (bench: number) => (
+    <Row label="CTR" value={fmtPct(ctr === null ? null : ctr * 100)}>
+      <Benchmark value={ctr === null ? null : ctr * 100} bench={bench} />
+    </Row>
+  );
+  switch (kind) {
+    case "lead_gen": {
+      const completion = div(g(m, "oneClickLeads"), g(m, "oneClickLeadFormOpens"));
+      return (
+        <>
+          {ctrRow(BENCH.bannerCtr)}
+          <Row label="Form opens" value={fmtInt(g(m, "oneClickLeadFormOpens"))} />
+          <Row label="Form completion" value={fmtPct(completion === null ? null : completion * 100, 1)}>
+            <Benchmark value={completion === null ? null : completion * 100} bench={BENCH.formCompletion} />
+          </Row>
+        </>
+      );
+    }
+    case "inmail":
+      return vOk ? (
+        <>
+          <Row label="Sends" value={fmtInt(g(m, "sends"))} />
+          <Row label="Open rate" value={pct(g(m, "opens"), g(m, "sends"), 1)} />
+          <Row label="Clicks" value={fmtInt(g(m, "clicks"))} />
+          <Row label="Click rate (of opens)" value={pct(g(m, "clicks"), g(m, "opens"), 1)} />
+        </>
+      ) : (
+        <>
+          <Row label="Clicks" value={fmtInt(g(m, "clicks"))} />
+          <p className="text-xs text-muted-foreground">LinkedIn did not return sends and opens for this period</p>
+        </>
+      );
+    case "video":
+      return vOk ? (
+        <>
+          <Row label="View rate" value={pct(g(m, "videoViews"), g(m, "impressions"), 1)} />
+          <Row label="Completions" value={fmtInt(g(m, "videoCompletions"))} />
+          <Row label="Completion rate" value={pct(g(m, "videoCompletions"), g(m, "videoStarts") || g(m, "videoViews"), 1)} />
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">LinkedIn did not return video views for this period, so this card counts clicks</p>
+      );
+    case "conversions":
+      return (
+        <>
+          {ctrRow(BENCH.bannerCtr)}
+          <Row label="Clicks" value={fmtInt(g(m, "clicks"))} />
+          <Row label="Conversion rate" value={pct(g(m, "externalWebsiteConversions"), g(m, "clicks"), 1)} />
+        </>
+      );
+    case "tl":
+      return (
+        <>
+          {ctrRow(BENCH.tlCtr)}
+          <Row label="Engagements" value={fmtInt(g(m, "totalEngagements"))} />
+          <Row label="Engagement rate" value={pct(g(m, "totalEngagements"), g(m, "impressions"))} />
+        </>
+      );
+    case "engagement":
+    case "event":
+      return (
+        <>
+          {ctrRow(BENCH.bannerCtr)}
+          <Row label="Engagement rate" value={pct(g(m, "totalEngagements"), g(m, "impressions"))} />
+          {kind === "event" && <Row label="Engagements" value={fmtInt(g(m, "totalEngagements"))} />}
+        </>
+      );
+    case "awareness":
+      return (
+        <>
+          <Row label="Impressions" value={fmtInt(g(m, "impressions"))} />
+          {ctrRow(BENCH.bannerCtr)}
+          <Row label="Engagements" value={fmtInt(g(m, "totalEngagements"))} />
+        </>
+      );
+    default:
+      return (
+        <>
+          {ctrRow(BENCH.bannerCtr)}
+          <Row label="Landing page clicks" value={fmtInt(g(m, "landingPageClicks"))} />
+          <Row label="CPM" value={money(div(g(m, "spend") * 1000, g(m, "impressions")), true)} />
+        </>
+      );
+  }
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -607,7 +745,8 @@ function TrendChart({ data, kind, money }: { data: OverviewData; kind: Kind; mon
     }
     return [...buckets.entries()].map(([date, m]) => {
       const r = resultOf(kind, m, vOk);
-      return { date: date.slice(5), results: r, cost: r > 0 ? Number((g(m, "spend") / r).toFixed(2)) : null };
+      const c = costPer(kind, m, vOk);
+      return { date: date.slice(5), results: r, cost: r > 0 && c !== null ? Number(c.toFixed(2)) : null };
     });
   }, [data, kind, vOk]);
 
@@ -682,7 +821,57 @@ function VideoFunnel({ m, money }: { m: M; money: Money }) {
   );
 }
 
-function TopCreatives({ rows, money, primary }: { rows: CreativeRow[] | null; money: Money; primary: Kind }) {
+type PreviewItem = { url?: string; html?: string };
+
+/** LinkedIn-rendered preview of the ad itself, falling back to the stored image. */
+function AdPreview({ accessToken, accountId, row }: { accessToken: string | null; accountId: string | null; row: CreativeRow }) {
+  const [preview, setPreview] = useState<PreviewItem | null | undefined>(undefined);
+  useEffect(() => {
+    if (!accessToken || !accountId || !row.creativeId) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    cached(`preview|${accountId}|${row.creativeId}`, () =>
+      edge<{ previews?: PreviewItem[] }>("get_ad_preview", accessToken, { accountId, creativeId: row.creativeId }).then(
+        (d) => d.previews?.find((p) => p.url || p.html) ?? null,
+      ),
+    )
+      .then((p) => !cancelled && setPreview(p))
+      .catch(() => !cancelled && setPreview(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, accountId, row.creativeId]);
+
+  if (preview === undefined) return <Skeleton className="h-[440px] w-full rounded-none" />;
+  if (preview === null)
+    return (
+      <div className="h-[440px] flex flex-col items-center justify-center gap-3 bg-muted/40 p-6 text-center">
+        <CreativeThumbnail imageUrl={row.imageUrl} creativeName={row.creativeName} size={96} />
+        <p className="text-xs text-muted-foreground">LinkedIn did not return a preview for this ad</p>
+      </div>
+    );
+  return preview.url ? (
+    <iframe src={preview.url} title={row.creativeName} loading="lazy" className="h-[440px] w-full border-0 bg-card" />
+  ) : (
+    <iframe srcDoc={preview.html} title={row.creativeName} loading="lazy" className="h-[440px] w-full border-0 bg-card" />
+  );
+}
+
+function TopCreatives({
+  rows,
+  money,
+  primary,
+  accessToken,
+  accountId,
+}: {
+  rows: CreativeRow[] | null;
+  money: Money;
+  primary: Kind;
+  accessToken: string | null;
+  accountId: string | null;
+}) {
   const resultWord = primary === "lead_gen" ? "leads" : primary === "conversions" ? "conversions" : null;
   const top = useMemo(
     () =>
@@ -695,28 +884,97 @@ function TopCreatives({ rows, money, primary }: { rows: CreativeRow[] | null; mo
   return (
     <WidgetCard title="Top ads" subtitle={resultWord ? `Ranked by ${resultWord}, then CTR` : "Ranked by CTR"}>
       {rows === null ? (
-        <ListSkeleton />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {[...Array(3)].map((_, i) => (
+            <Skeleton key={i} className="h-[520px] rounded-lg" />
+          ))}
+        </div>
       ) : top.length === 0 ? (
         <p className="text-sm text-muted-foreground">No ads with enough impressions yet</p>
       ) : (
-        <ul className="divide-y divide-border/60 -my-2">
-          {top.map((r) => (
-            <li key={r.creativeId} className="flex items-center gap-3 py-2.5">
-              <CreativeThumbnail imageUrl={r.imageUrl} creativeName={r.creativeName} size={40} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate" title={r.creativeName}>{r.creativeName}</p>
-                <p className="text-xs text-muted-foreground truncate">{r.campaignName}</p>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {top.map((r, i) => (
+            <article key={r.creativeId} className="rounded-lg border border-border/70 overflow-hidden flex flex-col">
+              <AdPreview accessToken={accessToken} accountId={accountId} row={r} />
+              <div className="border-t border-border/60 px-4 py-3 space-y-2">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="text-xs text-muted-foreground tabular-nums">#{i + 1}</span>
+                  <p className="text-sm font-medium truncate" title={r.creativeName}>{r.creativeName}</p>
+                </div>
+                <p className="text-xs text-muted-foreground truncate" title={r.campaignName}>{r.campaignName}</p>
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  <Stat label="CTR" value={fmtPct((r.clicks / r.impressions) * 100)} />
+                  <Stat label={resultWord ? resultWord[0].toUpperCase() + resultWord.slice(1) : "Clicks"} value={fmtInt(resultWord ? r.results : r.clicks)} />
+                  <Stat label="Spend" value={money(r.spend)} />
+                </div>
               </div>
-              <div className="text-right shrink-0 tabular-nums">
-                <p className="text-sm font-medium">{fmtPct((r.clicks / r.impressions) * 100)} CTR</p>
-                <p className="text-xs text-muted-foreground">
-                  {resultWord ? `${fmtInt(r.results)} ${resultWord} · ` : ""}
-                  {money(r.spend)}
-                </p>
-              </div>
-            </li>
+            </article>
           ))}
-        </ul>
+        </div>
+      )}
+    </WidgetCard>
+  );
+}
+
+const leadTitle = (l: LeadRow) =>
+  l.answers?.find((a) => a.predefinedField === "JOB_TITLE" || /job title|^title$/i.test(a.label))?.value || "";
+
+function LeadList({ data }: { data: { rows: LeadRow[]; total: number } | null }) {
+  const [all, setAll] = useState(false);
+  const rows = useMemo(() => [...(data?.rows ?? [])].sort((a, b) => b.submittedAt - a.submittedAt), [data]);
+  const shown = all ? rows : rows.slice(0, 10);
+  return (
+    <WidgetCard
+      noPadding
+      title="Leads"
+      subtitle={data ? `${plural(rows.length, "lead")} from lead gen forms in this period` : "From lead gen forms in this period"}
+    >
+      {data === null ? (
+        <div className="px-5 pb-5"><ListSkeleton /></div>
+      ) : rows.length === 0 ? (
+        <p className="px-5 pb-5 text-sm text-muted-foreground">No form submissions in this period</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground border-y border-border/60">
+                  <th className="text-left font-normal px-5 py-2">Name</th>
+                  <th className="text-left font-normal px-3 py-2">Title</th>
+                  <th className="text-left font-normal px-3 py-2">Company</th>
+                  <th className="text-left font-normal px-3 py-2">Campaign</th>
+                  <th className="text-right font-normal px-5 py-2">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {shown.map((l) => (
+                  <tr key={l.leadUrn}>
+                    <td className="px-5 py-2.5">
+                      <p className="font-medium">{`${l.firstName} ${l.lastName}`.trim() || "—"}</p>
+                      {l.email && <p className="text-xs text-muted-foreground">{l.email}</p>}
+                    </td>
+                    <td className="px-3 py-2.5 max-w-[220px] truncate" title={leadTitle(l)}>{leadTitle(l) || "—"}</td>
+                    <td className="px-3 py-2.5 max-w-[200px] truncate" title={l.company}>{l.company || "—"}</td>
+                    <td className="px-3 py-2.5 max-w-[260px] truncate text-muted-foreground" title={l.campaignName}>{l.campaignName || "—"}</td>
+                    <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                      {new Date(l.submittedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > 10 && (
+            <div className="px-5 py-3 border-t border-border/60">
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAll(!all)}>
+                {all ? "Show fewer" : `Show all ${rows.length}`}
+              </Button>
+            </div>
+          )}
+          {data.total >= 100 && rows.length >= 90 && (
+            <p className="px-5 pb-3 text-xs text-muted-foreground">Showing the latest {rows.length}. The full list is in Lead Records.</p>
+          )}
+        </>
       )}
     </WidgetCard>
   );
@@ -900,7 +1158,7 @@ function CampaignList({
                   <td className="px-3 py-2.5 text-right tabular-nums">{fmtPct(cCtr === null ? null : cCtr * 100)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{plural(r, word)}</td>
                   <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">
-                    {money(div(g(c.now, "spend"), r), true)} <span className="text-xs text-muted-foreground">{costWord}</span>
+                    {money(costPer(c.kind, c.now, vOk), true)} <span className="text-xs text-muted-foreground">{costWord}</span>
                   </td>
                 </tr>
               );

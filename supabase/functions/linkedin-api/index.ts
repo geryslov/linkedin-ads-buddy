@@ -14467,8 +14467,9 @@ async function handleRequest(req: Request): Promise<Response> {
 
         const BASE = ['impressions', 'clicks', 'landingPageClicks', 'costInLocalCurrency', 'oneClickLeads',
           'oneClickLeadFormOpens', 'externalWebsiteConversions', 'totalEngagements'];
+        // Optional: video quartiles and InMail sends/opens. If LinkedIn rejects any, the call retries without them.
         const VIDEO = ['videoViews', 'videoStarts', 'videoFirstQuartileCompletions', 'videoMidpointCompletions',
-          'videoThirdQuartileCompletions', 'videoCompletions'];
+          'videoThirdQuartileCompletions', 'videoCompletions', 'sends', 'opens'];
         const range = (s: Date, e: Date) =>
           `dateRange.start.day=${s.getUTCDate()}&dateRange.start.month=${s.getUTCMonth() + 1}&dateRange.start.year=${s.getUTCFullYear()}` +
           `&dateRange.end.day=${e.getUTCDate()}&dateRange.end.month=${e.getUTCMonth() + 1}&dateRange.end.year=${e.getUTCFullYear()}`;

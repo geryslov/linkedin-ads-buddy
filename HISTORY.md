@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: by activity, leads, titles, live ad previews
+
+Activities now include InMail (by ad type/format), events (event ad format), engagement and brand awareness, alongside lead gen, video, conversions, thought leadership and website visits. Each card shows the results that activity is bought for, with InMail sends and opens added to `get_account_overview`'s optional fields (same fallback as video). Awareness reports CPM. Top ads now render LinkedIn's own ad preview (`get_ad_preview`) instead of a thumbnail, which is gated for most creatives. A leads table (name, title from the form's JOB_TITLE answer, company, campaign) shows for accounts with lead gen, and job titles sit next to companies.
+
 ### Dec 3, 2026 — Overview: companies with logos and activities, faster load
 
 "Companies most engaged" used `get_demographic_analytics` with MEMBER_COMPANY, which resolves the name of every company reached and was the slowest call on the tab. New `get_overview_companies` queries MEMBER_COMPANY per delivering campaign (6 at a time, up to 60 campaigns), aggregates per company, and resolves only the top 10 through `organizationsLookup` with `logoV2` (retried without it if LinkedIn refuses the decoration). Each row links to the company's LinkedIn page and lists the campaigns and program types it engaged with. In the browser, logos fall back to the website's favicon, then initials. Overview responses are now cached per account and period for the session, and seniority and job function render as soon as each arrives instead of waiting on companies.
