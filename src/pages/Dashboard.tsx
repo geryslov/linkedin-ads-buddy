@@ -136,15 +136,15 @@ export default function Dashboard() {
   // Sidebar brand: the selected account's name, and its company page logo once
   // resolved (remembered per account in localStorage so it shows instantly next time).
   const selectedAccountName = adAccounts.find((a) => a.id === selectedAccount)?.name?.trim();
-  const [brandLogo, setBrandLogo] = useState<{ accountId: string; logoUrl: string | null } | null>(null);
+  const [brandLogo, setBrandLogo] = useState<{ accountId: string; logoUrl: string | null; orgName: string | null } | null>(null);
   useEffect(() => {
     if (!accessToken || !selectedAccount) return;
     // LinkedIn logo URLs are signed and expire, so a saved one is reused for 3 days only.
     const key = `account_brand_logo:${selectedAccount}`;
-    let saved: { logoUrl: string | null; at: number } | null = null;
+    let saved: { logoUrl: string | null; orgName?: string | null; at: number } | null = null;
     try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch { /* storage blocked or old format */ }
     if (saved && typeof saved.at === "number" && Date.now() - saved.at < 3 * 86400000) {
-      setBrandLogo({ accountId: selectedAccount, logoUrl: saved.logoUrl });
+      setBrandLogo({ accountId: selectedAccount, logoUrl: saved.logoUrl, orgName: saved.orgName ?? null });
       return;
     }
     setBrandLogo(null);
@@ -154,13 +154,16 @@ export default function Dashboard() {
       .then(({ data }) => {
         if (cancelled || !data || data.error) return;
         const logoUrl: string | null = data.logoUrl ?? null;
-        setBrandLogo({ accountId: selectedAccount, logoUrl });
-        try { localStorage.setItem(key, JSON.stringify({ logoUrl, at: Date.now() })); } catch { /* storage blocked */ }
+        const orgName: string | null = data.organizationName ?? null;
+        setBrandLogo({ accountId: selectedAccount, logoUrl, orgName });
+        try { localStorage.setItem(key, JSON.stringify({ logoUrl, orgName, at: Date.now() })); } catch { /* storage blocked */ }
       });
     return () => { cancelled = true; };
   }, [accessToken, selectedAccount]);
+  // Company page name ("JiBe ERP") reads better than the ad account's ("JiBe LinkedIn Ads Account").
+  const resolved = brandLogo?.accountId === selectedAccount ? brandLogo : null;
   const brand = selectedAccountName
-    ? { name: selectedAccountName, logoUrl: brandLogo?.accountId === selectedAccount ? brandLogo.logoUrl : null }
+    ? { name: resolved?.orgName || selectedAccountName, logoUrl: resolved?.logoUrl ?? null }
     : null;
   const [connectClaudeOpen, setConnectClaudeOpen] = useState(false);
   const lastFetchedAccountsTokenRef = useRef<string | null>(null);

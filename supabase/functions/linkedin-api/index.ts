@@ -3148,6 +3148,9 @@ async function handleRequest(req: Request): Promise<Response> {
             status: meta.status || 'UNKNOWN',
             type: meta.type || 'UNKNOWN',
             imageUrl: imageUrl || undefined,
+            // The post this ad promotes. The same post run in several campaigns is several
+            // creatives with one reference, so the Overview merges on it.
+            reference: meta.reference || undefined,
             impressions: metrics.impressions,
             clicks: metrics.clicks,
             costInLocalCurrency: metrics.spent.toFixed(2),

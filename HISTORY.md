@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: one row per post in Top ads
+
+Thought-leadership posts are promoted in several campaigns, and LinkedIn creates a creative per campaign, so Top ads listed the same post several times with split numbers. `get_creative_report` now returns each creative's `reference` (the post URN it already read for names and images), and the Overview merges rows that share a reference or have identical ad text (placeholder names excluded), summing impressions, clicks, spend and results; the preview is the copy with the most spend. Other creative tabs still list per creative.
+
 ### Dec 3, 2026 — Sidebar shows the selected account
 
 "LinkedIn Ads Manager" in the sidebar header is replaced by the selected ad account's name and its company page logo. New edge action `get_account_brand` reads the account's `reference` organization and resolves its logo through `organizationsLookup` (`logoV2`, which works for this app's token — verified on the Overview companies). The logo URL is cached in localStorage for 3 days because LinkedIn's media URLs are signed with an expiry.

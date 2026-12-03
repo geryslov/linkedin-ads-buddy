@@ -34,6 +34,11 @@ interface CreativeRow {
   creativeId: string;
   creativeName: string;
   campaignName: string;
+  /** Post URN the ad promotes; shared by copies of one post across campaigns. */
+  reference?: string;
+  placeholderName?: boolean;
+  /** After merging: every campaign this post ran in. */
+  campaigns?: string[];
   imageUrl?: string;
   impressions: number;
   clicks: number;
@@ -266,6 +271,8 @@ export function AccountOverview({
           creativeId: String(el.creativeId ?? ""),
           creativeName: el.creativeName || `Ad ${el.creativeId}`,
           campaignName: el.campaignName || "",
+          reference: el.reference || undefined,
+          placeholderName: el._resolutionSource === "placeholder",
           imageUrl: el.imageUrl || undefined,
           impressions: Number(el.impressions || 0),
           clicks: Number(el.clicks || 0),
@@ -889,6 +896,46 @@ function AdPreview({ accessToken, accountId, row }: { accessToken: string | null
   );
 }
 
+/**
+ * One row per post. Promoting the same post in several campaigns (typical for
+ * thought-leadership ads) creates a creative per campaign, each with its own id,
+ * so the raw report counts one post several times. Rows that share a post
+ * reference, or the same ad text, are summed; the preview uses the biggest copy.
+ */
+function mergeSamePost(rows: CreativeRow[]): CreativeRow[] {
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+  const parent = rows.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const firstBy = new Map<string, number>();
+  rows.forEach((r, i) => {
+    const keys = [r.reference && `ref:${r.reference}`, !r.placeholderName && r.creativeName && `txt:${norm(r.creativeName)}`];
+    for (const k of keys) {
+      if (!k) continue;
+      const j = firstBy.get(k);
+      if (j === undefined) firstBy.set(k, i);
+      else parent[find(i)] = find(j);
+    }
+  });
+  const groups = new Map<number, CreativeRow[]>();
+  rows.forEach((r, i) => {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root)!.push(r);
+  });
+  return [...groups.values()].map((g) => {
+    const lead = [...g].sort((a, b) => b.spend - a.spend || b.impressions - a.impressions)[0];
+    return {
+      ...lead,
+      imageUrl: lead.imageUrl ?? g.find((r) => r.imageUrl)?.imageUrl,
+      impressions: g.reduce((s, r) => s + r.impressions, 0),
+      clicks: g.reduce((s, r) => s + r.clicks, 0),
+      spend: g.reduce((s, r) => s + r.spend, 0),
+      results: g.reduce((s, r) => s + r.results, 0),
+      campaigns: [...new Set(g.map((r) => r.campaignName).filter(Boolean))],
+    };
+  });
+}
+
 function TopCreatives({
   rows,
   money,
@@ -905,14 +952,17 @@ function TopCreatives({
   const resultWord = primary === "lead_gen" ? "leads" : primary === "conversions" ? "conversions" : null;
   const top = useMemo(
     () =>
-      (rows ?? [])
+      mergeSamePost(rows ?? [])
         .filter((r) => r.impressions >= 200)
         .sort((a, b) => b.results - a.results || b.clicks / b.impressions - a.clicks / a.impressions)
         .slice(0, 6),
     [rows],
   );
   return (
-    <WidgetCard title="Top ads" subtitle={resultWord ? `Ranked by ${resultWord}, then CTR` : "Ranked by CTR"}>
+    <WidgetCard
+      title="Top ads"
+      subtitle={`${resultWord ? `Ranked by ${resultWord}, then CTR` : "Ranked by CTR"} · the same post across campaigns counts once`}
+    >
       {rows === null ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[...Array(3)].map((_, i) => (
@@ -931,7 +981,9 @@ function TopCreatives({
                   <span className="text-xs text-muted-foreground tabular-nums">#{i + 1}</span>
                   <p className="text-sm font-medium truncate" title={r.creativeName}>{r.creativeName}</p>
                 </div>
-                <p className="text-xs text-muted-foreground truncate" title={r.campaignName}>{r.campaignName}</p>
+                <p className="text-xs text-muted-foreground truncate" title={(r.campaigns ?? [r.campaignName]).join("\n")}>
+                  {(r.campaigns?.length ?? 1) > 1 ? `Ran in ${r.campaigns!.length} campaigns` : r.campaignName}
+                </p>
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <Stat label="CTR" value={fmtPct((r.clicks / r.impressions) * 100)} />
                   <Stat label={resultWord ? resultWord[0].toUpperCase() + resultWord.slice(1) : "Clicks"} value={fmtInt(resultWord ? r.results : r.clicks)} />
