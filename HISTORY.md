@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: ad types inside each activity
+
+Each "By activity" card now lists the ad types its campaigns ran in the period, using `adTypeOf` from `campaignActivity` (the Campaign scorecard's helper), with campaign counts; clicking one recomputes the card for those campaigns only. `campaignActivity`'s format map gained `SPONSORED_UPDATE_NATIVE_DOCUMENT` → Document ads and `SPONSORED_UPDATE_LINKEDIN_ARTICLE` → Article ads, which previously fell through to humanised raw format names on every tab that uses it. `STANDARD_UPDATE` is still "Single image / document": LinkedIn reports both under one campaign format.
+
 ### Dec 3, 2026 — Overview: campaign tags, metric picker, momentum by source
 
 "What moved" built sentences with campaign names inline, which made long names hard to scan. Moves are now parts, and campaign names render as labelled tags (activity-colour dot + name) that open the campaign in the Campaigns table; the company drill-down uses the same tags. Campaign rows expand to this period against the prior one, their ads and a Campaign Manager link. The trend chart has a metric picker limited to metrics the account has data for, defaulting to the main activity's result. Account momentum keeps the raw Account Intel runs and re-classifies for Both / Paid / Organic without refetching (same `buildMovers` source parameter as Account Intel). Companies most engaged is labelled paid, since it comes from Ad Analytics.

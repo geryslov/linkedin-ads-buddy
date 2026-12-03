@@ -44,6 +44,8 @@ const FORMAT_LABELS: Record<string, string> = {
   FOLLOW_COMPANY: 'Dynamic ads',
   JOBS: 'Dynamic ads',
   SPONSORED_UPDATE_EVENT: 'Event ads',
+  SPONSORED_UPDATE_NATIVE_DOCUMENT: 'Document ads',
+  SPONSORED_UPDATE_LINKEDIN_ARTICLE: 'Article ads',
   // Campaign level can't tell a single image from a document; both are STANDARD_UPDATE.
   STANDARD_UPDATE: 'Single image / document',
 };

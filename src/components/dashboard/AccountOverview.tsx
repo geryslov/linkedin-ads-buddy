@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { invoke as intelInvoke, DECISION_MAKER_SENIORITIES } from "@/hooks/useCompanyIntelligence";
 import { buildMovers, rankMovers, MOMENTUM_RULE, type EngagementSource, type Momentum, type MoversResult } from "@/lib/accountMovers";
 import type { CompanyIntelligence } from "@/hooks/useCompanyIntelligence";
+import { adTypeOf } from "@/lib/campaignActivity";
 
 /*
  * Account Overview — modelled on the reports we send clients. Every account gets
@@ -663,24 +664,9 @@ export function AccountOverview({
         <section className="space-y-3">
         <h3 className="text-sm font-bold text-foreground">By activity</h3>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {programs.map((p) => {
-            const [word, costWord] = words(p.kind, vOk);
-            const r = resultOf(p.kind, p.now, vOk);
-            const pCtr = div(g(p.now, "clicks"), g(p.now, "impressions"));
-            const live = p.campaigns.filter((c) => g(c.now, "impressions") > 0).length;
-            return (
-              <WidgetCard key={p.kind} title={KIND_LABEL[p.kind]} subtitle={`${Math.round(p.share * 100)}% of spend · ${plural(live, "campaign")}`}>
-                <div className="grid grid-cols-3 gap-3">
-                  <Stat label="Spend" value={money(g(p.now, "spend"))} />
-                  <Stat label={`${word[0].toUpperCase()}${word.slice(1)}s`} value={fmtInt(r)} />
-                  <Stat label={costWord} value={money(costPer(p.kind, p.now, vOk), true)} />
-                </div>
-                <div className="mt-4 pt-3 border-t border-border/60 space-y-1.5 text-sm">
-                  <ProgramRows kind={p.kind} m={p.now} vOk={vOk} money={money} />
-                </div>
-              </WidgetCard>
-            );
-          })}
+          {programs.map((p) => (
+            <ProgramCard key={p.kind} p={p} spend={spend} vOk={vOk} money={money} />
+          ))}
         </div>
         </section>
       )}
@@ -723,6 +709,81 @@ export function AccountOverview({
         prevLabel={prevLabel}
       />
     </div>
+  );
+}
+
+/**
+ * One activity (lead gen, video…). Ad-type chips (single image, carousel, message
+ * ads…) come from the campaigns that delivered in the period; clicking one narrows
+ * the card's numbers to those campaigns.
+ */
+function ProgramCard({
+  p,
+  spend,
+  vOk,
+  money,
+}: {
+  p: { kind: Kind; share: number; campaigns: { format?: string | null; type?: string | null; now: M }[] };
+  spend: number;
+  vOk: boolean;
+  money: Money;
+}) {
+  const [adType, setAdType] = useState<string | null>(null);
+  const live = p.campaigns.filter((c) => g(c.now, "impressions") > 0 || g(c.now, "spend") > 0);
+  const typeOf = (c: { format?: string | null; type?: string | null }) => adTypeOf({ format: c.format ?? "", type: c.type ?? "" });
+  const types = [...live.reduce((acc, c) => acc.set(typeOf(c), (acc.get(typeOf(c)) ?? 0) + g(c.now, "spend")), new Map<string, number>())]
+    .sort((a, b) => b[1] - a[1])
+    .map(([t]) => t);
+  const shown = adType ? live.filter((c) => typeOf(c) === adType) : live;
+  const m = sum(shown.map((c) => c.now));
+  const [word, costWord] = words(p.kind, vOk);
+  const share = spend > 0 ? g(m, "spend") / spend : 0;
+  return (
+    <WidgetCard title={KIND_LABEL[p.kind]} subtitle={`${Math.round((adType ? share : p.share) * 100)}% of spend · ${plural(shown.length, "campaign")}`}>
+      {types.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-4 -mt-1">
+          {types.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setAdType(null)}
+              className={cn(
+                "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                adType === null ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-border/70 text-muted-foreground hover:text-foreground",
+              )}
+            >
+              All
+            </button>
+          )}
+          {types.map((t) => {
+            const n = live.filter((c) => typeOf(c) === t).length;
+            const on = adType === t || types.length === 1;
+            return (
+              <button
+                key={t}
+                type="button"
+                disabled={types.length === 1}
+                onClick={() => setAdType(adType === t ? null : t)}
+                title={`${plural(n, "campaign")}${t === "Single image / document" ? " · LinkedIn reports single image and document campaigns under one format" : ""}`}
+                className={cn(
+                  "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-default",
+                  on ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-border/70 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t} <span className="tabular-nums opacity-70">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-3">
+        <Stat label="Spend" value={money(g(m, "spend"))} />
+        <Stat label={`${word[0].toUpperCase()}${word.slice(1)}s`} value={fmtInt(resultOf(p.kind, m, vOk))} />
+        <Stat label={costWord} value={money(costPer(p.kind, m, vOk), true)} />
+      </div>
+      <div className="mt-4 pt-3 border-t border-border/60 space-y-1.5 text-sm">
+        <ProgramRows kind={p.kind} m={m} vOk={vOk} money={money} />
+      </div>
+    </WidgetCard>
   );
 }
 
