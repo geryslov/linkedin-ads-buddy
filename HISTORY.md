@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: rebuilt lead gen previews, What moved rows, Video polish
+
+Plaee's Top ads showed only post images: LinkedIn's `adPreviews` answers 422 "Unsupported Creative Type" for lead gen ads (JiBe's engagement and video ads render fine). `get_overview_top_ads` now also returns each winner's intro text, headline and lead form CTA label, and the Overview rebuilds a sponsored-post card from them with the account's name and logo (passed down from the sidebar brand), labelled as rebuilt. "What moved" rows became subject + detail on the left with the key number right-aligned in one column, coloured only for better (green), worse (red) and watch (amber). Video polish (unslop): the funnel's fading accent bars became neutral steps with the accent only on the biggest drop-off, a sentence names that drop, percentages use one format, and views lead the stats.
+
 ### Dec 3, 2026 — Overview: "What moved" polish (unslop pass)
 
 Ten tinted status pills in five colours made every line equally loud and sat next to the campaign chip, so lines read badge-badge-text. Lines are now grouped under three quiet headings with a semantic dot (Needs attention, Working, Changes), up to three per group with "Show N more"; Changes keeps a short muted verb column. The campaign tag is the only chip, each line bolds its one key number, advice moved to a muted second line, trailing periods went, and the tag and spacing sit on the 4px scale (`h-6`, `text-xs`).

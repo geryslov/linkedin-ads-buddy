@@ -345,6 +345,7 @@ export default function Dashboard() {
             accessToken={accessToken}
             accountId={selectedAccount}
             currency={adAccounts.find((a) => a.id === selectedAccount)?.currency}
+            brand={brand}
           />
         )}
 

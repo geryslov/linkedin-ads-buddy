@@ -14757,10 +14757,11 @@ async function handleRequest(req: Request): Promise<Response> {
           const candidates = [...rows]
             .sort((a, b) => b.results - a.results || b.impressions - a.impressions)
             .slice(0, 30);
-          const meta = new Map<string, { name: string; campaignId: string; reference: string; imageUrl: string }>();
+          type Copy = { introText: string; headline: string; cta: string };
+          const meta = new Map<string, { name: string; campaignId: string; reference: string; imageUrl: string; copy: Copy }>();
           await mapWithConcurrency(candidates, 8, async (r) => {
             const l = listed.get(r.creativeId);
-            const base = { name: '', campaignId: l?.campaignId || '', reference: l?.reference || '', imageUrl: '' };
+            const base = { name: '', campaignId: l?.campaignId || '', reference: l?.reference || '', imageUrl: '', copy: { introText: '', headline: '', cta: '' } };
             try {
               const res = await readCreative(acct, r.creativeId);
               if (res.ok) {
@@ -14771,6 +14772,13 @@ async function handleRequest(req: Request): Promise<Response> {
                 base.campaignId = String(c.campaign || '').split(':').pop() || base.campaignId;
                 base.reference = (typeof c.content?.reference === 'string' ? c.content.reference : '') || base.reference;
                 base.imageUrl = md.imageUrl;
+                // Ad copy, for rebuilding a preview when LinkedIn won't render one (lead gen ads 422).
+                const ctaRaw = typeof c.leadgenCallToAction?.label === 'string' ? c.leadgenCallToAction.label : '';
+                base.copy = {
+                  introText: md.introText,
+                  headline: md.headline,
+                  cta: ctaRaw ? ctaRaw.toLowerCase().replace(/_/g, ' ').replace(/^./, (x: string) => x.toUpperCase()) : '',
+                };
               }
             } catch { /* fall back to the list's reference and campaign */ }
             meta.set(r.creativeId, base);
@@ -14795,6 +14803,7 @@ async function handleRequest(req: Request): Promise<Response> {
               campaigns,
               reference: m?.reference || undefined,
               imageUrl: m?.imageUrl || g.map((r) => meta.get(r.creativeId)?.imageUrl).find(Boolean) || undefined,
+              copy: m?.copy,
               impressions: g.reduce((s, r) => s + r.impressions, 0),
               clicks: g.reduce((s, r) => s + r.clicks, 0),
               spend: g.reduce((s, r) => s + r.spend, 0),

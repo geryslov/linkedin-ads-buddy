@@ -55,6 +55,8 @@ interface CreativeRow {
   placeholderName?: boolean;
   /** After merging: every campaign this post ran in. */
   campaigns?: string[];
+  /** Ad copy, used to rebuild a preview when LinkedIn returns none (lead gen ads). */
+  copy?: { introText: string; headline: string; cta: string };
   /** Preview delivered with the row (fast path); undefined = fetch it, null = none. */
   preview?: { url?: string; html?: string } | null;
   imageUrl?: string;
@@ -156,11 +158,13 @@ function CampaignTag({ c, onOpen }: { c: CampaignRef; onOpen?: (id: string) => v
   );
 }
 
-/** A line of "What moved": plain text, a campaign tag, or the one number to emphasise. */
-type MovePart = string | CampaignRef | { b: string };
 type MoveTag = "launched" | "stopped" | "paused" | "edited" | "ending" | "better" | "worse" | "watch" | "spend" | "mix";
-interface Move { tag: MoveTag; parts: MovePart[]; weight: number; hint?: string }
-const B = (b: string) => ({ b });
+/**
+ * A "What moved" row: who (a campaign or a label), the one number that matters,
+ * a short detail line, and optional advice. Numbers sit in one right-aligned
+ * column so the list scans like the table in a client report.
+ */
+interface Move { tag: MoveTag; subject: CampaignRef | string; metric: string; detail: string; hint?: string; weight: number }
 
 // Lines are grouped by what they ask of the reader; the group carries the meaning, not a pill.
 const MOVE_GROUPS: { key: string; label: string; tags: MoveTag[]; dot: string }[] = [
@@ -168,8 +172,6 @@ const MOVE_GROUPS: { key: string; label: string; tags: MoveTag[]; dot: string }[
   { key: "working", label: "Working", tags: ["better"], dot: "bg-success" },
   { key: "changes", label: "Changes", tags: ["launched", "stopped", "paused", "edited", "spend", "mix"], dot: "bg-muted-foreground/40" },
 ];
-// Changes keep a short verb column, since the group alone does not say which change.
-const CHANGE_VERB: Partial<Record<MoveTag, string>> = { launched: "Launched", stopped: "Stopped", paused: "Paused", edited: "Edited", spend: "Spend", mix: "Mix" };
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 // Benchmarks used in client reports.
@@ -285,10 +287,13 @@ export function AccountOverview({
   accessToken,
   accountId,
   currency = "USD",
+  brand = null,
 }: {
   accessToken: string | null;
   accountId: string | null;
   currency?: string;
+  /** Advertiser name and logo, for ad previews rebuilt in code. */
+  brand?: { name: string; logoUrl?: string | null } | null;
 }) {
   const [period, setPeriod] = useState<Period>("30");
   const [attempt, setAttempt] = useState(0);
@@ -606,7 +611,8 @@ export function AccountOverview({
   // What moved — rule-based observations, each tagged and weighted; strongest first.
   const moves: Move[] = [];
   {
-    const add = (tag: MoveTag, weight: number, parts: MovePart[], hint?: string) => moves.push({ tag, parts, weight, hint });
+    const add = (tag: MoveTag, weight: number, subject: CampaignRef | string, metric: string, detail: string, hint?: string) =>
+      moves.push({ tag, weight, subject, metric, detail, hint });
     const DAY = 86400000;
     const pStart = Date.parse(`${data.period.start}T00:00:00Z`);
     const pEnd = Date.parse(`${data.period.end}T23:59:59Z`);
@@ -615,7 +621,7 @@ export function AccountOverview({
 
     // Spend overall
     const ch = pctChange(spend, g(prevTotal, "spend"));
-    if (ch !== null && Math.abs(ch) >= 10) add("spend", 40 + Math.min(Math.abs(ch), 100) / 5, ["Spend ", B(`${ch > 0 ? "up" : "down"} ${Math.abs(ch).toFixed(0)}%`), ` to ${money(spend)}`]);
+    if (ch !== null && Math.abs(ch) >= 10) add("spend", 40 + Math.min(Math.abs(ch), 100) / 5, "Total spend", `${ch > 0 ? "+" : "−"}${Math.abs(ch).toFixed(0)}%`, `${money(spend)} this period`);
 
     for (const c of model.camps) {
       const info = meta.get(c.id);
@@ -630,54 +636,54 @@ export function AccountOverview({
       // Launched: first delivery this period
       if (live && !wasLive && nowSpend > 0) {
         const when = info?.startAt && info.startAt >= pStart ? ` on ${shortDate(info.startAt)}` : "";
-        add("launched", 60 + big * 100, [c, `${when} · `, B(plural(r, word)), ` at ${money(costPer(c.kind, c.now, vOk), true)} ${costWord} so far`]);
+        add("launched", 60 + big * 100, c, plural(r, word), `Launched${when} · ${money(costPer(c.kind, c.now, vOk), true)} ${costWord} so far`);
         continue;
       }
       // Stopped: delivered before, nothing now
       if (!live && wasLive && prevSpend > 0) {
-        add("stopped", 45 + Math.min(prevSpend / Math.max(g(prevTotal, "spend"), 1), 1) * 60, [c, " no delivery this period · ", B(money(prevSpend)), ` in the ${prevLabel}`]);
+        add("stopped", 45 + Math.min(prevSpend / Math.max(g(prevTotal, "spend"), 1), 1) * 60, c, money(prevSpend), `No delivery this period · spent in the ${prevLabel}`);
         continue;
       }
       if (!live) continue;
       // Paused during the period (still delivered some of it)
       if (info?.status === "PAUSED") {
         const when = info.modifiedAt && info.modifiedAt >= pStart ? ` on ${shortDate(info.modifiedAt)}` : "";
-        add("paused", 40 + big * 60, [c, `${when} after `, B(money(nowSpend)), ` and ${plural(r, word)}`]);
+        add("paused", 40 + big * 60, c, money(nowSpend), `Paused${when} · ${plural(r, word)} before that`);
       }
       // Ending soon
       if (info?.status === "ACTIVE" && info.endAt && info.endAt > Date.now() && info.endAt - Date.now() < 7 * DAY) {
-        add("ending", 50 + big * 60, [c, " ends ", B(shortDate(info.endAt))], "Extend the schedule or plan what replaces it");
+        add("ending", 50 + big * 60, c, shortDate(info.endAt), "Scheduled to end", "Extend the schedule or plan what replaces it");
       }
       // Edited during the period, with what happened since compared with before
       if (info?.status === "ACTIVE" && info.modifiedAt && info.modifiedAt >= pStart && info.modifiedAt <= pEnd && wasLive && big >= 0.05) {
         const cpr = pctChange(costPer(c.kind, c.now, vOk), costPer(c.kind, c.before, vOk));
         const tail = cpr === null || Math.abs(cpr) < 10 ? "" : ` · ${costWord} ${cpr < 0 ? "down" : "up"} ${Math.abs(cpr).toFixed(0)}% on the ${prevLabel}`;
-        add("edited", 30 + big * 50, [c, " ", B(shortDate(info.modifiedAt)), tail]);
+        add("edited", 30 + big * 50, c, shortDate(info.modifiedAt), `Settings changed${tail}`);
       }
       // Under-delivering against its daily budget (whole-period campaigns only)
       if (info?.status === "ACTIVE" && info.dailyBudget && (!info.startAt || info.startAt < pStart)) {
         const perDay = nowSpend / data.period.days;
         if (perDay < info.dailyBudget * 0.5 && info.dailyBudget >= 20)
-          add("watch", 55 + big * 60, [c, " spends ", B(`${money(perDay, true)} a day`), ` of a ${money(info.dailyBudget)} daily budget`], "The audience may be too narrow or the bid too low");
+          add("watch", 55 + big * 60, c, `${money(perDay, true)}/day`, `Of a ${money(info.dailyBudget)} daily budget`, "The audience may be too narrow or the bid too low");
       }
       if (big < 0.05) continue;
       // Cost per result moved
       const cpr = pctChange(costPer(c.kind, c.now, vOk), costPer(c.kind, c.before, vOk));
-      if (cpr !== null && cpr <= -20) add("better", 50 + Math.min(-cpr, 80) / 2 + big * 40, [c, " ", B(`${Math.abs(cpr).toFixed(0)}% cheaper`), ` per ${word} · ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}`]);
-      if (cpr !== null && cpr >= 25) add("worse", 55 + Math.min(cpr, 100) / 2 + big * 40, [c, " ", B(`${cpr.toFixed(0)}% more`), ` per ${word} · ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}`]);
+      if (cpr !== null && cpr <= -20) add("better", 50 + Math.min(-cpr, 80) / 2 + big * 40, c, `−${Math.abs(cpr).toFixed(0)}%`, `Cost per ${word}, now ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}`);
+      if (cpr !== null && cpr >= 25) add("worse", 55 + Math.min(cpr, 100) / 2 + big * 40, c, `+${cpr.toFixed(0)}%`, `Cost per ${word}, now ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}`);
       // Creative fatigue: CTR falling on steady delivery
       const ctrNow = div(g(c.now, "clicks"), g(c.now, "impressions"));
       const ctrBefore = div(g(c.before, "clicks"), g(c.before, "impressions"));
       const ctrCh = pctChange(ctrNow, ctrBefore);
       if (ctrCh !== null && ctrCh <= -30 && g(c.now, "impressions") >= 2000 && g(c.before, "impressions") >= 2000)
-        add("watch", 50 + big * 50, [c, " CTR ", B(`down ${Math.abs(ctrCh).toFixed(0)}%`), ` to ${fmtPct(ctrNow! * 100)}`], "The ads may be wearing out. Fresh creative usually helps");
+        add("watch", 50 + big * 50, c, `−${Math.abs(ctrCh).toFixed(0)}%`, `CTR, now ${fmtPct(ctrNow! * 100)}`, "The ads may be wearing out. Fresh creative usually helps");
       // Audience getting expensive
       const cpmCh = pctChange(div(nowSpend, g(c.now, "impressions")), div(prevSpend, g(c.before, "impressions")));
       if (cpmCh !== null && cpmCh >= 35 && g(c.before, "impressions") >= 2000)
-        add("watch", 35 + big * 40, [c, " CPM ", B(`up ${cpmCh.toFixed(0)}%`)], "Each impression costs more than before");
+        add("watch", 35 + big * 40, c, `+${cpmCh.toFixed(0)}%`, `CPM, now ${money(div(nowSpend * 1000, g(c.now, "impressions")), true)}`, "Each impression costs more than before");
       // Spend with no results
       if (r === 0 && (c.kind === "lead_gen" || c.kind === "conversions") && nowSpend >= 100)
-        add("watch", 65 + big * 60, [c, " ", B(money(nowSpend)), ` spent, no ${word}s yet`]);
+        add("watch", 65 + big * 60, c, money(nowSpend), `Spent with no ${word}s yet`);
     }
 
     // Best performer of the main activity
@@ -686,21 +692,21 @@ export function AccountOverview({
       .sort((a, b) => resultOf(b.kind, b.now, vOk) - resultOf(a.kind, a.now, vOk))[0];
     if (best && model.active.filter((c) => c.kind === primary).length > 1) {
       const [word, costWord] = words(best.kind, vOk);
-      add("better", 58, [best, " led with ", B(plural(resultOf(best.kind, best.now, vOk), word)), ` at ${money(costPer(best.kind, best.now, vOk), true)} ${costWord}`]);
+      add("better", 58, best, plural(resultOf(best.kind, best.now, vOk), word), `Most in ${KIND_LABEL[best.kind].toLowerCase()} · ${money(costPer(best.kind, best.now, vOk), true)} ${costWord}`);
     }
 
     // Activity mix shift
     for (const prog of programs) {
       const before = g(prevTotal, "spend") > 0 ? g(prog.before, "spend") / g(prevTotal, "spend") : 0;
       const pts = (prog.share - before) * 100;
-      if (Math.abs(pts) >= 15) add("mix", 35 + Math.abs(pts) / 2, [`${KIND_LABEL[prog.kind]} `, B(`${before * 100 < 1 ? "0%" : `${(before * 100).toFixed(0)}%`} → ${(prog.share * 100).toFixed(0)}%`), " of spend"]);
+      if (Math.abs(pts) >= 15) add("mix", 35 + Math.abs(pts) / 2, KIND_LABEL[prog.kind], `${before * 100 < 1 ? "0%" : `${(before * 100).toFixed(0)}%`} → ${(prog.share * 100).toFixed(0)}%`, "Share of spend");
     }
 
     // Benchmarks the client reports use
     if (lg && has("lead_gen")) {
       const comp = div(g(lg.now, "oneClickLeads"), g(lg.now, "oneClickLeadFormOpens"));
       if (comp !== null && g(lg.now, "oneClickLeadFormOpens") >= 20 && comp * 100 < BENCH.formCompletion * 0.8)
-        add("watch", 60, ["Lead form completion ", B(fmtPct(comp * 100, 1)), ` against the ${BENCH.formCompletion}% benchmark`], "People open the form and leave. Fewer fields or a clearer offer usually help");
+        add("watch", 60, "Lead form completion", fmtPct(comp * 100, 1), `Benchmark ${BENCH.formCompletion}%`, "People open the form and leave. Fewer fields or a clearer offer usually help");
     }
   }
   moves.sort((a, b) => b.weight - a.weight);
@@ -775,7 +781,7 @@ export function AccountOverview({
 
       {data.videoAvailable && <VideoFunnel camps={active} money={money} onOpen={showCampaign} />}
 
-      <TopCreatives rows={topAds} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
+      <TopCreatives rows={topAds} money={money} primary={primary} accessToken={accessToken} accountId={accountId} brand={brand} />
 
       {(has("lead_gen") || g(total, "oneClickLeads") > 0 || (leads?.rows.length ?? 0) > 0) && <LeadList data={leads} />}
 
@@ -819,6 +825,9 @@ export function AccountOverview({
  * ads…) come from the campaigns that delivered in the period; clicking one narrows
  * the card's numbers to those campaigns.
  */
+// The metric's colour says which way it went; everything else stays ink.
+const METRIC_TONE: Partial<Record<MoveTag, string>> = { better: "text-success", worse: "text-destructive", watch: "text-warning" };
+
 function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: string; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const PER_GROUP = 3;
@@ -831,30 +840,27 @@ function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: str
       ) : (
         <div className="space-y-5">
           {groups.map((grp) => (
-            <section key={grp.key} className="space-y-2">
-              <h4 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <section key={grp.key}>
+              <h4 className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <span className={cn("h-1.5 w-1.5 rounded-full", grp.dot)} />
                 {grp.label}
                 <span className="tabular-nums">{grp.items.length}</span>
               </h4>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-border/60">
                 {(all ? grp.items : grp.items.slice(0, PER_GROUP)).map((m, i) => (
-                  <li key={i} className="text-sm leading-6">
-                    <div className={cn(grp.key === "changes" && "grid grid-cols-[64px_minmax(0,1fr)] gap-2")}>
-                      {grp.key === "changes" && <span className="text-xs leading-6 text-muted-foreground">{CHANGE_VERB[m.tag]}</span>}
-                      <span className="min-w-0">
-                        {m.parts.map((part, j) =>
-                          typeof part === "string" ? (
-                            <span key={j}>{part}</span>
-                          ) : "b" in part ? (
-                            <span key={j} className="font-semibold tabular-nums">{part.b}</span>
-                          ) : (
-                            <CampaignTag key={j} c={part} onOpen={onOpen} />
-                          ),
-                        )}
-                        {m.hint && <span className="block text-xs leading-5 text-muted-foreground">{m.hint}</span>}
-                      </span>
+                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 py-2">
+                    <div className="min-w-0">
+                      {typeof m.subject === "string" ? (
+                        <p className="h-6 text-sm font-medium leading-6">{m.subject}</p>
+                      ) : (
+                        <CampaignTag c={m.subject} onOpen={onOpen} />
+                      )}
+                      <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{m.detail}</p>
+                      {m.hint && <p className="text-xs leading-5 text-muted-foreground/80">{m.hint}</p>}
                     </div>
+                    <span className={cn("text-sm font-semibold leading-6 tabular-nums whitespace-nowrap", METRIC_TONE[m.tag] ?? "text-foreground")}>
+                      {m.metric}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -1197,48 +1203,63 @@ function VideoFunnel({
   const views = g(m, "videoViews");
   const steps = [
     { label: "Started", n: starts },
-    { label: "Viewed", n: views, note: "2+ seconds" },
+    { label: "Viewed 2s+", n: views },
     { label: "25% watched", n: g(m, "videoFirstQuartileCompletions") },
     { label: "50% watched", n: g(m, "videoMidpointCompletions") },
     { label: "75% watched", n: g(m, "videoThirdQuartileCompletions") },
     { label: "Completed", n: g(m, "videoCompletions") },
-  ].filter((st, i) => i === 0 || st.n > 0 || st.label !== "Viewed");
+  ].filter((st, i) => i === 0 || st.n > 0 || st.label !== "Viewed 2s+");
   const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
-  const kpis = [
-    { label: "Video views", value: fmtInt(views) },
-    { label: "Cost per view", value: money(div(g(m, "spend"), views), true) },
-    { label: "View rate", value: fmtPct(pct(views, g(m, "impressions")), 1), hint: "Views ÷ impressions" },
-    { label: "Completion rate", value: fmtPct(pct(g(m, "videoCompletions"), starts), 1), hint: "Completed ÷ started" },
-  ];
+  // The moment: the step where the largest share of the previous step leaves.
+  const drops = steps.map((st, i) => (i === 0 || !steps[i - 1].n ? -1 : 1 - st.n / steps[i - 1].n));
+  const worst = drops.indexOf(Math.max(...drops));
   return (
     <WidgetCard title="Video" subtitle={`${plural(vids.length, "campaign")} with video in this period`}>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <div className="grid grid-cols-2 content-start gap-x-4 gap-y-5">
-          {kpis.map((k) => (
-            <div key={k.label} title={k.hint}>
-              <p className="text-xs text-muted-foreground">{k.label}</p>
-              <p className="font-display text-2xl font-semibold tabular-nums leading-tight">{k.value}</p>
-            </div>
-          ))}
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs text-muted-foreground">Video views</p>
+            <p className="font-display text-3xl font-semibold tabular-nums leading-tight">{fmtInt(views)}</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-4">
+            {[
+              { label: "Cost per view", value: money(div(g(m, "spend"), views), true) },
+              { label: "View rate", value: fmtPct(pct(views, g(m, "impressions")), 1), hint: "Views ÷ impressions" },
+              { label: "Completed", value: fmtPct(pct(g(m, "videoCompletions"), starts), 1), hint: "Completed ÷ started" },
+            ].map((k) => (
+              <div key={k.label} title={k.hint}>
+                <dt className="text-xs text-muted-foreground">{k.label}</dt>
+                <dd className="text-base font-semibold tabular-nums">{k.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {worst > 0 && (
+            <p className="max-w-[40ch] text-sm leading-6 text-muted-foreground">
+              Most viewers leave between <span className="text-foreground">{steps[worst - 1].label}</span> and{" "}
+              <span className="text-foreground">{steps[worst].label}</span>, a{" "}
+              <span className="font-semibold text-foreground tabular-nums">{(drops[worst] * 100).toFixed(1)}%</span> drop
+            </p>
+          )}
         </div>
-        <ol className="space-y-2.5" aria-label="Video funnel">
+        <ol className="space-y-2" aria-label="Video funnel">
           {steps.map((st, i) => {
             const prev = i > 0 ? steps[i - 1].n : null;
-            const width = Math.max(Math.sqrt(st.n / starts) * 100, st.n > 0 ? 1.5 : 0);
+            const width = Math.max(Math.sqrt(st.n / starts) * 100, st.n > 0 ? 2 : 0);
             const kept = prev ? pct(st.n, prev) : null;
+            const isWorst = i === worst;
             return (
-              <li key={st.label} className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 text-sm">
-                <span className="text-muted-foreground truncate" title={st.note}>{st.label}</span>
-                <span className="h-5 rounded bg-muted/70 overflow-hidden">
+              <li key={st.label} className="grid grid-cols-[96px_minmax(0,1fr)_144px] items-center gap-3 text-sm">
+                <span className={cn("truncate", isWorst ? "text-foreground" : "text-muted-foreground")}>{st.label}</span>
+                <span className="h-5 rounded bg-muted/60 overflow-hidden">
                   <span
-                    className="block h-full rounded"
-                    style={{ width: `${width}%`, background: "hsl(var(--chart-2))", opacity: 1 - i * 0.12 }}
+                    className={cn("block h-full rounded", isWorst ? "" : "bg-foreground/20")}
+                    style={{ width: `${width}%`, ...(isWorst ? { background: "hsl(var(--chart-2))" } : {}) }}
                   />
                 </span>
-                <span className="w-[150px] text-right tabular-nums whitespace-nowrap">
+                <span className="text-right tabular-nums whitespace-nowrap">
                   <span className="font-medium">{fmtInt(st.n)}</span>
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {kept === null ? "of starts" : `${kept < 10 ? kept.toFixed(1) : kept.toFixed(0)}% kept`}
+                  <span className={cn("ml-2 text-xs", isWorst ? "text-foreground" : "text-muted-foreground")}>
+                    {kept === null ? "of starts" : `${kept.toFixed(1)}% kept`}
                   </span>
                 </span>
               </li>
@@ -1286,7 +1307,59 @@ function VideoFunnel({
 type PreviewItem = { url?: string; html?: string };
 
 /** LinkedIn-rendered preview of the ad itself, falling back to the stored image. */
-function AdPreview({ accessToken, accountId, row }: { accessToken: string | null; accountId: string | null; row: CreativeRow }) {
+/**
+ * LinkedIn's preview API refuses some formats (lead gen ads return 422 "Unsupported
+ * Creative Type"), so those are rebuilt from the ad's own copy and image in the
+ * shape of a sponsored post. Labelled as rebuilt, so nobody mistakes it for LinkedIn's render.
+ */
+function AdMock({ row, brand }: { row: CreativeRow; brand: { name: string; logoUrl?: string | null } | null }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const name = brand?.name ?? "Sponsored";
+  return (
+    <div className="h-[440px] flex flex-col bg-card text-[13px] leading-5">
+      <div className="flex items-center gap-2 px-3 pt-3">
+        {brand?.logoUrl && !logoFailed ? (
+          <img src={brand.logoUrl} alt="" onError={() => setLogoFailed(true)} className="h-8 w-8 rounded border border-border/60 object-contain bg-card" />
+        ) : (
+          <span className="h-8 w-8 rounded bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground">{name.slice(0, 2).toUpperCase()}</span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-foreground">{name}</p>
+          <p className="text-[11px] text-muted-foreground">Promoted</p>
+        </div>
+      </div>
+      {row.copy?.introText && <p className="px-3 pt-2 line-clamp-3 whitespace-pre-line text-foreground">{row.copy.introText}</p>}
+      <div className="mt-2 min-h-0 flex-1 bg-muted/50">
+        {row.imageUrl ? (
+          <img src={row.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">No image on this ad</div>
+        )}
+      </div>
+      <div className="flex items-center gap-3 border-t border-border/60 px-3 py-2.5">
+        <p className="min-w-0 flex-1 line-clamp-2 text-xs font-semibold text-foreground">{row.copy?.headline || row.creativeName}</p>
+        {row.copy?.cta && (
+          <span className="shrink-0 rounded-full border border-primary/60 px-3 py-1 text-xs font-semibold text-primary">{row.copy.cta}</span>
+        )}
+      </div>
+      <p className="px-3 pb-2 text-[11px] text-muted-foreground" title="LinkedIn does not render previews for lead gen ads, so this is built from the ad's text and image">
+        Rebuilt from the ad's content
+      </p>
+    </div>
+  );
+}
+
+function AdPreview({
+  accessToken,
+  accountId,
+  row,
+  brand = null,
+}: {
+  accessToken: string | null;
+  accountId: string | null;
+  row: CreativeRow;
+  brand?: { name: string; logoUrl?: string | null } | null;
+}) {
   const [preview, setPreview] = useState<PreviewItem | null | undefined>(row.preview);
   useEffect(() => {
     if (row.preview !== undefined) {
@@ -1311,6 +1384,7 @@ function AdPreview({ accessToken, accountId, row }: { accessToken: string | null
   }, [accessToken, accountId, row.creativeId, row.preview]);
 
   if (preview === undefined) return <Skeleton className="h-[440px] w-full rounded-none" />;
+  if (preview === null && (row.imageUrl || row.copy?.introText)) return <AdMock row={row} brand={brand} />;
   if (preview === null)
     return (
       <div className="h-[440px] flex flex-col items-center justify-center gap-3 bg-muted/40 p-6 text-center">
@@ -1371,12 +1445,14 @@ function TopCreatives({
   primary,
   accessToken,
   accountId,
+  brand,
 }: {
   rows: CreativeRow[] | null;
   money: Money;
   primary: Kind;
   accessToken: string | null;
   accountId: string | null;
+  brand: { name: string; logoUrl?: string | null } | null;
 }) {
   const resultWord = primary === "lead_gen" ? "leads" : primary === "conversions" ? "conversions" : null;
   const anyResults = (rows ?? []).some((r) => r.results > 0);
@@ -1405,7 +1481,7 @@ function TopCreatives({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {top.map((r, i) => (
             <article key={r.creativeId} className="rounded-lg border border-border/70 overflow-hidden flex flex-col">
-              <AdPreview accessToken={accessToken} accountId={accountId} row={r} />
+              <AdPreview accessToken={accessToken} accountId={accountId} row={r} brand={brand} />
               <div className="border-t border-border/60 px-4 py-3 space-y-2">
                 <div className="flex items-baseline gap-2 min-w-0">
                   <span className="text-xs text-muted-foreground tabular-nums">#{i + 1}</span>
