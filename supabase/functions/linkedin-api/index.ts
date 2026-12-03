@@ -14728,14 +14728,21 @@ async function handleRequest(req: Request): Promise<Response> {
             `&dateRange.end.day=${ed}&dateRange.end.month=${em}&dateRange.end.year=${ey}` +
             `&timeGranularity=ALL&pivot=CREATIVE&accounts[0]=urn:li:sponsoredAccount:${acct}` +
             `&fields=impressions,clicks,costInLocalCurrency,oneClickLeads,externalWebsiteConversions,pivotValue&count=10000`;
-          const [aRes, cRes] = await Promise.all([
+          // The v2 creative list carries each ad's post reference and campaign in one call;
+          // the single-creative read below often has no reference for direct sponsored content.
+          const [aRes, cRes, lRes] = await Promise.all([
             fetch(analyticsUrl, { headers: authHdr }),
             fetch(`https://api.linkedin.com/v2/adCampaignsV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=500&fields=id,name`, { headers: authHdr }),
+            fetch(`https://api.linkedin.com/v2/adCreativesV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=500&fields=id,campaign,reference`, { headers: authHdr }),
           ]);
           const aJson = await aRes.json();
           if (!aRes.ok) throw new Error(aJson?.message || `LinkedIn analytics ${aRes.status}`);
           const campaignNames = new Map<string, string>();
           if (cRes.ok) for (const c of (await cRes.json()).elements || []) campaignNames.set(String(c.id), c.name);
+          const listed = new Map<string, { reference: string; campaignId: string }>();
+          if (lRes.ok) for (const c of (await lRes.json()).elements || []) {
+            listed.set(String(c.id), { reference: typeof c.reference === 'string' ? c.reference : '', campaignId: String(c.campaign || '').split(':').pop() || '' });
+          }
 
           type Row = { creativeId: string; impressions: number; clicks: number; spend: number; results: number };
           const rows: Row[] = (aJson.elements || []).map((el: any) => ({
@@ -14752,17 +14759,21 @@ async function handleRequest(req: Request): Promise<Response> {
             .slice(0, 30);
           const meta = new Map<string, { name: string; campaignId: string; reference: string; imageUrl: string }>();
           await mapWithConcurrency(candidates, 8, async (r) => {
+            const l = listed.get(r.creativeId);
+            const base = { name: '', campaignId: l?.campaignId || '', reference: l?.reference || '', imageUrl: '' };
             try {
               const res = await readCreative(acct, r.creativeId);
-              if (!res.ok) return;
-              const c = await res.json();
-              meta.set(r.creativeId, {
-                name: typeof c.name === 'string' ? c.name.trim() : '',
-                campaignId: String(c.campaign || '').split(':').pop() || '',
-                reference: typeof c.content?.reference === 'string' ? c.content.reference : '',
-                imageUrl: metadataCopy(c).imageUrl,
-              });
-            } catch { /* keep the row with an id-only name */ }
+              if (res.ok) {
+                const c = await res.json();
+                const md = metadataCopy(c);
+                // Same naming as get_creative_report: the ad name, else headline, else intro text.
+                base.name = (typeof c.name === 'string' ? c.name.trim() : '') || md.headline || md.introText.slice(0, 80);
+                base.campaignId = String(c.campaign || '').split(':').pop() || base.campaignId;
+                base.reference = (typeof c.content?.reference === 'string' ? c.content.reference : '') || base.reference;
+                base.imageUrl = md.imageUrl;
+              }
+            } catch { /* fall back to the list's reference and campaign */ }
+            meta.set(r.creativeId, base);
           });
 
           // One row per post: copies of the same post across campaigns are summed.

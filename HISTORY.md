@@ -1,8 +1,14 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: "What moved" polish (unslop pass)
+
+Ten tinted status pills in five colours made every line equally loud and sat next to the campaign chip, so lines read badge-badge-text. Lines are now grouped under three quiet headings with a semantic dot (Needs attention, Working, Changes), up to three per group with "Show N more"; Changes keeps a short muted verb column. The campaign tag is the only chip, each line bolds its one key number, advice moved to a muted second line, trailing periods went, and the tag and spacing sit on the 4px scale (`h-6`, `text-xs`).
+
 ### Dec 3, 2026 — Overview: Top ads in one fast call
 
 Top ads waited on `get_creative_report`, which resolves every creative in the account (paginated listing, per-creative detail reads for up to 200, then a serial loop over up to 100 posts through endpoints that mostly 403 behind the partner gate), and then made six more preview calls from the browser. New `get_overview_top_ads` does one CREATIVE-pivot analytics call (campaign names in parallel), reads metadata for only the top 30 candidates through the existing per-request `readCreative` (8 at a time), merges copies of one post on the server, and fetches the winners' previews in parallel in the same response. `get_creative_report` is now loaded only when a campaign row is opened.
+
+First live run on JiBe showed "Ad 1638289294" names and the two copies of one post unmerged: direct sponsored content creatives have no `name`, and the single-creative read often lacks `content.reference`. The action now names ads like the report does (name, else headline, else the first 80 characters of the intro text) and takes the reference and campaign from one parallel `/v2/adCreativesV2` list call when the read has none.
 
 ### Dec 3, 2026 — Overview: richer "What moved"
 
