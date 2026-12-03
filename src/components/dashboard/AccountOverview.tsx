@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -6,9 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { WidgetCard, EmptyState, SegmentedControl, ChartLegend } from "./widgets";
 import { CreativeThumbnail } from "./CreativeThumbnail";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { invoke as intelInvoke, DECISION_MAKER_SENIORITIES } from "@/hooks/useCompanyIntelligence";
-import { buildMovers, rankMovers, MOMENTUM_RULE, type Momentum, type MoversResult } from "@/lib/accountMovers";
+import { buildMovers, rankMovers, MOMENTUM_RULE, type EngagementSource, type Momentum, type MoversResult } from "@/lib/accountMovers";
+import type { CompanyIntelligence } from "@/hooks/useCompanyIntelligence";
 
 /*
  * Account Overview — modelled on the reports we send clients. Every account gets
@@ -103,6 +105,42 @@ const KIND_LABEL: Record<Kind, string> = {
   awareness: "Brand awareness",
   traffic: "Website visits",
 };
+
+// One colour per activity, used by the campaign tags so a name reads as "which activity" at a glance.
+const KIND_COLOR: Record<Kind, string> = {
+  lead_gen: "hsl(var(--chart-1))",
+  inmail: "hsl(var(--chart-7))",
+  video: "hsl(var(--chart-2))",
+  conversions: "hsl(var(--chart-3))",
+  tl: "hsl(var(--chart-5))",
+  event: "hsl(var(--chart-4))",
+  engagement: "hsl(var(--chart-6))",
+  awareness: "hsl(var(--chart-8))",
+  traffic: "hsl(var(--muted-foreground))",
+};
+
+type CampaignRef = { id: string; name: string; kind: Kind };
+
+/** Campaign name as a label inside running text: activity dot + name, truncated, clickable to open it. */
+function CampaignTag({ c, onOpen }: { c: CampaignRef; onOpen?: (id: string) => void }) {
+  const body = (
+    <>
+      <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: KIND_COLOR[c.kind] }} />
+      <span className="truncate">{c.name}</span>
+    </>
+  );
+  const cls =
+    "inline-flex max-w-[260px] items-center gap-1.5 align-middle rounded-md border border-border/70 bg-muted/60 px-1.5 py-px text-[12px] font-medium text-foreground";
+  return onOpen ? (
+    <button type="button" onClick={() => onOpen(c.id)} title={`${c.name} · ${KIND_LABEL[c.kind]}`} className={cn(cls, "hover:border-primary/40 hover:bg-primary/[0.06]")}>
+      {body}
+    </button>
+  ) : (
+    <span title={`${c.name} · ${KIND_LABEL[c.kind]}`} className={cls}>{body}</span>
+  );
+}
+
+type MovePart = string | CampaignRef;
 
 // Benchmarks used in client reports.
 const BENCH = { bannerCtr: 0.35, tlCtr: 3, formCompletion: 5 };
@@ -233,7 +271,20 @@ export function AccountOverview({
   const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
   const [titles, setTitles] = useState<DemoRow[] | null>(null);
   const [leads, setLeads] = useState<{ rows: LeadRow[]; total: number } | null>(null);
-  const [momentum, setMomentum] = useState<MoversResult | null | "error">(null);
+  type MomentumRaw = { c30: CompanyIntelligence[]; c90: CompanyIntelligence[]; dm: CompanyIntelligence[] | null };
+  const [momentumRaw, setMomentumRaw] = useState<MomentumRaw | null | "error">(null);
+  const [momentumSource, setMomentumSource] = useState<EngagementSource>("both");
+  // Re-classified in the browser from the raw runs when the paid / organic switch changes.
+  const momentum = useMemo<MoversResult | null | "error">(
+    () => {
+      if (momentumRaw === null) return null;
+      if (momentumRaw === "error") return "error";
+      return buildMovers(momentumRaw.c30, momentumRaw.c90, momentumRaw.dm, momentumSource);
+    },
+    [momentumRaw, momentumSource],
+  );
+  const [openCampaign, setOpenCampaign] = useState<string | null>(null);
+  const [chartMetric, setChartMetric] = useState<string | null>(null);
 
   const money = useMemo(() => {
     const f = (d: number) =>
@@ -318,7 +369,7 @@ export function AccountOverview({
   useEffect(() => {
     if (!accessToken || !accountId) return;
     let cancelled = false;
-    setMomentum(null);
+    setMomentumRaw(null);
     cached(`${accountId}|momentum`, async () => {
       const [r30, r90, rdm] = await Promise.allSettled([
         intelInvoke(accessToken, { accountId, lookbackWindow: "LAST_30_DAYS" }),
@@ -327,10 +378,10 @@ export function AccountOverview({
       ]);
       if (r30.status === "rejected") throw r30.reason;
       if (r90.status === "rejected") throw r90.reason;
-      return buildMovers(r30.value.companies, r90.value.companies, rdm.status === "fulfilled" ? rdm.value.companies : null);
+      return { c30: r30.value.companies, c90: r90.value.companies, dm: rdm.status === "fulfilled" ? rdm.value.companies : null };
     })
-      .then((r) => !cancelled && setMomentum(r))
-      .catch(() => !cancelled && setMomentum("error"));
+      .then((r) => !cancelled && setMomentumRaw(r))
+      .catch(() => !cancelled && setMomentumRaw("error"));
     return () => {
       cancelled = true;
     };
@@ -505,10 +556,10 @@ export function AccountOverview({
   })();
 
   // What moved — a few rule-based observations, strongest first.
-  const moves: string[] = [];
+  const moves: MovePart[][] = [];
   {
     const ch = pctChange(spend, g(prevTotal, "spend"));
-    if (ch !== null && Math.abs(ch) >= 10) moves.push(`Spend ${ch > 0 ? "rose" : "fell"} ${Math.abs(ch).toFixed(0)}% to ${money(spend)}.`);
+    if (ch !== null && Math.abs(ch) >= 10) moves.push([`Spend ${ch > 0 ? "rose" : "fell"} ${Math.abs(ch).toFixed(0)}% to ${money(spend)}.`]);
     const scored = active
       .map((c) => {
         const r = resultOf(c.kind, c.now, vOk);
@@ -520,19 +571,30 @@ export function AccountOverview({
     const best = scored.filter((x) => x.c.kind === primary && x.r > 0).sort((a, b) => b.r - a.r)[0];
     if (best) {
       const [word, costWord] = words(best.c.kind, vOk);
-      moves.push(`${best.c.name} drove the most ${word}s: ${fmtInt(best.r)} at ${money(best.cpr, true)} ${costWord}.`);
+      moves.push([best.c, ` drove the most ${word}s: ${fmtInt(best.r)} at ${money(best.cpr, true)} ${costWord}.`]);
     }
     const better = scored.filter((x) => x.change !== null && x.change <= -20).sort((a, b) => a.change! - b.change!)[0];
     if (better && better.c.id !== best?.c.id)
-      moves.push(`${better.c.name} got ${Math.abs(better.change!).toFixed(0)}% cheaper per ${words(better.c.kind, vOk)[0]}.`);
+      moves.push([better.c, ` got ${Math.abs(better.change!).toFixed(0)}% cheaper per ${words(better.c.kind, vOk)[0]}.`]);
     const worse = scored.filter((x) => x.change !== null && x.change >= 25).sort((a, b) => b.change! - a.change!)[0];
-    if (worse) moves.push(`${worse.c.name} costs ${worse.change!.toFixed(0)}% more per ${words(worse.c.kind, vOk)[0]} than before.`);
+    if (worse) moves.push([worse.c, ` costs ${worse.change!.toFixed(0)}% more per ${words(worse.c.kind, vOk)[0]} than before.`]);
     const zero = scored.filter((x) => x.r === 0 && (x.c.kind === "lead_gen" || x.c.kind === "conversions"));
     if (zero.length) {
       const z = zero.sort((a, b) => g(b.c.now, "spend") - g(a.c.now, "spend"))[0];
-      moves.push(`${z.c.name} spent ${money(g(z.c.now, "spend"))} with no ${words(z.c.kind, vOk)[0]}s.`);
+      moves.push([z.c, ` spent ${money(g(z.c.now, "spend"))} with no ${words(z.c.kind, vOk)[0]}s.`]);
     }
   }
+
+  // A campaign tag opens its row in the Campaigns table.
+  const showCampaign = (id: string) => {
+    setOpenCampaign(id);
+    requestAnimationFrame(() => document.getElementById(`campaign-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+
+  // Chart metrics this account can sensibly show: its results, then the delivery basics.
+  const chartMetrics = CHART_METRICS.filter((m) => m.available(total, vOk));
+  const defaultMetric = PRIMARY_METRIC[primary] && chartMetrics.some((m) => m.key === PRIMARY_METRIC[primary]) ? PRIMARY_METRIC[primary] : "clicks";
+  const metricKey = chartMetric && chartMetrics.some((m) => m.key === chartMetric) ? chartMetric : defaultMetric;
 
   return (
     <div className="space-y-6">
@@ -575,16 +637,20 @@ export function AccountOverview({
       </WidgetCard>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <TrendChart data={data} kind={primary} money={money} />
+        <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
         <WidgetCard title="What moved">
           {moves.length === 0 ? (
             <p className="text-sm text-muted-foreground">Steady period, no big shifts against the {prevLabel}.</p>
           ) : (
             <ul className="space-y-3">
-              {moves.slice(0, 4).map((m) => (
-                <li key={m} className="flex gap-2.5 text-sm leading-snug">
-                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-                  <span>{m}</span>
+              {moves.slice(0, 4).map((m, i) => (
+                <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
+                  <span className="mt-2 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                  <span className="min-w-0">
+                    {m.map((part, j) =>
+                      typeof part === "string" ? <span key={j}>{part}</span> : <CampaignTag key={j} c={part} onOpen={showCampaign} />,
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -625,11 +691,11 @@ export function AccountOverview({
 
       {(has("lead_gen") || g(total, "oneClickLeads") > 0 || (leads?.rows.length ?? 0) > 0) && <LeadList data={leads} />}
 
-      <MomentumCard data={momentum} />
+      <MomentumCard data={momentum} source={momentumSource} onSource={setMomentumSource} />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <WidgetCard title="Companies most engaged" subtitle="By leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
-          {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} />}
+        <WidgetCard title="Companies most engaged, paid" subtitle="Paid ads only · by leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
+          {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} onOpen={showCampaign} />}
         </WidgetCard>
         <WidgetCard title="Job titles" subtitle="Share of impressions">
           {titles === null ? <ListSkeleton /> : <BarList rows={titles} metric="impressions" share />}
@@ -645,7 +711,17 @@ export function AccountOverview({
         </WidgetCard>
       </div>
 
-      <CampaignList camps={model.active} spend={spend} money={money} vOk={vOk} />
+      <CampaignList
+        camps={model.active}
+        spend={spend}
+        money={money}
+        vOk={vOk}
+        open={openCampaign}
+        onOpen={setOpenCampaign}
+        creatives={creatives}
+        accountId={accountId}
+        prevLabel={prevLabel}
+      />
     </div>
   );
 }
@@ -762,9 +838,53 @@ function Row({ label, value, children }: { label: string; value: string; childre
 
 type Money = (n: number | null, exact?: boolean) => string;
 
-function TrendChart({ data, kind, money }: { data: OverviewData; kind: Kind; money: Money }) {
-  const vOk = data.videoAvailable;
-  const [word, costWord] = words(kind, vOk);
+interface ChartMetric {
+  key: string;
+  label: string;
+  /** Bar value for a bucket of daily metrics. */
+  value: (m: M) => number | null;
+  format: "int" | "money" | "pct";
+  /** Optional cost line: [label, value]. */
+  cost?: [string, (m: M) => number | null];
+  available: (total: M, videoOk: boolean) => boolean;
+}
+
+const perResult = (k: string, mult = 1) => (m: M) => {
+  const c = div(g(m, "spend"), g(m, k));
+  return c === null ? null : c * mult;
+};
+const CHART_METRICS: ChartMetric[] = [
+  { key: "leads", label: "Leads", value: (m) => g(m, "oneClickLeads"), format: "int", cost: ["CPL", perResult("oneClickLeads")], available: (t) => g(t, "oneClickLeads") + g(t, "oneClickLeadFormOpens") > 0 },
+  { key: "views", label: "Video views", value: (m) => g(m, "videoViews"), format: "int", cost: ["CPV", perResult("videoViews")], available: (t, v) => v && g(t, "videoViews") > 0 },
+  { key: "conversions", label: "Conversions", value: (m) => g(m, "externalWebsiteConversions"), format: "int", cost: ["CPA", perResult("externalWebsiteConversions")], available: (t) => g(t, "externalWebsiteConversions") > 0 },
+  { key: "opens", label: "InMail opens", value: (m) => g(m, "opens"), format: "int", cost: ["Cost per open", perResult("opens")], available: (t, v) => v && g(t, "opens") > 0 },
+  { key: "engagements", label: "Engagements", value: (m) => g(m, "totalEngagements"), format: "int", cost: ["CPE", perResult("totalEngagements")], available: (t) => g(t, "totalEngagements") > 0 },
+  { key: "clicks", label: "Clicks", value: (m) => g(m, "clicks"), format: "int", cost: ["CPC", perResult("clicks")], available: () => true },
+  { key: "ctr", label: "CTR", value: (m) => { const c = div(g(m, "clicks"), g(m, "impressions")); return c === null ? null : c * 100; }, format: "pct", available: () => true },
+  { key: "impressions", label: "Impressions", value: (m) => g(m, "impressions"), format: "int", cost: ["CPM", perResult("impressions", 1000)], available: () => true },
+  { key: "spend", label: "Spend", value: (m) => g(m, "spend"), format: "money", available: () => true },
+];
+// The chart opens on what the account's biggest activity is bought for.
+const PRIMARY_METRIC: Partial<Record<Kind, string>> = {
+  lead_gen: "leads", video: "views", conversions: "conversions", inmail: "opens",
+  engagement: "engagements", tl: "clicks", event: "clicks", awareness: "impressions", traffic: "clicks",
+};
+
+function TrendChart({
+  data,
+  money,
+  metrics,
+  metricKey,
+  onMetric,
+}: {
+  data: OverviewData;
+  money: Money;
+  metrics: ChartMetric[];
+  metricKey: string;
+  onMetric: (key: string) => void;
+}) {
+  const metric = metrics.find((m) => m.key === metricKey) ?? metrics[0];
+  const fmt = (v: number) => (metric.format === "money" ? money(v) : metric.format === "pct" ? fmtPct(v) : fmtInt(v));
   // Daily up to two weeks, weekly (Monday start) beyond that.
   const points = useMemo(() => {
     const weekly = data.period.days > 14;
@@ -781,23 +901,36 @@ function TrendChart({ data, kind, money }: { data: OverviewData; kind: Kind; mon
       buckets.set(key, b);
     }
     return [...buckets.entries()].map(([date, m]) => {
-      const r = resultOf(kind, m, vOk);
-      const c = costPer(kind, m, vOk);
-      return { date: date.slice(5), results: r, cost: r > 0 && c !== null ? Number(c.toFixed(2)) : null };
+      const c = metric.cost?.[1](m) ?? null;
+      return { date: date.slice(5), value: metric.value(m), cost: c === null ? null : Number(c.toFixed(2)) };
     });
-  }, [data, kind, vOk]);
+  }, [data, metric]);
 
   return (
     <WidgetCard
-      title={`${word[0].toUpperCase()}${word.slice(1)}s and ${costWord}`}
+      title={metric.cost ? `${metric.label} and ${metric.cost[0]}` : metric.label}
       subtitle={data.period.days > 14 ? "By week" : "By day"}
       toolbar={
-        <ChartLegend
-          items={[
-            { label: `${word[0].toUpperCase()}${word.slice(1)}s`, color: "hsl(var(--primary))" },
-            { label: costWord, color: "hsl(var(--muted-foreground))" },
-          ]}
-        />
+        <div className="flex items-center gap-3">
+          <ChartLegend
+            items={[
+              { label: metric.label, color: "hsl(var(--primary))" },
+              ...(metric.cost ? [{ label: metric.cost[0], color: "hsl(var(--muted-foreground))" }] : []),
+            ]}
+          />
+          <Select value={metric.key} onValueChange={onMetric}>
+            <SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Chart metric">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {metrics.map((m) => (
+                <SelectItem key={m.key} value={m.key} className="text-xs">
+                  {m.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       }
     >
       {points.length === 0 ? (
@@ -808,14 +941,18 @@ function TrendChart({ data, kind, money }: { data: OverviewData; kind: Kind; mon
             <ComposedChart data={points} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-              <YAxis yAxisId="r" tickLine={false} axisLine={false} width={40} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-              <YAxis yAxisId="c" orientation="right" tickLine={false} axisLine={false} width={48} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => money(v)} />
+              <YAxis yAxisId="r" tickLine={false} axisLine={false} width={48} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => fmt(v)} />
+              {metric.cost && (
+                <YAxis yAxisId="c" orientation="right" tickLine={false} axisLine={false} width={48} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => money(v)} />
+              )}
               <Tooltip
                 contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
-                formatter={(v: number, name: string) => (name === "cost" ? [money(v, true), costWord] : [fmtInt(v), `${word}s`])}
+                formatter={(v: number, name: string) => (name === "cost" ? [money(v, true), metric.cost?.[0] ?? ""] : [fmt(v), metric.label])}
               />
-              <Bar yAxisId="r" dataKey="results" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
-              <Line yAxisId="c" dataKey="cost" stroke="hsl(var(--muted-foreground))" strokeWidth={1.5} dot={false} connectNulls type="monotone" />
+              <Bar yAxisId="r" dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
+              {metric.cost && (
+                <Line yAxisId="c" dataKey="cost" stroke="hsl(var(--muted-foreground))" strokeWidth={1.5} dot={false} connectNulls type="monotone" />
+              )}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -1096,11 +1233,33 @@ const MOMENTUM_GROUPS: { key: Momentum; label: string; tone: string }[] = [
   { key: "cooling", label: "Cooling down", tone: "bg-warning" },
 ];
 
-function MomentumCard({ data }: { data: MoversResult | null | "error" }) {
+const SOURCE_LABEL: Record<EngagementSource, string> = { both: "paid and organic", paid: "paid ads only", organic: "organic posts only" };
+
+function MomentumCard({
+  data,
+  source,
+  onSource,
+}: {
+  data: MoversResult | null | "error";
+  source: EngagementSource;
+  onSource: (s: EngagementSource) => void;
+}) {
   return (
     <WidgetCard
       title="Account momentum"
-      subtitle="Companies engaging with the account, last 30 days against the 60 days before · paid and organic"
+      subtitle={`Companies engaging with the account, last 30 days against the 60 days before · ${SOURCE_LABEL[source]}`}
+      toolbar={
+        <SegmentedControl<EngagementSource>
+          size="sm"
+          value={source}
+          onChange={onSource}
+          options={[
+            { label: "Both", value: "both" },
+            { label: "Paid", value: "paid" },
+            { label: "Organic", value: "organic" },
+          ]}
+        />
+      }
     >
       {data === null ? (
         <div className="space-y-3">
@@ -1178,9 +1337,11 @@ function MomentumCard({ data }: { data: MoversResult | null | "error" }) {
 function CompanyList({
   rows,
   campaigns,
+  onOpen,
 }: {
   rows: CompanyRow[];
-  campaigns: { id: string; name: string; kind: Kind }[];
+  campaigns: CampaignRef[];
+  onOpen: (id: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
@@ -1221,10 +1382,10 @@ function CompanyList({
                 </button>
               </div>
               <div className="text-right shrink-0 tabular-nums">
-                <p className="text-sm font-medium">{plural(r.clicks, "click")}</p>
+                <p className="text-sm font-medium">{plural(r.clicks, "paid click")}</p>
                 <p className="text-xs text-muted-foreground">
                   {results > 0 ? `${plural(results, r.leads >= r.conversions ? "lead" : "conversion")} · ` : ""}
-                  {fmtInt(r.impressions)} impr.
+                  {fmtInt(r.impressions)} paid impr.
                 </p>
               </div>
             </div>
@@ -1233,10 +1394,9 @@ function CompanyList({
                 {r.activities.map((a) => {
                   const c = byId.get(a.campaignId);
                   return (
-                    <li key={a.campaignId} className="flex items-baseline justify-between gap-3 text-xs">
-                      <span className="truncate" title={c?.name}>
-                        {c?.name ?? `Campaign ${a.campaignId}`}
-                        {c && <span className="text-muted-foreground"> · {KIND_LABEL[c.kind]}</span>}
+                    <li key={a.campaignId} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="min-w-0">
+                        {c ? <CampaignTag c={c} onOpen={onOpen} /> : `Campaign ${a.campaignId}`}
                       </span>
                       <span className="shrink-0 tabular-nums text-muted-foreground">
                         {fmtInt(a.impressions)} impr. · {plural(a.clicks, "click")}
@@ -1286,16 +1446,30 @@ function CampaignList({
   spend,
   money,
   vOk,
+  open,
+  onOpen,
+  creatives,
+  accountId,
+  prevLabel,
 }: {
-  camps: { id: string; name: string; kind: Kind; now: M }[];
+  camps: (CampaignRef & { now: M; before: M })[];
   spend: number;
   money: Money;
   vOk: boolean;
+  open: string | null;
+  onOpen: (id: string | null) => void;
+  creatives: CreativeRow[] | null;
+  accountId: string | null;
+  prevLabel: string;
 }) {
-  const rows = [...camps].sort((a, b) => g(b.now, "spend") - g(a.now, "spend")).slice(0, 10);
+  const sorted = [...camps].sort((a, b) => g(b.now, "spend") - g(a.now, "spend"));
+  // Top 10, plus the campaign a tag opened if it sits further down.
+  const rows = sorted.slice(0, 10);
+  const extra = open ? sorted.find((c) => c.id === open && !rows.includes(c)) : undefined;
+  if (extra) rows.push(extra);
   if (rows.length === 0) return null;
   return (
-    <WidgetCard noPadding title="Campaigns" subtitle="Top 10 by spend in this period">
+    <WidgetCard noPadding title="Campaigns" subtitle="Top 10 by spend in this period · click a campaign for its ads and the prior period">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -1314,27 +1488,121 @@ function CampaignList({
               const r = resultOf(c.kind, c.now, vOk);
               const [word, costWord] = words(c.kind, vOk);
               const cCtr = div(g(c.now, "clicks"), g(c.now, "impressions"));
+              const isOpen = open === c.id;
               return (
-                <tr key={c.id}>
-                  <td className="px-5 py-2.5 max-w-[320px]">
-                    <p className="truncate font-medium" title={c.name}>{c.name}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">{spend > 0 ? `${((g(c.now, "spend") / spend) * 100).toFixed(0)}% of spend` : ""}</p>
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{KIND_LABEL[c.kind]}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{money(g(c.now, "spend"))}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtInt(g(c.now, "impressions"))}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{fmtPct(cCtr === null ? null : cCtr * 100)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{plural(r, word)}</td>
-                  <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">
-                    {money(costPer(c.kind, c.now, vOk), true)} <span className="text-xs text-muted-foreground">{costWord}</span>
-                  </td>
-                </tr>
+                <Fragment key={c.id}>
+                  <tr
+                    id={`campaign-row-${c.id}`}
+                    className={cn("cursor-pointer hover:bg-muted/40", isOpen && "bg-muted/40")}
+                    onClick={() => onOpen(isOpen ? null : c.id)}
+                    aria-expanded={isOpen}
+                  >
+                    <td className="px-5 py-2.5 max-w-[340px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {isOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                        <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: KIND_COLOR[c.kind] }} />
+                        <p className="truncate font-medium" title={c.name}>{c.name}</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground tabular-nums ml-9">{spend > 0 ? `${((g(c.now, "spend") / spend) * 100).toFixed(0)}% of spend` : ""}</p>
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{KIND_LABEL[c.kind]}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(g(c.now, "spend"))}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{fmtInt(g(c.now, "impressions"))}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{fmtPct(cCtr === null ? null : cCtr * 100)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{plural(r, word)}</td>
+                    <td className="px-5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      {money(costPer(c.kind, c.now, vOk), true)} <span className="text-xs text-muted-foreground">{costWord}</span>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="bg-muted/20">
+                      <td colSpan={7} className="px-5 py-4">
+                        <CampaignDetail c={c} money={money} vOk={vOk} creatives={creatives} accountId={accountId} prevLabel={prevLabel} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>
         </table>
       </div>
     </WidgetCard>
+  );
+}
+
+function CampaignDetail({
+  c,
+  money,
+  vOk,
+  creatives,
+  accountId,
+  prevLabel,
+}: {
+  c: CampaignRef & { now: M; before: M };
+  money: Money;
+  vOk: boolean;
+  creatives: CreativeRow[] | null;
+  accountId: string | null;
+  prevLabel: string;
+}) {
+  const [word, costWord] = words(c.kind, vOk);
+  const ctr = (m: M) => { const v = div(g(m, "clicks"), g(m, "impressions")); return v === null ? null : v * 100; };
+  const stats: { label: string; now: number | null; before: number | null; show: (v: number | null) => string; lowerIsBetter?: boolean }[] = [
+    { label: "Spend", now: g(c.now, "spend"), before: g(c.before, "spend"), show: (v) => money(v) },
+    { label: "Impressions", now: g(c.now, "impressions"), before: g(c.before, "impressions"), show: (v) => (v === null ? "—" : fmtInt(v)) },
+    { label: "CTR", now: ctr(c.now), before: ctr(c.before), show: (v) => fmtPct(v) },
+    { label: `${word[0].toUpperCase()}${word.slice(1)}s`, now: resultOf(c.kind, c.now, vOk), before: resultOf(c.kind, c.before, vOk), show: (v) => (v === null ? "—" : fmtInt(v)) },
+    { label: costWord, now: costPer(c.kind, c.now, vOk), before: costPer(c.kind, c.before, vOk), show: (v) => money(v, true), lowerIsBetter: true },
+  ];
+  const ads = (creatives ?? []).filter((r) => r.campaignName === c.name && r.impressions > 0).sort((a, b) => b.spend - a.spend);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        {stats.map((st) => (
+          <div key={st.label} className="min-w-0">
+            <p className="text-xs text-muted-foreground">{st.label}</p>
+            <p className="text-base font-semibold tabular-nums">{st.show(st.now)}</p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {st.before ? `${st.show(st.before)} ` : "—"}
+              <Delta value={pctChange(st.now, st.before)} lowerIsBetter={st.lowerIsBetter} label={prevLabel} />
+            </p>
+          </div>
+        ))}
+      </div>
+      <div>
+        <p className="text-xs font-medium text-muted-foreground mb-2">Ads in this campaign</p>
+        {creatives === null ? (
+          <Skeleton className="h-10 w-full" />
+        ) : ads.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No ad delivery in this period</p>
+        ) : (
+          <ul className="space-y-2">
+            {ads.slice(0, 8).map((a) => (
+              <li key={a.creativeId} className="flex items-center gap-3 text-sm">
+                <CreativeThumbnail imageUrl={a.imageUrl} creativeName={a.creativeName} size={32} />
+                <span className="min-w-0 flex-1 truncate" title={a.creativeName}>{a.creativeName}</span>
+                <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
+                  {fmtInt(a.impressions)} impr. · {fmtPct((a.clicks / a.impressions) * 100)} CTR · {money(a.spend)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {accountId && (
+        <a
+          href={`https://www.linkedin.com/campaignmanager/accounts/${accountId}/campaigns/${c.id}/details`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+          onClick={(e) => e.stopPropagation()}
+        >
+          Open in Campaign Manager
+          <ExternalLink className="h-3 w-3" />
+        </a>
+      )}
+    </div>
   );
 }
 

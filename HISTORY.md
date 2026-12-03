@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: campaign tags, metric picker, momentum by source
+
+"What moved" built sentences with campaign names inline, which made long names hard to scan. Moves are now parts, and campaign names render as labelled tags (activity-colour dot + name) that open the campaign in the Campaigns table; the company drill-down uses the same tags. Campaign rows expand to this period against the prior one, their ads and a Campaign Manager link. The trend chart has a metric picker limited to metrics the account has data for, defaulting to the main activity's result. Account momentum keeps the raw Account Intel runs and re-classifies for Both / Paid / Organic without refetching (same `buildMovers` source parameter as Account Intel). Companies most engaged is labelled paid, since it comes from Ad Analytics.
+
 ### Dec 3, 2026 — Overview: one row per post in Top ads
 
 Thought-leadership posts are promoted in several campaigns, and LinkedIn creates a creative per campaign, so Top ads listed the same post several times with split numbers. `get_creative_report` now returns each creative's `reference` (the post URN it already read for names and images), and the Overview merges rows that share a reference or have identical ad text (placeholder names excluded), summing impressions, clicks, spend and results; the preview is the copy with the most spend. Other creative tabs still list per creative.
