@@ -14542,6 +14542,110 @@ async function handleRequest(req: Request): Promise<Response> {
         }
       }
 
+      case 'get_overview_companies': {
+        // Overview → Companies most engaged. One MEMBER_COMPANY query per delivering
+        // campaign, aggregated per company, and only the top N get resolved (name,
+        // LinkedIn page, logo). Resolving just those is what keeps this fast:
+        // get_demographic_analytics resolves every company reached.
+        const { accountId, dateRange, campaignIds, limit } = params || {};
+        if (!accountId || !dateRange?.start || !dateRange?.end || !Array.isArray(campaignIds)) {
+          return new Response(JSON.stringify({ error: 'accountId, dateRange and campaignIds required' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const top = Math.min(Math.max(Number(limit) || 10, 1), 25);
+        const [sy, sm, sd] = String(dateRange.start).split('-').map(Number);
+        const [ey, em, ed] = String(dateRange.end).split('-').map(Number);
+        const ids = campaignIds.map(String).filter((id: string) => /^\d+$/.test(id)).slice(0, 60);
+
+        type Agg = { impressions: number; clicks: number; engagements: number; leads: number; conversions: number;
+          activities: Record<string, { impressions: number; clicks: number; engagements: number; leads: number; conversions: number }> };
+        const byCompany = new Map<string, Agg>();
+        let failed = 0;
+        await mapWithConcurrency(ids, 6, async (campaignId: string) => {
+          const url = `https://api.linkedin.com/v2/adAnalyticsV2?q=analytics` +
+            `&dateRange.start.day=${sd}&dateRange.start.month=${sm}&dateRange.start.year=${sy}` +
+            `&dateRange.end.day=${ed}&dateRange.end.month=${em}&dateRange.end.year=${ey}` +
+            `&timeGranularity=ALL&pivot=MEMBER_COMPANY&accounts[0]=urn:li:sponsoredAccount:${accountId}` +
+            `&campaigns[0]=urn:li:sponsoredCampaign:${campaignId}` +
+            `&fields=impressions,clicks,totalEngagements,oneClickLeads,externalWebsiteConversions,pivotValue&count=10000`;
+          try {
+            const res = await fetch(url, { headers: authHdr });
+            if (!res.ok) { failed++; return; }
+            const json = await res.json();
+            for (const el of json.elements || []) {
+              const id = String(el.pivotValue || '').split(':').pop();
+              if (!id || !/^\d+$/.test(id)) continue;
+              const m = {
+                impressions: Number(el.impressions || 0), clicks: Number(el.clicks || 0),
+                engagements: Number(el.totalEngagements || 0), leads: Number(el.oneClickLeads || 0),
+                conversions: Number(el.externalWebsiteConversions || 0),
+              };
+              const a = byCompany.get(id) ?? { impressions: 0, clicks: 0, engagements: 0, leads: 0, conversions: 0, activities: {} };
+              a.impressions += m.impressions; a.clicks += m.clicks; a.engagements += m.engagements;
+              a.leads += m.leads; a.conversions += m.conversions;
+              a.activities[campaignId] = m;
+              byCompany.set(id, a);
+            }
+          } catch { failed++; }
+        });
+
+        const ranked = [...byCompany.entries()]
+          .filter(([, a]) => a.clicks + a.engagements + a.leads + a.conversions > 0)
+          .sort((x, y) => (y[1].leads + y[1].conversions) - (x[1].leads + x[1].conversions)
+            || y[1].clicks - x[1].clicks || y[1].engagements - x[1].engagements)
+          .slice(0, top);
+
+        // Resolve only the top companies. logoV2 needs a decoration some tokens can't
+        // read, so retry without it; the browser then falls back to the website's icon.
+        const orgs = new Map<string, any>();
+        if (ranked.length) {
+          const idsParam = ranked.map(([id], i) => `ids[${i}]=${id}`).join('&');
+          const lookup = (projection: string) => fetch(
+            `https://api.linkedin.com/v2/organizationsLookup?${idsParam}&projection=(results*(${projection}))`, { headers: authHdr });
+          try {
+            let res = await lookup('id,localizedName,localizedWebsite,vanityName,logoV2(original~:playableStreams)');
+            if (!res.ok) res = await lookup('id,localizedName,localizedWebsite,vanityName');
+            if (res.ok) {
+              const json = await res.json();
+              for (const [id, org] of Object.entries(json.results || {})) orgs.set(String(id), org);
+            }
+          } catch (e) {
+            console.log('[get_overview_companies] organizationsLookup failed:', (e as Error).message);
+          }
+        }
+        const logoOf = (org: any): string | null => {
+          const els = org?.logoV2?.['original~']?.elements;
+          if (!Array.isArray(els) || !els.length) return null;
+          // Smallest rendition that is at least 100px wide, else the largest available.
+          const sized = els
+            .map((e: any) => ({ w: e?.data?.['com.linkedin.digitalmedia.mediaartifact.StillImage']?.storageSize?.width ?? 0, url: e?.identifiers?.[0]?.identifier }))
+            .filter((e: any) => e.url)
+            .sort((a: any, b: any) => a.w - b.w);
+          return (sized.find((e: any) => e.w >= 100) ?? sized[sized.length - 1])?.url ?? null;
+        };
+
+        return new Response(JSON.stringify({
+          failedCampaigns: failed,
+          companies: ranked.map(([id, a]) => {
+            const org = orgs.get(id);
+            return {
+              id,
+              name: org?.localizedName || org?.vanityName || `Company ${id}`,
+              linkedinUrl: org?.vanityName ? `https://www.linkedin.com/company/${org.vanityName}` : `https://www.linkedin.com/company/${id}`,
+              website: org?.localizedWebsite || null,
+              logoUrl: logoOf(org),
+              impressions: a.impressions, clicks: a.clicks, engagements: a.engagements, leads: a.leads, conversions: a.conversions,
+              activities: Object.entries(a.activities)
+                .map(([campaignId, m]) => ({ campaignId, ...m }))
+                .sort((x, y) => y.clicks - x.clicks || y.engagements - x.engagements || y.impressions - x.impressions),
+            };
+          }),
+        }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
       case 'get_weekly_report': {
         const { accountId } = params || {};
         if (!accountId) {

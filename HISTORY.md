@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: companies with logos and activities, faster load
+
+"Companies most engaged" used `get_demographic_analytics` with MEMBER_COMPANY, which resolves the name of every company reached and was the slowest call on the tab. New `get_overview_companies` queries MEMBER_COMPANY per delivering campaign (6 at a time, up to 60 campaigns), aggregates per company, and resolves only the top 10 through `organizationsLookup` with `logoV2` (retried without it if LinkedIn refuses the decoration). Each row links to the company's LinkedIn page and lists the campaigns and program types it engaged with. In the browser, logos fall back to the website's favicon, then initials. Overview responses are now cached per account and period for the session, and seniority and job function render as soon as each arrives instead of waiting on companies.
+
 ### Dec 3, 2026 — Overview rebuilt from the client reports
 
 The Overview tab was four account totals and a campaign list. It now follows the reports we send clients (Classiq, Medison, Plaee, Hyro, JiBe, Intezer, Cognyte): a headline on the main program's result and cost per result, KPIs against the prior equal period, what moved, a trend, program cards with the benchmarks those reports use, a video funnel, top ads, companies and audience. Sections follow where the money went in the period, so a mixed account shows several programs. New additive edge action `get_account_overview` (campaigns, per-campaign totals for both periods, daily account series) adds the video quartile and form-open fields; if LinkedIn rejects the video fields it retries without them and reports `videoAvailable: false`. Thought leadership is detected by "TL" in the campaign name, because LinkedIn has no field for it. Pipeline and SQL influence (Hyro) are left out: they need CRM data. The tab is not in the client preset, so clients see it only when it is ticked for them in Admin.

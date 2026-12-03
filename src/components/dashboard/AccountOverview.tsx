@@ -41,6 +41,38 @@ interface CreativeRow {
 
 interface DemoRow { name: string; impressions: number; clicks: number }
 
+interface CompanyActivity { campaignId: string; impressions: number; clicks: number; engagements: number; leads: number; conversions: number }
+interface CompanyRow {
+  id: string;
+  name: string;
+  linkedinUrl: string;
+  website: string | null;
+  logoUrl: string | null;
+  impressions: number;
+  clicks: number;
+  engagements: number;
+  leads: number;
+  conversions: number;
+  activities: CompanyActivity[];
+}
+
+// Responses per account + period + section, kept for the session so returning to
+// the tab or flipping back to a period is instant. Promises, so concurrent mounts share one call.
+const cache = new Map<string, Promise<unknown>>();
+function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (!cache.has(key)) {
+    const p = load();
+    cache.set(key, p);
+    p.catch(() => cache.delete(key));
+  }
+  return cache.get(key) as Promise<T>;
+}
+async function edge<T>(action: string, accessToken: string, params: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("linkedin-api", { body: { action, accessToken, params } });
+  if (error || data?.error) throw new Error(data?.error || error?.message || `${action} failed`);
+  return data as T;
+}
+
 const KIND_LABEL: Record<Kind, string> = {
   lead_gen: "Lead gen",
   video: "Video",
@@ -149,7 +181,9 @@ export function AccountOverview({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creatives, setCreatives] = useState<CreativeRow[] | null>(null);
-  const [demo, setDemo] = useState<{ seniority: DemoRow[]; jobFunction: DemoRow[]; company: DemoRow[] } | null>(null);
+  const [seniority, setSeniority] = useState<DemoRow[] | null>(null);
+  const [jobFunction, setJobFunction] = useState<DemoRow[] | null>(null);
+  const [companies, setCompanies] = useState<CompanyRow[] | null>(null);
 
   const money = useMemo(() => {
     const f = (d: number) =>
@@ -159,67 +193,85 @@ export function AccountOverview({
     return (n: number | null, exact = false) => (n === null ? "—" : (exact || Math.abs(n) < 100 ? cents : whole).format(n));
   }, [currency]);
 
+  const dateRange = useMemo(() => rangeFor(period), [period]);
+  const keyBase = `${accountId}|${dateRange.start}|${dateRange.end}`;
+
   useEffect(() => {
     if (!accessToken || !accountId) return;
     let cancelled = false;
-    const dateRange = rangeFor(period);
+    const params = { accountId, dateRange };
     setLoading(true);
     setError(null);
     setCreatives(null);
-    setDemo(null);
+    setSeniority(null);
+    setJobFunction(null);
+    setCompanies(null);
 
-    supabase.functions
-      .invoke("linkedin-api", { body: { action: "get_account_overview", accessToken, params: { accountId, dateRange } } })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setLoading(false);
-        if (error || data?.error) {
-          setError(data?.error || error?.message || "Could not load the overview");
-          return;
-        }
-        setData(data as OverviewData);
-      });
+    cached(`${keyBase}|overview`, () => edge<OverviewData>("get_account_overview", accessToken, params))
+      .then((d) => !cancelled && setData(d))
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : "Could not load the overview"))
+      .finally(() => !cancelled && setLoading(false));
 
-    // Secondary sections load in parallel and fill in when ready.
-    supabase.functions
-      .invoke("linkedin-api", { body: { action: "get_creative_report", accessToken, params: { accountId, dateRange } } })
-      .then(({ data }) => {
-        if (cancelled) return;
-        setCreatives(
-          (data?.elements ?? []).map((el: any) => ({
-            creativeId: String(el.creativeId ?? ""),
-            creativeName: el.creativeName || `Ad ${el.creativeId}`,
-            campaignName: el.campaignName || "",
-            imageUrl: el.imageUrl || undefined,
-            impressions: Number(el.impressions || 0),
-            clicks: Number(el.clicks || 0),
-            spend: parseFloat(el.costInLocalCurrency || el.spent || "0") || 0,
-            results: Number(el.leads || 0) + Number(el.externalWebsiteConversions || el.conversions || 0),
-          })),
-        );
-      });
+    // Secondary sections load in parallel and each fills in when ready.
+    cached(`${keyBase}|creatives`, () =>
+      edge<{ elements?: any[] }>("get_creative_report", accessToken, params).then((d) =>
+        (d?.elements ?? []).map((el: any) => ({
+          creativeId: String(el.creativeId ?? ""),
+          creativeName: el.creativeName || `Ad ${el.creativeId}`,
+          campaignName: el.campaignName || "",
+          imageUrl: el.imageUrl || undefined,
+          impressions: Number(el.impressions || 0),
+          clicks: Number(el.clicks || 0),
+          spend: parseFloat(el.costInLocalCurrency || el.spent || "0") || 0,
+          results: Number(el.leads || 0) + Number(el.externalWebsiteConversions || el.conversions || 0),
+        })) as CreativeRow[],
+      ),
+    )
+      .then((rows) => !cancelled && setCreatives(rows))
+      .catch(() => !cancelled && setCreatives([]));
 
     const pivot = (p: string) =>
-      supabase.functions
-        .invoke("linkedin-api", { body: { action: "get_demographic_analytics", accessToken, params: { accountId, dateRange, pivot: p } } })
-        .then(({ data }) =>
-          (data?.elements ?? []).map((el: any) => ({
-            name: el.entityName || "Unknown",
-            impressions: Number(el.impressions || 0),
-            clicks: Number(el.clicks || 0),
-          })) as DemoRow[],
-        )
-        .catch(() => [] as DemoRow[]);
-    Promise.all([pivot("MEMBER_SENIORITY"), pivot("MEMBER_JOB_FUNCTION"), pivot("MEMBER_COMPANY")]).then(
-      ([seniority, jobFunction, company]) => {
-        if (!cancelled) setDemo({ seniority, jobFunction, company });
-      },
-    );
+      cached(`${keyBase}|${p}`, () =>
+        edge<{ elements?: any[] }>("get_demographic_analytics", accessToken, { ...params, pivot: p }).then(
+          (d) =>
+            (d?.elements ?? []).map((el: any) => ({
+              name: el.entityName || "Unknown",
+              impressions: Number(el.impressions || 0),
+              clicks: Number(el.clicks || 0),
+            })) as DemoRow[],
+        ),
+      ).catch(() => [] as DemoRow[]);
+    pivot("MEMBER_SENIORITY").then((r) => !cancelled && setSeniority(r));
+    pivot("MEMBER_JOB_FUNCTION").then((r) => !cancelled && setJobFunction(r));
 
     return () => {
       cancelled = true;
     };
-  }, [accessToken, accountId, period, attempt]);
+  }, [accessToken, accountId, dateRange, keyBase, attempt]);
+
+  // Companies need the delivering campaigns, so they start once the overview is in.
+  useEffect(() => {
+    if (!accessToken || !accountId || !data || data.period.start !== dateRange.start) return;
+    let cancelled = false;
+    const campaignIds = Object.entries(data.current)
+      .filter(([, m]) => g(m, "impressions") > 0)
+      .sort((a, b) => g(b[1], "spend") - g(a[1], "spend"))
+      .map(([id]) => id);
+    if (campaignIds.length === 0) {
+      setCompanies([]);
+      return;
+    }
+    cached(`${keyBase}|companies`, () =>
+      edge<{ companies: CompanyRow[] }>("get_overview_companies", accessToken, { accountId, dateRange, campaignIds, limit: 10 }).then(
+        (d) => d.companies ?? [],
+      ),
+    )
+      .then((rows) => !cancelled && setCompanies(rows))
+      .catch(() => !cancelled && setCompanies([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, accountId, data, dateRange, keyBase, attempt]);
 
   const model = useMemo(() => {
     if (!data) return null;
@@ -249,6 +301,11 @@ export function AccountOverview({
     return { camps, active, total, prevTotal, spend, programs, primary, has };
   }, [data]);
 
+  const retry = () => {
+    for (const k of [...cache.keys()]) if (k.startsWith(keyBase)) cache.delete(k);
+    setAttempt((n) => n + 1);
+  };
+
   const prevLabel = data ? `prior ${data.period.days} days` : "prior period";
 
   if (!accountId) return <EmptyState icon={BarChart3} title="Pick an ad account" description="Choose an account above to see its overview." />;
@@ -260,7 +317,7 @@ export function AccountOverview({
           icon={BarChart3}
           title="Overview did not load"
           description={error}
-          action={<Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}
+          action={<Button size="sm" variant="outline" onClick={retry}>Try again</Button>}
         />
       </WidgetCard>
     );
@@ -268,7 +325,7 @@ export function AccountOverview({
   const errorBanner = error && (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/[0.06] px-4 py-2.5 text-sm">
       <span className="text-destructive">Could not refresh: {error}. Showing the last loaded period.</span>
-      <Button size="sm" variant="ghost" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+      <Button size="sm" variant="ghost" onClick={retry}>Try again</Button>
     </div>
   );
 
@@ -484,21 +541,21 @@ export function AccountOverview({
 
       <div className="grid gap-6 lg:grid-cols-2">
         <TopCreatives rows={creatives} money={money} primary={primary} />
-        <WidgetCard title="Companies most engaged" subtitle="By clicks · LinkedIn hides companies under its privacy threshold">
-          {demo === null ? (
+        <WidgetCard title="Companies most engaged" subtitle="By leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
+          {companies === null ? (
             <ListSkeleton />
           ) : (
-            <BarList rows={[...demo.company].filter((r) => r.clicks > 0).sort((a, b) => b.clicks - a.clicks).slice(0, 8)} metric="clicks" />
+            <CompanyList rows={companies} campaigns={model.camps} />
           )}
         </WidgetCard>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <WidgetCard title="Seniority" subtitle="Share of impressions">
-          {demo === null ? <ListSkeleton /> : <BarList rows={demo.seniority} metric="impressions" share />}
+          {seniority === null ? <ListSkeleton /> : <BarList rows={seniority} metric="impressions" share />}
         </WidgetCard>
         <WidgetCard title="Job function" subtitle="Share of impressions">
-          {demo === null ? <ListSkeleton /> : <BarList rows={demo.jobFunction} metric="impressions" share />}
+          {jobFunction === null ? <ListSkeleton /> : <BarList rows={jobFunction} metric="impressions" share />}
         </WidgetCard>
       </div>
 
@@ -662,6 +719,113 @@ function TopCreatives({ rows, money, primary }: { rows: CreativeRow[] | null; mo
         </ul>
       )}
     </WidgetCard>
+  );
+}
+
+function CompanyLogo({ row }: { row: CompanyRow }) {
+  const domain = (() => {
+    try {
+      return row.website ? new URL(row.website.startsWith("http") ? row.website : `https://${row.website}`).hostname : null;
+    } catch {
+      return null;
+    }
+  })();
+  const sources = [row.logoUrl, domain && `https://www.google.com/s2/favicons?domain=${domain}&sz=64`].filter(Boolean) as string[];
+  const [i, setI] = useState(0);
+  if (i >= sources.length)
+    return (
+      <span className="h-9 w-9 rounded-md bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
+        {row.name.slice(0, 2).toUpperCase()}
+      </span>
+    );
+  return (
+    <img
+      src={sources[i]}
+      alt=""
+      loading="lazy"
+      onError={() => setI((n) => n + 1)}
+      className="h-9 w-9 rounded-md border border-border/60 bg-card object-contain shrink-0"
+    />
+  );
+}
+
+function CompanyList({
+  rows,
+  campaigns,
+}: {
+  rows: CompanyRow[];
+  campaigns: { id: string; name: string; kind: Kind }[];
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">No company engagement LinkedIn can report yet</p>;
+  return (
+    <ul className="divide-y divide-border/60 -my-2">
+      {rows.map((r) => {
+        const kinds = [...new Set(r.activities.map((a) => byId.get(a.campaignId)?.kind).filter(Boolean))] as Kind[];
+        const isOpen = open === r.id;
+        const results = r.leads + r.conversions;
+        return (
+          <li key={r.id} className="py-2.5">
+            <div className="flex items-center gap-3">
+              <CompanyLogo row={r} />
+              <div className="min-w-0 flex-1">
+                <a
+                  href={r.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium truncate block hover:text-primary hover:underline"
+                  title={`${r.name} on LinkedIn`}
+                >
+                  {r.name}
+                </a>
+                <button
+                  onClick={() => setOpen(isOpen ? null : r.id)}
+                  className="flex flex-wrap items-center gap-1 mt-0.5 text-left"
+                  aria-expanded={isOpen}
+                >
+                  {kinds.map((k) => (
+                    <span key={k} className="px-1.5 py-px rounded bg-muted text-[11px] text-muted-foreground">
+                      {KIND_LABEL[k]}
+                    </span>
+                  ))}
+                  <span className="text-[11px] text-muted-foreground hover:text-foreground">
+                    {plural(r.activities.length, "campaign")} {isOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+              </div>
+              <div className="text-right shrink-0 tabular-nums">
+                <p className="text-sm font-medium">{plural(r.clicks, "click")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {results > 0 ? `${plural(results, r.leads >= r.conversions ? "lead" : "conversion")} · ` : ""}
+                  {fmtInt(r.impressions)} impr.
+                </p>
+              </div>
+            </div>
+            {isOpen && (
+              <ul className="mt-2 ml-12 space-y-1">
+                {r.activities.map((a) => {
+                  const c = byId.get(a.campaignId);
+                  return (
+                    <li key={a.campaignId} className="flex items-baseline justify-between gap-3 text-xs">
+                      <span className="truncate" title={c?.name}>
+                        {c?.name ?? `Campaign ${a.campaignId}`}
+                        {c && <span className="text-muted-foreground"> · {KIND_LABEL[c.kind]}</span>}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {fmtInt(a.impressions)} impr. · {plural(a.clicks, "click")}
+                        {a.leads > 0 && ` · ${plural(a.leads, "lead")}`}
+                        {a.conversions > 0 && ` · ${plural(a.conversions, "conversion")}`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
