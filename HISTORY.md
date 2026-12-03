@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: objective beats "TL" naming
+
+JiBe's `tl_vv_video_titles_ind_ww` (VIDEO_VIEW) landed in Thought leadership because the "TL" name check ran before the objective, so its 7,926 views were counted as clicks and neither the Video card nor the funnel appeared. Activity is now decided by objective and ad format first (lead gen, InMail, video, conversions, events); "TL" in the name only re-labels engagement, website-visit and awareness campaigns. The video funnel now sums every campaign that delivered video, whatever its objective.
+
 ### Dec 3, 2026 — Overview: Account momentum
 
 The Overview now shows Account Intel's momentum: engaged companies, warming / new / cooling counts, decision-maker companies, and the top 6 of each list. It reuses `useCompanyIntelligence`'s `invoke` and `accountMovers`' `buildMovers`/`rankMovers`, so the two tabs classify identically. On Account Intel it is button-triggered; here it loads automatically, because it runs in the background and is cached per account. Measured on Classiq: each call takes ~11 s and returns ~2,000 companies (~1.2 MB, truncated from 7,733), so the section arrives 10–20 s after the rest of the page.

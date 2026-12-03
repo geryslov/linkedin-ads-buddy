@@ -102,15 +102,17 @@ const KIND_LABEL: Record<Kind, string> = {
 // Benchmarks used in client reports.
 const BENCH = { bannerCtr: 0.35, tlCtr: 3, formCompletion: 5 };
 
-// Campaign activity: lead gen by objective, thought leadership by naming convention
-// ("TL"), InMail and events by ad format, everything else by objective.
+// Campaign activity. What a campaign is bought for (objective, then ad format) decides
+// its results, so it wins over naming: a "tl_vv_video" campaign is video, not thought
+// leadership. "TL" in the name only re-labels campaigns bought for clicks or engagement
+// (engagement, website visits, awareness), which is how thought-leadership ads run.
 function kindOf(c: { name: string; objectiveType: string | null; format?: string | null; type?: string | null }): Kind {
   if (c.objectiveType === "LEAD_GENERATION") return "lead_gen";
-  if (/(^|[^a-z0-9])TL([^a-z0-9]|$)|thought[\s_-]?lead/i.test(c.name)) return "tl";
   if (c.type === "SPONSORED_INMAILS" || /INMAIL|SPONSORED_MESSAGE/.test(c.format ?? "")) return "inmail";
   if (c.objectiveType === "VIDEO_VIEW") return "video";
   if (c.objectiveType === "WEBSITE_CONVERSION") return "conversions";
   if (c.format === "SPONSORED_UPDATE_EVENT") return "event";
+  if (/(^|[^a-z0-9])TL([^a-z0-9]|$)|thought[\s_-]?lead/i.test(c.name)) return "tl";
   if (c.objectiveType === "ENGAGEMENT") return "engagement";
   if (c.objectiveType === "BRAND_AWARENESS") return "awareness";
   return "traffic";
@@ -610,7 +612,7 @@ export function AccountOverview({
         </section>
       )}
 
-      {vid && data.videoAvailable && <VideoFunnel m={vid.now} money={money} />}
+      {data.videoAvailable && <VideoFunnel m={sum(active.filter((c) => g(c.now, "videoStarts") + g(c.now, "videoViews") > 0).map((c) => c.now))} money={money} />}
 
       <TopCreatives rows={creatives} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
 
