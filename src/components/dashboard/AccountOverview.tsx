@@ -671,7 +671,7 @@ export function AccountOverview({
         </section>
       )}
 
-      {data.videoAvailable && <VideoFunnel m={sum(active.filter((c) => g(c.now, "videoStarts") + g(c.now, "videoViews") > 0).map((c) => c.now))} money={money} />}
+      {data.videoAvailable && <VideoFunnel camps={active} money={money} onOpen={showCampaign} />}
 
       <TopCreatives rows={creatives} money={money} primary={primary} accessToken={accessToken} accountId={accountId} />
 
@@ -1022,36 +1022,109 @@ function TrendChart({
   );
 }
 
-function VideoFunnel({ m, money }: { m: M; money: Money }) {
+/**
+ * Video: headline numbers, a horizontal funnel and a per-campaign table. LinkedIn
+ * loses most viewers before 25%, so bars use a square-root scale to keep the later
+ * steps visible; the labels carry the exact shares.
+ */
+function VideoFunnel({
+  camps,
+  money,
+  onOpen,
+}: {
+  camps: (CampaignRef & { now: M })[];
+  money: Money;
+  onOpen: (id: string) => void;
+}) {
+  const vids = camps.filter((c) => g(c.now, "videoStarts") + g(c.now, "videoViews") > 0);
+  const m = sum(vids.map((c) => c.now));
   const starts = g(m, "videoStarts") || g(m, "videoViews");
   if (starts === 0) return null;
+  const views = g(m, "videoViews");
   const steps = [
     { label: "Started", n: starts },
-    { label: "25%", n: g(m, "videoFirstQuartileCompletions") },
-    { label: "50%", n: g(m, "videoMidpointCompletions") },
-    { label: "75%", n: g(m, "videoThirdQuartileCompletions") },
+    { label: "Viewed", n: views, note: "2+ seconds" },
+    { label: "25% watched", n: g(m, "videoFirstQuartileCompletions") },
+    { label: "50% watched", n: g(m, "videoMidpointCompletions") },
+    { label: "75% watched", n: g(m, "videoThirdQuartileCompletions") },
     { label: "Completed", n: g(m, "videoCompletions") },
+  ].filter((st, i) => i === 0 || st.n > 0 || st.label !== "Viewed");
+  const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : null);
+  const kpis = [
+    { label: "Video views", value: fmtInt(views) },
+    { label: "Cost per view", value: money(div(g(m, "spend"), views), true) },
+    { label: "View rate", value: fmtPct(pct(views, g(m, "impressions")), 1), hint: "Views ÷ impressions" },
+    { label: "Completion rate", value: fmtPct(pct(g(m, "videoCompletions"), starts), 1), hint: "Completed ÷ started" },
   ];
   return (
-    <WidgetCard
-      title="Video funnel"
-      subtitle={`${fmtInt(g(m, "videoViews"))} views · ${money(div(g(m, "spend"), g(m, "videoViews")), true)} per view`}
-    >
-      <div className="grid grid-cols-5 gap-3">
-        {steps.map((s) => {
-          const pct = (s.n / starts) * 100;
-          return (
-            <div key={s.label} className="min-w-0">
-              <div className="h-24 flex items-end rounded-md bg-muted overflow-hidden">
-                <div className="w-full bg-primary/80 rounded-t-sm" style={{ height: `${Math.max(pct, 2)}%` }} />
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">{s.label}</p>
-              <p className="text-sm font-semibold tabular-nums">{fmtInt(s.n)}</p>
-              <p className="text-xs text-muted-foreground tabular-nums">{pct.toFixed(0)}%</p>
+    <WidgetCard title="Video" subtitle={`${plural(vids.length, "campaign")} with video in this period`}>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="grid grid-cols-2 content-start gap-x-4 gap-y-5">
+          {kpis.map((k) => (
+            <div key={k.label} title={k.hint}>
+              <p className="text-xs text-muted-foreground">{k.label}</p>
+              <p className="font-display text-2xl font-semibold tabular-nums leading-tight">{k.value}</p>
             </div>
-          );
-        })}
+          ))}
+        </div>
+        <ol className="space-y-2.5" aria-label="Video funnel">
+          {steps.map((st, i) => {
+            const prev = i > 0 ? steps[i - 1].n : null;
+            const width = Math.max(Math.sqrt(st.n / starts) * 100, st.n > 0 ? 1.5 : 0);
+            const kept = prev ? pct(st.n, prev) : null;
+            return (
+              <li key={st.label} className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+                <span className="text-muted-foreground truncate" title={st.note}>{st.label}</span>
+                <span className="h-5 rounded bg-muted/70 overflow-hidden">
+                  <span
+                    className="block h-full rounded"
+                    style={{ width: `${width}%`, background: "hsl(var(--chart-2))", opacity: 1 - i * 0.12 }}
+                  />
+                </span>
+                <span className="w-[150px] text-right tabular-nums whitespace-nowrap">
+                  <span className="font-medium">{fmtInt(st.n)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {kept === null ? "of starts" : `${kept < 10 ? kept.toFixed(1) : kept.toFixed(0)}% kept`}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
+      {vids.length > 1 && (
+        <div className="mt-6 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted-foreground border-y border-border/60">
+                <th className="text-left font-normal py-2 pr-3">Campaign</th>
+                <th className="text-right font-normal px-3 py-2">Views</th>
+                <th className="text-right font-normal px-3 py-2">View rate</th>
+                <th className="text-right font-normal px-3 py-2">Reached 50%</th>
+                <th className="text-right font-normal px-3 py-2">Completed</th>
+                <th className="text-right font-normal pl-3 py-2">Cost per view</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {[...vids]
+                .sort((a, b) => g(b.now, "videoViews") - g(a.now, "videoViews"))
+                .map((c) => {
+                  const st = g(c.now, "videoStarts") || g(c.now, "videoViews");
+                  return (
+                    <tr key={c.id}>
+                      <td className="py-2 pr-3"><CampaignTag c={c} onOpen={onOpen} /></td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtInt(g(c.now, "videoViews"))}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoViews"), g(c.now, "impressions")), 1)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoMidpointCompletions"), st), 1)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoCompletions"), st), 1)}</td>
+                      <td className="pl-3 py-2 text-right tabular-nums">{money(div(g(c.now, "spend"), g(c.now, "videoViews")), true)}</td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </WidgetCard>
   );
 }
@@ -1288,13 +1361,33 @@ function CompanyLogo({ row }: { row: { name: string; website: string | null; log
 }
 
 const LEVEL_LABEL: Record<string, string> = { VERY_HIGH: "Very high", HIGH: "High", MEDIUM: "Medium", LOW: "Low", VERY_LOW: "Very low" };
-const MOMENTUM_GROUPS: { key: Momentum; label: string; tone: string }[] = [
-  { key: "warming", label: "Warming up", tone: "bg-success" },
-  { key: "new", label: "Newly engaged", tone: "bg-primary" },
-  { key: "cooling", label: "Cooling down", tone: "bg-warning" },
-];
+const LEVEL_DOTS: Record<string, number> = { VERY_LOW: 1, LOW: 2, MEDIUM: 3, HIGH: 4, VERY_HIGH: 5 };
 
+// Each momentum state has one colour, used by the bar, the tabs and the row arrows.
+const MOMENTUM_META: Record<Momentum, { label: string; color: string; text: string; hint: string }> = {
+  warming: { label: "Warming up", color: "hsl(var(--success))", text: "text-success", hint: "Engaging at least 1.5× faster than in the 60 days before" },
+  new: { label: "Newly engaged", color: "hsl(var(--primary))", text: "text-primary", hint: "First engagement in the last 30 days" },
+  steady: { label: "Steady", color: "hsl(var(--muted-foreground) / 0.35)", text: "text-muted-foreground", hint: "Engaging at about the same pace" },
+  cooling: { label: "Cooling down", color: "hsl(var(--warning))", text: "text-warning", hint: "Engaging at least 1.5× slower than in the 60 days before" },
+};
+const MOMENTUM_ORDER: Momentum[] = ["warming", "new", "steady", "cooling"];
 const SOURCE_LABEL: Record<EngagementSource, string> = { both: "paid and organic", paid: "paid ads only", organic: "organic posts only" };
+
+/** LinkedIn's engagement level as a 5-step meter. */
+function LevelMeter({ level }: { level: string }) {
+  const n = LEVEL_DOTS[level] ?? 0;
+  if (!n) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5" title={`${LEVEL_LABEL[level]} engagement level`}>
+      <span className="inline-flex gap-[3px]" aria-hidden>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <span key={i} className={cn("h-1.5 w-1.5 rounded-full", i <= n ? "bg-foreground/70" : "bg-foreground/15")} />
+        ))}
+      </span>
+      <span className="sr-only">{LEVEL_LABEL[level]} engagement level</span>
+    </span>
+  );
+}
 
 function MomentumCard({
   data,
@@ -1305,92 +1398,198 @@ function MomentumCard({
   source: EngagementSource;
   onSource: (s: EngagementSource) => void;
 }) {
+  const [tab, setTab] = useState<Momentum>("warming");
+  const [dmOnly, setDmOnly] = useState(false);
+  const [all, setAll] = useState(false);
+  const [showRule, setShowRule] = useState(false);
+
+  // Open on the most useful non-empty list: warming, then new, then cooling.
+  useEffect(() => {
+    if (data && data !== "error" && data.counts[tab] === 0) {
+      const next = (["warming", "new", "cooling"] as Momentum[]).find((m) => data.counts[m] > 0);
+      if (next) setTab(next);
+    }
+  }, [data, tab]);
+  useEffect(() => setAll(false), [tab, dmOnly, source]);
+
+  const header = (
+    <SegmentedControl<EngagementSource>
+      size="sm"
+      value={source}
+      onChange={onSource}
+      options={[
+        { label: "Both", value: "both" },
+        { label: "Paid", value: "paid" },
+        { label: "Organic", value: "organic" },
+      ]}
+    />
+  );
+
+  if (data === null || data === "error")
+    return (
+      <WidgetCard title="Account momentum" subtitle="Which companies are leaning in, last 30 days against the 60 days before" toolbar={header}>
+        {data === null ? (
+          <div className="space-y-4">
+            <Skeleton className="h-3 w-full rounded-full" />
+            <p className="text-xs text-muted-foreground">Reading company engagement from LinkedIn, usually 10 to 20 seconds</p>
+            <ListSkeleton />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Account momentum did not load. LinkedIn's company engagement data may not be available for this account.</p>
+        )}
+      </WidgetCard>
+    );
+
+  const tracked = MOMENTUM_ORDER.reduce((n, m) => n + data.counts[m], 0);
+  const rows = rankMovers(data, tab).filter((m) => !dmOnly || m.dm);
+  const visible = all ? rows : rows.slice(0, 10);
+  const meta = MOMENTUM_META[tab];
+
   return (
     <WidgetCard
       title="Account momentum"
-      subtitle={`Companies engaging with the account, last 30 days against the 60 days before · ${SOURCE_LABEL[source]}`}
-      toolbar={
-        <SegmentedControl<EngagementSource>
-          size="sm"
-          value={source}
-          onChange={onSource}
-          options={[
-            { label: "Both", value: "both" },
-            { label: "Paid", value: "paid" },
-            { label: "Organic", value: "organic" },
-          ]}
-        />
-      }
+      subtitle={`Which companies are leaning in · last 30 days against the 60 days before · ${SOURCE_LABEL[source]}`}
+      toolbar={header}
     >
-      {data === null ? (
+      <div className="space-y-5">
+        {/* Headline + distribution: one bar of every company with activity in the 90 days */}
         <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">Reading company engagement from LinkedIn, usually 10 to 20 seconds</p>
-          <ListSkeleton />
-        </div>
-      ) : data === "error" ? (
-        <p className="text-sm text-muted-foreground">Account momentum did not load. LinkedIn's company engagement data may not be available for this account.</p>
-      ) : (
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            <Stat label="Engaged companies, 30 days" value={fmtInt(data.engaged30)} />
-            <Stat label="Warming up" value={fmtInt(data.counts.warming)} />
-            <Stat label="Newly engaged" value={fmtInt(data.counts.new)} />
-            <Stat label="Cooling down" value={fmtInt(data.counts.cooling)} />
-            <Stat label="With decision makers, 90 days" value={fmtInt(data.dmCompanies)} />
-          </div>
-          <div className="grid gap-6 lg:grid-cols-3">
-            {MOMENTUM_GROUPS.map((grp) => {
-              const rows = rankMovers(data, grp.key).slice(0, 6);
+          <p className="text-sm">
+            <span className="font-display text-2xl font-semibold tabular-nums">{fmtInt(data.engaged30)}</span>{" "}
+            <span className="text-muted-foreground">companies engaged in the last 30 days</span>
+            {data.dmCompanies > 0 && (
+              <span className="text-muted-foreground"> · {fmtInt(data.dmCompanies)} with decision makers in the last 90</span>
+            )}
+          </p>
+          {tracked > 0 && (
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label="Share of companies by momentum">
+              {MOMENTUM_ORDER.map((m) =>
+                data.counts[m] > 0 ? (
+                  <span
+                    key={m}
+                    className="h-full first:rounded-l-full last:rounded-r-full"
+                    style={{ width: `${(data.counts[m] / tracked) * 100}%`, background: MOMENTUM_META[m].color, opacity: m === tab || m === "steady" ? 1 : 0.55 }}
+                    title={`${MOMENTUM_META[m].label}: ${fmtInt(data.counts[m])}`}
+                  />
+                ) : null,
+              )}
+            </div>
+          )}
+          {/* The legend is the tab bar: pick a state to list its companies */}
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-2" role="tablist" aria-label="Momentum">
+            {(["warming", "new", "cooling"] as Momentum[]).map((m) => {
+              const on = tab === m;
               return (
-                <div key={grp.key} className="min-w-0">
-                  <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-2">
-                    <span className={cn("h-1.5 w-1.5 rounded-full", grp.tone)} />
-                    {grp.label}
-                  </p>
-                  {rows.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">None</p>
-                  ) : (
-                    <ul className="space-y-2.5">
-                      {rows.map((m) => {
-                        const c = m.company;
-                        const level = LEVEL_LABEL[grp.key === "cooling" ? m.level90 : m.level30];
-                        return (
-                          <li key={c.companyPageUrl || c.companyName} className="flex items-center gap-2.5">
-                            <CompanyLogo row={{ name: c.companyName, website: c.companyWebsite || null, logoUrl: null }} />
-                            <div className="min-w-0 flex-1">
-                              {c.companyPageUrl ? (
-                                <a
-                                  href={c.companyPageUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-sm font-medium truncate block hover:text-primary hover:underline"
-                                >
-                                  {c.companyName}
-                                </a>
-                              ) : (
-                                <p className="text-sm font-medium truncate">{c.companyName}</p>
-                              )}
-                              <p className="text-[11px] text-muted-foreground truncate">
-                                {level ? `${level} engagement` : "Engaged"}
-                                {m.dm && " · decision makers"}
-                              </p>
-                            </div>
-                            <span className="shrink-0 text-right tabular-nums">
-                              <span className="text-sm font-medium block">{fmtInt(grp.key === "cooling" ? m.prior : m.recent)}</span>
-                              <span className="text-[11px] text-muted-foreground">{grp.key === "cooling" ? `${fmtInt(m.recent)} now` : "eng."}</span>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                <button
+                  key={m}
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setTab(m)}
+                  title={MOMENTUM_META[m].hint}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                    on ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
-                </div>
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ background: MOMENTUM_META[m].color }} />
+                  {MOMENTUM_META[m].label}
+                  <span className={cn("tabular-nums font-semibold", on ? MOMENTUM_META[m].text : "")}>{fmtInt(data.counts[m])}</span>
+                </button>
               );
             })}
+            <span className="px-2.5 text-sm text-muted-foreground" title={MOMENTUM_META.steady.hint}>
+              Steady <span className="tabular-nums">{fmtInt(data.counts.steady)}</span>
+            </span>
+            {data.dmCompanies > 0 && (
+              <button
+                onClick={() => setDmOnly(!dmOnly)}
+                aria-pressed={dmOnly}
+                className={cn(
+                  "ml-auto rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                  dmOnly ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-border/70 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Decision makers only
+              </button>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground">{MOMENTUM_RULE} Decision makers are Director and above.</p>
         </div>
-      )}
+
+        {/* The list for the chosen state */}
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-4">
+            {dmOnly ? `No ${meta.label.toLowerCase()} companies with decision makers engaged` : `No companies are ${meta.label.toLowerCase()} right now`}
+          </p>
+        ) : (
+          <>
+            <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
+              <span>{meta.hint}</span>
+              <span className="hidden sm:inline">Engagements per 30 days, before → now</span>
+            </div>
+            <ul className="grid gap-x-8 lg:grid-cols-2 border-t border-border/60">
+              {visible.map((m) => {
+                const c = m.company;
+                const before = m.prior / 2; // prior covers 60 days
+                const up = m.recent >= before;
+                return (
+                  <li key={c.companyPageUrl || c.companyName} className="flex items-center gap-3 border-b border-border/60 py-2.5">
+                    <CompanyLogo row={{ name: c.companyName, website: c.companyWebsite || null, logoUrl: null }} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {c.companyPageUrl ? (
+                          <a href={c.companyPageUrl} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-medium hover:text-primary hover:underline">
+                            {c.companyName}
+                          </a>
+                        ) : (
+                          <span className="truncate text-sm font-medium">{c.companyName}</span>
+                        )}
+                        {m.dm && (
+                          <span
+                            className="shrink-0 rounded px-1.5 py-px text-[10px] font-medium bg-primary/[0.08] text-primary"
+                            title="Director and above engaged in the last 90 days"
+                          >
+                            Decision makers
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <LevelMeter level={tab === "cooling" ? m.level90 : m.level30} />
+                        <span className="truncate">{[c.industry && !c.industry.startsWith("urn:") ? c.industry : null, c.countryCode].filter(Boolean).join(" · ")}</span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums" title={`${fmtInt(m.prior)} engagements in the 60 days before, ${fmtInt(m.recent)} in the last 30`}>
+                      <span className="text-xs text-muted-foreground">{tab === "new" ? "—" : fmtInt(before)}</span>
+                      <span className={cn("mx-1.5 text-xs", up ? "text-success" : "text-warning")}>{up ? "↗" : "↘"}</span>
+                      <span className="text-sm font-semibold">{fmtInt(m.recent)}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {rows.length > 10 && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAll(!all)}>
+                {all ? "Show top 10" : `Show all ${fmtInt(rows.length)}`}
+              </Button>
+            )}
+          </>
+        )}
+
+        <div>
+          <button
+            onClick={() => setShowRule(!showRule)}
+            aria-expanded={showRule}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            {showRule ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+            How companies are classified
+          </button>
+          {showRule && (
+            <p className="mt-2 max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
+              {MOMENTUM_RULE} Decision makers are Director and above, from LinkedIn's 90-day audience data. Engagement level is LinkedIn's own rating.
+            </p>
+          )}
+        </div>
+      </div>
     </WidgetCard>
   );
 }

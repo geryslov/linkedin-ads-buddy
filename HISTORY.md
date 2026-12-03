@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: momentum and video redesigned
+
+Design context recorded in `.impeccable.md` (who reads the Overview, voice, principles). Account momentum had five equal-weight numbers over three cramped columns, and its rows showed a lone count. It now leads with engaged companies, shows one distribution bar of warming / new / steady / cooling whose legend doubles as tabs, and lists the chosen state in a wide two-column list: engagement level as a 5-dot meter, a decision-makers badge (and filter), and before → now engagements per 30 days. The rule text moved behind a disclosure. The video funnel scaled bars to starts, and since LinkedIn loses ~97% of starts before 25% every later bar was a sliver; it is now a horizontal funnel on a square-root scale with "% kept" per step, headline views / CPV / view rate / completion rate, and a per-campaign table.
+
 ### Dec 3, 2026 — Overview: ad types inside each activity
 
 Each "By activity" card now lists the ad types its campaigns ran in the period, using `adTypeOf` from `campaignActivity` (the Campaign scorecard's helper), with campaign counts; clicking one recomputes the card for those campaigns only. `campaignActivity`'s format map gained `SPONSORED_UPDATE_NATIVE_DOCUMENT` → Document ads and `SPONSORED_UPDATE_LINKEDIN_ARTICLE` → Article ads, which previously fell through to humanised raw format names on every tab that uses it. `STANDARD_UPDATE` is still "Single image / document": LinkedIn reports both under one campaign format.
