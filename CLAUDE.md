@@ -365,6 +365,25 @@ Sidebar group with two tools. Both are **platform-only writes** (JWT + can_write
 - **Lead gen form/CTA on copy** — `leadgenCallToAction` (`destination` = `urn:li:adForm:{id}`, `label` = CTA) is editable **only while DRAFT**. So when `bulk_copy_creatives` gets `adFormId`/`ctaLabel`, it creates the copy DRAFT, sets the field via `partial_update`, then re-activates if Active was requested. Forms come from `list_lead_forms` (`/rest/leadForms?q=owner`).
 - **Campaign Editor** — [CampaignTargetingEditor.tsx](src/components/dashboard/CampaignTargetingEditor.tsx), action `update_campaign_targeting`. Bulk append/replace of job-title + skill targeting across selected campaigns. (Moved here from the Reports section.)
 
+## Account Overview (default tab)
+
+[AccountOverview.tsx](src/components/dashboard/AccountOverview.tsx) is modelled on the client reports the agency sends. Design context for it lives in [.impeccable.md](.impeccable.md). Edge actions it owns, all additive and read-only:
+
+| Action | Feeds | Notes |
+|---|---|---|
+| `get_account_overview` | headline, KPIs, By activity, trend, What moved, campaigns | per-campaign totals for the period **and** the equal prior period, daily account series, campaign schedule / audit stamps / budgets. Video + InMail fields are optional: a 400 retries without them and sets `videoAvailable: false` |
+| `get_overview_top_ads` | Top ads | one CREATIVE-pivot call, `readCreative` for the top 30 only, v2 creative list for `reference`, merges copies of one post, previews in the same response. Do not route Top ads back through `get_creative_report` (it resolves every creative and loops posts serially) |
+| `get_overview_companies` | Companies most engaged (paid) | MEMBER_COMPANY per delivering campaign, org lookup (with `logoV2`) for the top N only |
+| `get_account_brand` | sidebar header, rebuilt previews | ad account `reference` → organization name + logo |
+
+Rules learned the hard way:
+- **Objective and format decide a campaign's activity; names only re-label.** "TL" in the name applies only to engagement / website-visit / awareness campaigns. `tl_vv_video…` is Video (JiBe, Dec 3).
+- **`adPreviews` 422s lead gen ads** ("Unsupported Creative Type"). Top ads rebuilds those from intro text / image / headline / CTA and labels them "Rebuilt from the ad's content". A null preview is not an error.
+- **Direct sponsored content creatives often have no `name`**, and the single-creative read often lacks `content.reference`. Name = name → headline → first 80 chars of intro text; reference from `/v2/adCreativesV2`.
+- **`changeAuditStamps.lastModified` says when, not what**, and LinkedIn bumps it on drafts in bulk. "Edited" uses it only for ACTIVE campaigns.
+- **Account momentum is heavy** (three Account Intel calls, ~11 s and ~1.2 MB each, truncated around 2,000 companies). It loads in the background, cached per account; keep it off the critical path.
+- Overview is **not** in `CLIENT_PRESET_VIEWS`; clients see it only when ticked in Admin.
+
 ## Known constraints
 
 - **Creative thumbnails are not available for most creatives.** LinkedIn's `/rest/posts/{urn}` returns 403 `partnerApiPostsExternal` — that's a Marketing Developer Platform Partner-gated endpoint, not a scope issue. `/v2/shares` is deprecated. Without Partner status, `imageUrl` will be empty for `SPONSORED_STATUS_UPDATE`, `SPONSORED_UPDATE_NATIVE_DOCUMENT`, and `SPONSORED_INMAILS`. The Creative Gallery UI handles this by splitting into "with images" vs "No Preview Available" sections.
