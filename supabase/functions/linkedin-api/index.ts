@@ -14647,6 +14647,53 @@ async function handleRequest(req: Request): Promise<Response> {
         }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
+      case 'get_account_brand': {
+        // Sidebar header: the company page behind an ad account (its `reference`),
+        // with name and logo, so each account shows its own brand.
+        const accountId = String(params?.accountId ?? '').replace(/\D/g, '');
+        if (!accountId) {
+          return new Response(JSON.stringify({ error: 'accountId required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        try {
+          const accRes = await fetch(`https://api.linkedin.com/rest/adAccounts/${accountId}`, {
+            headers: { ...authHdr, 'LinkedIn-Version': LINKEDIN_VERSION, 'X-Restli-Protocol-Version': '2.0.0' },
+          });
+          const acc = accRes.ok ? await accRes.json() : {};
+          const orgId = String(acc?.reference ?? '').match(/organization:(\d+)/)?.[1] ?? null;
+          let org: any = null;
+          if (orgId) {
+            const lookup = (projection: string) => fetch(
+              `https://api.linkedin.com/v2/organizationsLookup?ids[0]=${orgId}&projection=(results*(${projection}))`, { headers: authHdr });
+            let res = await lookup('id,localizedName,vanityName,localizedWebsite,logoV2(original~:playableStreams)');
+            if (!res.ok) res = await lookup('id,localizedName,vanityName,localizedWebsite');
+            if (res.ok) org = (await res.json())?.results?.[orgId] ?? null;
+          }
+          const els = org?.logoV2?.['original~']?.elements;
+          const logos = Array.isArray(els)
+            ? els
+              .map((e: any) => ({ w: e?.data?.['com.linkedin.digitalmedia.mediaartifact.StillImage']?.storageSize?.width ?? 0, url: e?.identifiers?.[0]?.identifier }))
+              .filter((e: any) => e.url)
+              .sort((a: any, b: any) => a.w - b.w)
+            : [];
+          const logo = logos.find((e: any) => e.w >= 100) ?? logos[logos.length - 1];
+          return new Response(JSON.stringify({
+            accountName: acc?.name ?? null,
+            organizationId: orgId,
+            organizationName: org?.localizedName ?? null,
+            website: org?.localizedWebsite ?? null,
+            linkedinUrl: org?.vanityName ? `https://www.linkedin.com/company/${org.vanityName}` : null,
+            logoUrl: logo?.url ?? null,
+          }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_weekly_report': {
         const { accountId } = params || {};
         if (!accountId) {

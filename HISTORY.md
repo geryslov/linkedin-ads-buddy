@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Sidebar shows the selected account
+
+"LinkedIn Ads Manager" in the sidebar header is replaced by the selected ad account's name and its company page logo. New edge action `get_account_brand` reads the account's `reference` organization and resolves its logo through `organizationsLookup` (`logoV2`, which works for this app's token — verified on the Overview companies). The logo URL is cached in localStorage for 3 days because LinkedIn's media URLs are signed with an expiry.
+
 ### Dec 3, 2026 — Overview: objective beats "TL" naming
 
 JiBe's `tl_vv_video_titles_ind_ww` (VIDEO_VIEW) landed in Thought leadership because the "TL" name check ran before the objective, so its 7,926 views were counted as clicks and neither the Video card nor the funnel appeared. Activity is now decided by objective and ad format first (lead gen, InMail, video, conversions, events); "TL" in the name only re-labels engagement, website-visit and awareness campaigns. The video funnel now sums every campaign that delivered video, whatever its objective.

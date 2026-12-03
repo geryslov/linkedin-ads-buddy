@@ -132,6 +132,36 @@ export default function Dashboard() {
     }
   }, [access, activeTab, canView, firstAllowedTab, setSearchParams]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Sidebar brand: the selected account's name, and its company page logo once
+  // resolved (remembered per account in localStorage so it shows instantly next time).
+  const selectedAccountName = adAccounts.find((a) => a.id === selectedAccount)?.name?.trim();
+  const [brandLogo, setBrandLogo] = useState<{ accountId: string; logoUrl: string | null } | null>(null);
+  useEffect(() => {
+    if (!accessToken || !selectedAccount) return;
+    // LinkedIn logo URLs are signed and expire, so a saved one is reused for 3 days only.
+    const key = `account_brand_logo:${selectedAccount}`;
+    let saved: { logoUrl: string | null; at: number } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch { /* storage blocked or old format */ }
+    if (saved && typeof saved.at === "number" && Date.now() - saved.at < 3 * 86400000) {
+      setBrandLogo({ accountId: selectedAccount, logoUrl: saved.logoUrl });
+      return;
+    }
+    setBrandLogo(null);
+    let cancelled = false;
+    supabase.functions
+      .invoke("linkedin-api", { body: { action: "get_account_brand", accessToken, params: { accountId: selectedAccount } } })
+      .then(({ data }) => {
+        if (cancelled || !data || data.error) return;
+        const logoUrl: string | null = data.logoUrl ?? null;
+        setBrandLogo({ accountId: selectedAccount, logoUrl });
+        try { localStorage.setItem(key, JSON.stringify({ logoUrl, at: Date.now() })); } catch { /* storage blocked */ }
+      });
+    return () => { cancelled = true; };
+  }, [accessToken, selectedAccount]);
+  const brand = selectedAccountName
+    ? { name: selectedAccountName, logoUrl: brandLogo?.accountId === selectedAccount ? brandLogo.logoUrl : null }
+    : null;
   const [connectClaudeOpen, setConnectClaudeOpen] = useState(false);
   const lastFetchedAccountsTokenRef = useRef<string | null>(null);
 
@@ -240,6 +270,7 @@ export default function Dashboard() {
         collapsed={sidebarCollapsed}
         onCollapsedChange={setSidebarCollapsed}
         onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
+        brand={brand}
       />
       <ConnectClaude
         open={connectClaudeOpen}

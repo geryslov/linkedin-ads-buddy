@@ -51,6 +51,28 @@ interface SidebarProps {
   canView?: (tab: string) => boolean;
   /** Full-access users also see the standalone pages (Social Listener). */
   fullAccess?: boolean;
+  /** Selected ad account: its name and company logo replace the app name. */
+  brand?: { name: string; logoUrl?: string | null } | null;
+}
+
+/* Brand mark: the account's company logo, else the LinkedIn tile. */
+function BrandMark({ logoUrl, name }: { logoUrl?: string | null; name?: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [logoUrl]);
+  if (logoUrl && !failed)
+    return (
+      <img
+        src={logoUrl}
+        alt={name ?? ""}
+        onError={() => setFailed(true)}
+        className="h-8 w-8 rounded-lg border border-sidebar-border bg-card object-contain shrink-0"
+      />
+    );
+  return (
+    <div className="h-8 w-8 rounded-lg gradient-primary glow-primary flex items-center justify-center shrink-0">
+      <Linkedin className="h-4 w-4 text-primary-foreground" />
+    </div>
+  );
 }
 
 interface NavItem {
@@ -213,6 +235,7 @@ export function Sidebar({
   onConnectClaude,
   canView = () => true,
   fullAccess = true,
+  brand,
 }: SidebarProps) {
   const navigate = useNavigate();
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -246,20 +269,18 @@ export function Sidebar({
         )}
       >
         {collapsed ? (
-          <div className="h-8 w-8 rounded-lg gradient-primary glow-primary flex items-center justify-center">
-            <Linkedin className="h-4 w-4 text-primary-foreground" />
-          </div>
+          <span title={brand?.name}>
+            <BrandMark logoUrl={brand?.logoUrl} name={brand?.name} />
+          </span>
         ) : (
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-8 w-8 rounded-lg gradient-primary glow-primary flex items-center justify-center shrink-0">
-              <Linkedin className="h-4 w-4 text-primary-foreground" />
-            </div>
+            <BrandMark logoUrl={brand?.logoUrl} name={brand?.name} />
             <div className="min-w-0">
-              <p className="font-bold text-[13px] leading-tight truncate text-foreground">
-                LinkedIn Ads
+              <p className="font-bold text-[13px] leading-tight truncate text-foreground" title={brand?.name}>
+                {brand?.name ?? "LinkedIn Ads"}
               </p>
-              <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground leading-tight">
-                Manager
+              <p className="text-[11px] text-muted-foreground leading-tight">
+                {brand ? "LinkedIn Ads" : "Manager"}
               </p>
             </div>
           </div>
