@@ -14502,7 +14502,7 @@ async function handleRequest(req: Request): Promise<Response> {
           const campaigns: any[] = [];
           for (let startAt = 0; startAt < 5000; startAt += 500) {
             const r = await fetch(`https://api.linkedin.com/v2/adCampaignsV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${accountId}` +
-              `&start=${startAt}&count=500&fields=id,name,status,objectiveType,format,type,campaignGroup`, { headers: authHdr });
+              `&start=${startAt}&count=500&fields=id,name,status,objectiveType,format,type,campaignGroup,changeAuditStamps,runSchedule,dailyBudget,totalBudget`, { headers: authHdr });
             const j = await r.json();
             const els = j.elements || [];
             campaigns.push(...els);
@@ -14526,6 +14526,13 @@ async function handleRequest(req: Request): Promise<Response> {
               objectiveType: c.objectiveType || null,
               format: c.format || null,
               type: c.type || null,
+              // For "What moved": launches, edits, schedule ends and budget delivery.
+              createdAt: c.changeAuditStamps?.created?.time ?? null,
+              modifiedAt: c.changeAuditStamps?.lastModified?.time ?? null,
+              startAt: c.runSchedule?.start ?? null,
+              endAt: c.runSchedule?.end ?? null,
+              dailyBudget: c.dailyBudget?.amount ? parseFloat(c.dailyBudget.amount) : null,
+              totalBudget: c.totalBudget?.amount ? parseFloat(c.totalBudget.amount) : null,
             })),
             current: byCampaign(current),
             previous: byCampaign(previous),

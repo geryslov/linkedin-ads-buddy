@@ -27,7 +27,20 @@ interface OverviewData {
   period: { start: string; end: string; days: number };
   previousPeriod: { start: string; end: string };
   videoAvailable: boolean;
-  campaigns: { id: string; name: string; status: string; objectiveType: string | null; format: string | null; type: string | null }[];
+  campaigns: {
+    id: string;
+    name: string;
+    status: string;
+    objectiveType: string | null;
+    format: string | null;
+    type: string | null;
+    createdAt?: number | null;
+    modifiedAt?: number | null;
+    startAt?: number | null;
+    endAt?: number | null;
+    dailyBudget?: number | null;
+    totalBudget?: number | null;
+  }[];
   current: Record<string, M>;
   previous: Record<string, M>;
   daily: (M & { date: string })[];
@@ -142,6 +155,22 @@ function CampaignTag({ c, onOpen }: { c: CampaignRef; onOpen?: (id: string) => v
 }
 
 type MovePart = string | CampaignRef;
+type MoveTag = "launched" | "stopped" | "paused" | "edited" | "ending" | "better" | "worse" | "watch" | "spend" | "mix";
+interface Move { tag: MoveTag; parts: MovePart[]; weight: number }
+
+const MOVE_TAG: Record<MoveTag, { label: string; cls: string }> = {
+  launched: { label: "Launched", cls: "bg-primary/[0.08] text-primary" },
+  stopped: { label: "Stopped", cls: "bg-muted text-muted-foreground" },
+  paused: { label: "Paused", cls: "bg-muted text-muted-foreground" },
+  edited: { label: "Edited", cls: "bg-muted text-foreground" },
+  ending: { label: "Ending", cls: "bg-warning/[0.1] text-warning" },
+  better: { label: "Better", cls: "bg-success/[0.1] text-success" },
+  worse: { label: "Worse", cls: "bg-destructive/[0.08] text-destructive" },
+  watch: { label: "Watch", cls: "bg-warning/[0.1] text-warning" },
+  spend: { label: "Spend", cls: "bg-muted text-foreground" },
+  mix: { label: "Mix", cls: "bg-muted text-foreground" },
+};
+const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 // Benchmarks used in client reports.
 const BENCH = { bannerCtr: 0.35, tlCtr: 3, formCompletion: 5 };
@@ -556,35 +585,107 @@ export function AccountOverview({
     return `${plural(r, word)} at ${money(cpr, true)} ${costWord}${move}`;
   })();
 
-  // What moved — a few rule-based observations, strongest first.
-  const moves: MovePart[][] = [];
+  // What moved — rule-based observations, each tagged and weighted; strongest first.
+  const moves: Move[] = [];
   {
+    const add = (tag: MoveTag, weight: number, ...parts: MovePart[]) => moves.push({ tag, parts, weight });
+    const DAY = 86400000;
+    const pStart = Date.parse(`${data.period.start}T00:00:00Z`);
+    const pEnd = Date.parse(`${data.period.end}T23:59:59Z`);
+    const share = (m: M) => (spend > 0 ? g(m, "spend") / spend : 0);
+    const meta = new Map(data.campaigns.map((c) => [c.id, c]));
+
+    // Spend overall
     const ch = pctChange(spend, g(prevTotal, "spend"));
-    if (ch !== null && Math.abs(ch) >= 10) moves.push([`Spend ${ch > 0 ? "rose" : "fell"} ${Math.abs(ch).toFixed(0)}% to ${money(spend)}.`]);
-    const scored = active
-      .map((c) => {
-        const r = resultOf(c.kind, c.now, vOk);
-        const cpr = costPer(c.kind, c.now, vOk);
-        const prev = costPer(c.kind, c.before, vOk);
-        return { c, r, cpr, change: pctChange(cpr, prev) };
-      })
-      .filter((x) => g(x.c.now, "spend") >= spend * 0.05);
-    const best = scored.filter((x) => x.c.kind === primary && x.r > 0).sort((a, b) => b.r - a.r)[0];
-    if (best) {
-      const [word, costWord] = words(best.c.kind, vOk);
-      moves.push([best.c, ` drove the most ${word}s: ${fmtInt(best.r)} at ${money(best.cpr, true)} ${costWord}.`]);
+    if (ch !== null && Math.abs(ch) >= 10) add("spend", 40 + Math.min(Math.abs(ch), 100) / 5, `Spend ${ch > 0 ? "rose" : "fell"} ${Math.abs(ch).toFixed(0)}% to ${money(spend)}.`);
+
+    for (const c of model.camps) {
+      const info = meta.get(c.id);
+      const nowSpend = g(c.now, "spend");
+      const prevSpend = g(c.before, "spend");
+      const live = g(c.now, "impressions") > 0;
+      const wasLive = g(c.before, "impressions") > 0;
+      const big = share(c.now);
+      const [word, costWord] = words(c.kind, vOk);
+      const r = resultOf(c.kind, c.now, vOk);
+
+      // Launched: first delivery this period
+      if (live && !wasLive && nowSpend > 0) {
+        const when = info?.startAt && info.startAt >= pStart ? ` on ${shortDate(info.startAt)}` : "";
+        add("launched", 60 + big * 100, c, ` launched${when}: ${plural(r, word)} at ${money(costPer(c.kind, c.now, vOk), true)} ${costWord} so far.`);
+        continue;
+      }
+      // Stopped: delivered before, nothing now
+      if (!live && wasLive && prevSpend > 0) {
+        add("stopped", 45 + Math.min(prevSpend / Math.max(g(prevTotal, "spend"), 1), 1) * 60, c, ` stopped delivering. It spent ${money(prevSpend)} in the ${prevLabel}.`);
+        continue;
+      }
+      if (!live) continue;
+      // Paused during the period (still delivered some of it)
+      if (info?.status === "PAUSED") {
+        const when = info.modifiedAt && info.modifiedAt >= pStart ? ` on ${shortDate(info.modifiedAt)}` : "";
+        add("paused", 40 + big * 60, c, ` was paused${when} after ${money(nowSpend)} and ${plural(r, word)} this period.`);
+      }
+      // Ending soon
+      if (info?.status === "ACTIVE" && info.endAt && info.endAt > Date.now() && info.endAt - Date.now() < 7 * DAY) {
+        add("ending", 50 + big * 60, c, ` is scheduled to end on ${shortDate(info.endAt)}.`);
+      }
+      // Edited during the period, with what happened since compared with before
+      if (info?.status === "ACTIVE" && info.modifiedAt && info.modifiedAt >= pStart && info.modifiedAt <= pEnd && wasLive && big >= 0.05) {
+        const cpr = pctChange(costPer(c.kind, c.now, vOk), costPer(c.kind, c.before, vOk));
+        const tail = cpr === null || Math.abs(cpr) < 10 ? "." : `; ${costWord} is ${cpr < 0 ? "down" : "up"} ${Math.abs(cpr).toFixed(0)}% on the ${prevLabel}.`;
+        add("edited", 30 + big * 50, c, ` was edited on ${shortDate(info.modifiedAt)}${tail}`);
+      }
+      // Under-delivering against its daily budget (whole-period campaigns only)
+      if (info?.status === "ACTIVE" && info.dailyBudget && (!info.startAt || info.startAt < pStart)) {
+        const perDay = nowSpend / data.period.days;
+        if (perDay < info.dailyBudget * 0.5 && info.dailyBudget >= 20)
+          add("watch", 55 + big * 60, c, ` spends ${money(perDay, true)} a day of its ${money(info.dailyBudget)} daily budget. The audience may be too narrow or the bid too low.`);
+      }
+      if (big < 0.05) continue;
+      // Cost per result moved
+      const cpr = pctChange(costPer(c.kind, c.now, vOk), costPer(c.kind, c.before, vOk));
+      if (cpr !== null && cpr <= -20) add("better", 50 + Math.min(-cpr, 80) / 2 + big * 40, c, ` got ${Math.abs(cpr).toFixed(0)}% cheaper per ${word}: ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}.`);
+      if (cpr !== null && cpr >= 25) add("worse", 55 + Math.min(cpr, 100) / 2 + big * 40, c, ` costs ${cpr.toFixed(0)}% more per ${word} than before: ${money(costPer(c.kind, c.now, vOk), true)} ${costWord}.`);
+      // Creative fatigue: CTR falling on steady delivery
+      const ctrNow = div(g(c.now, "clicks"), g(c.now, "impressions"));
+      const ctrBefore = div(g(c.before, "clicks"), g(c.before, "impressions"));
+      const ctrCh = pctChange(ctrNow, ctrBefore);
+      if (ctrCh !== null && ctrCh <= -30 && g(c.now, "impressions") >= 2000 && g(c.before, "impressions") >= 2000)
+        add("watch", 50 + big * 50, c, ` CTR fell ${Math.abs(ctrCh).toFixed(0)}% to ${fmtPct(ctrNow! * 100)}. The ads may be wearing out; consider fresh creative.`);
+      // Audience getting expensive
+      const cpmCh = pctChange(div(nowSpend, g(c.now, "impressions")), div(prevSpend, g(c.before, "impressions")));
+      if (cpmCh !== null && cpmCh >= 35 && g(c.before, "impressions") >= 2000)
+        add("watch", 35 + big * 40, c, ` CPM rose ${cpmCh.toFixed(0)}%, so each impression costs more than before.`);
+      // Spend with no results
+      if (r === 0 && (c.kind === "lead_gen" || c.kind === "conversions") && nowSpend >= 100)
+        add("watch", 65 + big * 60, c, ` spent ${money(nowSpend)} with no ${word}s yet.`);
     }
-    const better = scored.filter((x) => x.change !== null && x.change <= -20).sort((a, b) => a.change! - b.change!)[0];
-    if (better && better.c.id !== best?.c.id)
-      moves.push([better.c, ` got ${Math.abs(better.change!).toFixed(0)}% cheaper per ${words(better.c.kind, vOk)[0]}.`]);
-    const worse = scored.filter((x) => x.change !== null && x.change >= 25).sort((a, b) => b.change! - a.change!)[0];
-    if (worse) moves.push([worse.c, ` costs ${worse.change!.toFixed(0)}% more per ${words(worse.c.kind, vOk)[0]} than before.`]);
-    const zero = scored.filter((x) => x.r === 0 && (x.c.kind === "lead_gen" || x.c.kind === "conversions"));
-    if (zero.length) {
-      const z = zero.sort((a, b) => g(b.c.now, "spend") - g(a.c.now, "spend"))[0];
-      moves.push([z.c, ` spent ${money(g(z.c.now, "spend"))} with no ${words(z.c.kind, vOk)[0]}s.`]);
+
+    // Best performer of the main activity
+    const best = model.active
+      .filter((c) => c.kind === primary && resultOf(c.kind, c.now, vOk) > 0)
+      .sort((a, b) => resultOf(b.kind, b.now, vOk) - resultOf(a.kind, a.now, vOk))[0];
+    if (best && model.active.filter((c) => c.kind === primary).length > 1) {
+      const [word, costWord] = words(best.kind, vOk);
+      add("better", 58, best, ` drove the most ${word}s: ${fmtInt(resultOf(best.kind, best.now, vOk))} at ${money(costPer(best.kind, best.now, vOk), true)} ${costWord}.`);
+    }
+
+    // Activity mix shift
+    for (const prog of programs) {
+      const before = g(prevTotal, "spend") > 0 ? g(prog.before, "spend") / g(prevTotal, "spend") : 0;
+      const pts = (prog.share - before) * 100;
+      if (Math.abs(pts) >= 15) add("mix", 35 + Math.abs(pts) / 2, `${KIND_LABEL[prog.kind]} went from ${before * 100 < 1 ? "none" : `${(before * 100).toFixed(0)}%`} to ${(prog.share * 100).toFixed(0)}% of spend.`);
+    }
+
+    // Benchmarks the client reports use
+    if (lg && has("lead_gen")) {
+      const comp = div(g(lg.now, "oneClickLeads"), g(lg.now, "oneClickLeadFormOpens"));
+      if (comp !== null && g(lg.now, "oneClickLeadFormOpens") >= 20 && comp * 100 < BENCH.formCompletion * 0.8)
+        add("watch", 60, `Lead form completion is ${fmtPct(comp * 100, 1)}, below the ${BENCH.formCompletion}% benchmark. People open the form and leave; fewer fields or a clearer offer usually help.`);
     }
   }
+  moves.sort((a, b) => b.weight - a.weight);
 
   // A campaign tag opens its row in the Campaigns table.
   const showCampaign = (id: string) => {
@@ -639,24 +740,7 @@ export function AccountOverview({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
-        <WidgetCard title="What moved">
-          {moves.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Steady period, no big shifts against the {prevLabel}.</p>
-          ) : (
-            <ul className="space-y-3">
-              {moves.slice(0, 4).map((m, i) => (
-                <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
-                  <span className="mt-2 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-                  <span className="min-w-0">
-                    {m.map((part, j) =>
-                      typeof part === "string" ? <span key={j}>{part}</span> : <CampaignTag key={j} c={part} onOpen={showCampaign} />,
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </WidgetCard>
+        <WhatMoved moves={moves} prevLabel={prevLabel} onOpen={showCampaign} />
       </div>
 
       {/* Summary by activity — one card per kind of spend, with the results it is bought for */}
@@ -717,6 +801,40 @@ export function AccountOverview({
  * ads…) come from the campaigns that delivered in the period; clicking one narrows
  * the card's numbers to those campaigns.
  */
+function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: string; onOpen: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? moves : moves.slice(0, 5);
+  return (
+    <WidgetCard title="What moved" subtitle={moves.length > 0 ? `Against the ${prevLabel}` : undefined}>
+      {moves.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Steady period, no big shifts against the {prevLabel}.</p>
+      ) : (
+        <>
+          <ul className="space-y-3">
+            {shown.map((m, i) => (
+              <li key={i} className="grid grid-cols-[64px_minmax(0,1fr)] gap-2.5 text-sm leading-relaxed">
+                <span className={cn("mt-0.5 h-fit rounded px-1.5 py-px text-center text-[11px] font-medium", MOVE_TAG[m.tag].cls)}>
+                  {MOVE_TAG[m.tag].label}
+                </span>
+                <span className="min-w-0">
+                  {m.parts.map((part, j) =>
+                    typeof part === "string" ? <span key={j}>{part}</span> : <CampaignTag key={j} c={part} onOpen={onOpen} />,
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {moves.length > 5 && (
+            <Button variant="ghost" size="sm" className="mt-2 h-7 px-2 text-xs" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : `Show all ${moves.length}`}
+            </Button>
+          )}
+        </>
+      )}
+    </WidgetCard>
+  );
+}
+
 function ProgramCard({
   p,
   spend,

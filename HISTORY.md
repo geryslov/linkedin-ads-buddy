@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 3, 2026 — Overview: richer "What moved"
+
+"What moved" had five rules. It now weighs a wider set and tags each line: launched (first delivery this period, with early cost per result), stopped (delivered before, nothing now), paused during the period, edited (last-modified date inside the period, plus how cost per result moved), ending within 7 days, better / worse cost per result, and loss-prevention watches: under half the daily budget, CTR down ≥30% on steady delivery (likely creative fatigue), CPM up ≥35%, spend with no leads or conversions, and lead form completion under the 5% benchmark. Activity-mix shifts of 15+ points are listed too. `get_account_overview` now returns each campaign's `changeAuditStamps`, `runSchedule`, `dailyBudget` and `totalBudget`. LinkedIn's last-modified stamp does not say what changed, so "Edited" reports only the date.
+
 ### Dec 3, 2026 — Overview: momentum and video redesigned
 
 Design context recorded in `.impeccable.md` (who reads the Overview, voice, principles). Account momentum had five equal-weight numbers over three cramped columns, and its rows showed a lone count. It now leads with engaged companies, shows one distribution bar of warming / new / steady / cooling whose legend doubles as tabs, and lists the chosen state in a wide two-column list: engagement level as a 5-dot meter, a decision-makers badge (and filter), and before → now engagements per 30 days. The rule text moved behind a disclosure. The video funnel scaled bars to starts, and since LinkedIn loses ~97% of starts before 25% every later bar was a sliver; it is now a horizontal funnel on a square-root scale with "% kept" per step, headline views / CPV / view rate / completion rate, and a per-campaign table.
