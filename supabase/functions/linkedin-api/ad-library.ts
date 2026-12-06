@@ -129,17 +129,10 @@ export function exactMatches(ads: CompetitorAd[], query: string): boolean[] {
 
 const cache = new Map<string, { at: number; value: any }>();
 
-export async function fetchCompetitorAds(accessToken: string, q: CompetitorAdsQuery, fetchImpl: typeof fetch = fetch, now = Date.now()) {
-  const advertiser = String(q.advertiser || '').trim();
-  if (!advertiser) throw new Error('advertiser is required');
-  const days = Math.min(Math.max(Number(q.days) || 30, 1), 365);
-  const maxAds = Math.min(Math.max(Number(q.maxAds) || 100, 1), PAGE_SIZE * MAX_PAGES);
-  const keyword = String(q.keyword || '').trim();
+/** Raw Ad Library pages for one advertiser (+ keyword), newest-created first,
+    cached 10 minutes. A 429 or error returns what was fetched so far. */
+export async function fetchAdPages(accessToken: string, advertiser: string, keyword: string, maxAds: number, fetchImpl: typeof fetch = fetch, now = Date.now()) {
   const key = JSON.stringify([advertiser.toLowerCase(), keyword.toLowerCase(), maxAds]);
-
-  // Cache raw pages (not the filtered view) so different days/exact settings
-  // reuse the same throttled calls. Ad Library data is public, so the cache
-  // is not per-user.
   let raw = cache.get(key);
   if (!raw || now - raw.at > CACHE_TTL_MS) {
     const elements: any[] = [];
@@ -174,6 +167,21 @@ export async function fetchCompetitorAds(accessToken: string, q: CompetitorAdsQu
     // Don't pin a throttled or failed partial for the full TTL.
     if (!rateLimited && !error) cache.set(key, raw);
   }
+
+  return raw;
+}
+
+export async function fetchCompetitorAds(accessToken: string, q: CompetitorAdsQuery, fetchImpl: typeof fetch = fetch, now = Date.now()) {
+  const advertiser = String(q.advertiser || '').trim();
+  if (!advertiser) throw new Error('advertiser is required');
+  const days = Math.min(Math.max(Number(q.days) || 30, 1), 365);
+  const maxAds = Math.min(Math.max(Number(q.maxAds) || 100, 1), PAGE_SIZE * MAX_PAGES);
+  const keyword = String(q.keyword || '').trim();
+
+  // Cache raw pages (not the filtered view) so different days/exact settings
+  // reuse the same throttled calls. Ad Library data is public, so the cache
+  // is not per-user.
+  const raw = await fetchAdPages(accessToken, advertiser, keyword, maxAds, fetchImpl, now);
 
   const { elements, total, rateLimited, error } = raw.value as { elements: any[]; total: number | null; rateLimited: boolean; error: string };
   const since = now - days * DAY_MS;
@@ -213,4 +221,83 @@ export async function fetchCompetitorAds(accessToken: string, q: CompetitorAdsQu
       rawSample: undated[0]?.el ?? null,
     },
   };
+}
+
+// ============ Competitor monitor ============
+// Each account keeps a list of competitors; a check (run on visit, at most daily)
+// stores every ad it sees and flags the new ones. Live run (Dec 6, Gong): results
+// are only roughly newest-first and most ads carry no first-impression date, so
+// "not stored before" alone would flag older ads that drift into the fetched
+// pages. Ad ids rise with creation (1639… Nov 23, 1650… Nov 30, 1654… Dec 4), so
+// an unseen ad is new only if its id is above the competitor's high-water id, or
+// LinkedIn dates its first impression after the last check.
+
+export const MONITOR_PAGES = 4;
+export const MONITOR_BASELINE_DAYS = 7;
+
+export const adIdOf = (adUrl: string): number | null => {
+  const m = /(\d+)\/?$/.exec(adUrl || '');
+  return m ? Number(m[1]) : null;
+};
+
+export type WatchState = { lastCheckedAt: string | null; highWaterId: number | null; known: Set<string> };
+export type ClassifiedAd = { ad: CompetitorAd; adId: number | null; known: boolean; isNew: boolean };
+
+export function classifyAds(ads: CompetitorAd[], state: WatchState, now = Date.now()) {
+  const baseline = !state.lastCheckedAt;
+  const since = state.lastCheckedAt ? Date.parse(state.lastCheckedAt) : now - MONITOR_BASELINE_DAYS * DAY_MS;
+  const seen = new Set<string>();
+  const rows: ClassifiedAd[] = [];
+  for (const ad of ads) {
+    if (!ad.adUrl || seen.has(ad.adUrl)) continue;
+    seen.add(ad.adUrl);
+    const adId = adIdOf(ad.adUrl);
+    const known = state.known.has(ad.adUrl);
+    const datedAfter = !!ad.firstImpressionAt && Date.parse(ad.firstImpressionAt) > since;
+    // Baseline: nothing to compare ids with, so only LinkedIn's own date counts.
+    const aboveMark = !baseline && state.highWaterId !== null && adId !== null && adId > state.highWaterId;
+    rows.push({ ad, adId, known, isNew: !known && (datedAfter || aboveMark) });
+  }
+  const ids = rows.map((r) => r.adId).filter((n): n is number => n !== null);
+  const highWaterId = Math.max(state.highWaterId ?? 0, ...ids, 0) || null;
+  return { rows, highWaterId, newCount: rows.filter((r) => r.isNew).length };
+}
+
+/** Per-page id range and new count, to learn how deep new ads appear. */
+export function pageStats(rows: ClassifiedAd[], pageSize = PAGE_SIZE) {
+  const out: { page: number; minId: number | null; maxId: number | null; newCount: number }[] = [];
+  for (let i = 0; i < rows.length; i += pageSize) {
+    const chunk = rows.slice(i, i + pageSize);
+    const ids = chunk.map((r) => r.adId).filter((n): n is number => n !== null);
+    out.push({ page: i / pageSize + 1, minId: ids.length ? Math.min(...ids) : null, maxId: ids.length ? Math.max(...ids) : null, newCount: chunk.filter((r) => r.isNew).length });
+  }
+  return out;
+}
+
+/** All ads (dated and undated) for a pinned advertiser, in LinkedIn's order. */
+export async function fetchWatchAds(accessToken: string, advertiserName: string, advertiserUrl: string | null, fetchImpl: typeof fetch = fetch, now = Date.now()) {
+  const raw = await fetchAdPages(accessToken, advertiserName, '', PAGE_SIZE * MONITOR_PAGES, fetchImpl, now);
+  const { elements, total, rateLimited, error } = raw.value as { elements: any[]; total: number | null; rateLimited: boolean; error: string };
+  const all = elements.map(normalizeAd);
+  const keep = advertiserUrl ? null : exactMatches(all, advertiserName);
+  const ads = all.filter((a, i) => (keep ? keep[i] : a.advertiserUrl === advertiserUrl));
+  return { ads, fetched: elements.length, total, partial: rateLimited || !!error, rateLimited, error: error || null };
+}
+
+/** Advertisers behind a name search, to pin the right company when adding. */
+export async function lookupAdvertisers(accessToken: string, name: string, fetchImpl: typeof fetch = fetch, now = Date.now()) {
+  const raw = await fetchAdPages(accessToken, name, '', PAGE_SIZE, fetchImpl, now);
+  const { elements, rateLimited, error } = raw.value as { elements: any[]; rateLimited: boolean; error: string };
+  const by = new Map<string, { advertiserName: string; advertiserUrl: string; ads: number }>();
+  for (const a of elements.map(normalizeAd)) {
+    const k = a.advertiserUrl || a.advertiserName;
+    if (!k) continue;
+    const e = by.get(k) ?? { advertiserName: a.advertiserName, advertiserUrl: a.advertiserUrl, ads: 0 };
+    e.ads++;
+    by.set(k, e);
+  }
+  const candidates = [...by.values()].sort((x, y) => y.ads - x.ads);
+  const q = normalizeCompanyName(name);
+  const exact = candidates.find((c) => normalizeCompanyName(c.advertiserName) === q) ?? null;
+  return { exact, candidates, rateLimited, error: error || null };
 }

@@ -42,6 +42,7 @@ import { PerformanceSegmentation } from "@/components/dashboard/PerformanceSegme
 import { ConnectClaude } from "@/components/dashboard/ConnectClaude";
 import { ProspectFinder } from "@/components/dashboard/ProspectFinder";
 import { CompetitorAds } from "@/components/dashboard/CompetitorAds";
+import { CompetitorWatchChecker } from "@/components/dashboard/CompetitorWatch";
 import { CompanyIntelligenceTable } from "@/components/dashboard/CompanyIntelligenceTable";
 import { CommandPalette } from "@/components/dashboard/CommandPalette";
 import { Button } from "@/components/ui/button";
@@ -275,6 +276,10 @@ export default function Dashboard() {
         onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
         brand={brand}
       />
+      {/* Competitor monitor: checks on visit, at most daily per competitor */}
+      {canView("competitor_ads") && activeTab !== "competitor_ads" && (
+        <CompetitorWatchChecker accessToken={accessToken} accountId={selectedAccount} />
+      )}
       <ConnectClaude
         open={connectClaudeOpen}
         onOpenChange={setConnectClaudeOpen}
@@ -479,7 +484,7 @@ export default function Dashboard() {
         )}
 
         {activeTab === "competitor_ads" && (
-          <CompetitorAds accessToken={accessToken} />
+          <CompetitorAds accessToken={accessToken} accountId={selectedAccount} />
         )}
 
         {activeTab === "standardized_titles" && (

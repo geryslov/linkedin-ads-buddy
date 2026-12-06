@@ -138,3 +138,72 @@ test('undated ads are returned for listing but stay out of window stats', async 
   expect(r.summary.ads).toBe(0);
   expect(r.undated.ads.map((a) => a.adUrl)).toEqual(['https://www.linkedin.com/ad-library/detail/8']);
 });
+
+// ---- Competitor monitor ----
+import { adIdOf, classifyAds, pageStats, fetchWatchAds, type CompetitorAd as CAd } from './ad-library.ts';
+
+const mk = (id: number, first: string | null = null): CAd => normalizeAd({
+  adUrl: `https://www.linkedin.com/ad-library/detail/${id}`,
+  details: { advertiser: { advertiserName: 'Gong', advertiserUrl: 'https://www.linkedin.com/company/10454372', adPayer: 'Gong.io Inc.' },
+    type: 'SPONSORED_VIDEO', adStatistics: first ? { firstImpressionAt: Date.parse(first), latestImpressionAt: Date.parse(first) + DAY } : {} },
+});
+const T = Date.parse('2026-12-06T12:00:00Z');
+
+test('adIdOf reads the id at the end of the ad URL', () => {
+  expect(adIdOf('https://www.linkedin.com/ad-library/detail/1653431633')).toBe(1653431633);
+  expect(adIdOf('')).toBe(null);
+});
+
+test('baseline flags only ads LinkedIn dates to the last 7 days', () => {
+  const r = classifyAds([mk(1654, '2026-12-04T10:00:00Z'), mk(1639, '2026-11-23T10:00:00Z'), mk(1650)], { lastCheckedAt: null, highWaterId: null, known: new Set() }, T);
+  expect(r.rows.map((x) => x.isNew)).toEqual([true, false, false]);
+  expect(r.highWaterId).toBe(1654);
+});
+
+test('after baseline, an unseen ad above the high-water id is new even when undated', () => {
+  const state = { lastCheckedAt: '2026-12-05T12:00:00Z', highWaterId: 1654, known: new Set([mk(1654).adUrl]) };
+  const r = classifyAds([mk(1660), mk(1654)], state, T);
+  expect(r.rows.map((x) => [x.adId, x.isNew, x.known])).toEqual([[1660, true, false], [1654, false, true]]);
+  expect(r.highWaterId).toBe(1660);
+});
+
+test('an older unseen ad drifting into the pages is stored but not flagged', () => {
+  const state = { lastCheckedAt: '2026-12-05T12:00:00Z', highWaterId: 1654, known: new Set<string>() };
+  const r = classifyAds([mk(1635), mk(1640, '2026-11-20T00:00:00Z')], state, T);
+  expect(r.newCount).toBe(0);
+  expect(r.highWaterId).toBe(1654);
+});
+
+test('an unseen ad LinkedIn dates after the last check is new even below the mark', () => {
+  const state = { lastCheckedAt: '2026-12-05T12:00:00Z', highWaterId: 1654, known: new Set<string>() };
+  expect(classifyAds([mk(1650, '2026-12-06T01:00:00Z')], state, T).newCount).toBe(1);
+});
+
+test('rerunning on the same ads flags nothing new (idempotent)', () => {
+  const first = classifyAds([mk(1660), mk(1654)], { lastCheckedAt: '2026-12-05T12:00:00Z', highWaterId: 1654, known: new Set() }, T);
+  const known = new Set(first.rows.map((r) => r.ad.adUrl));
+  const again = classifyAds([mk(1660), mk(1654)], { lastCheckedAt: new Date(T).toISOString(), highWaterId: first.highWaterId, known }, T + DAY);
+  expect(again.newCount).toBe(0);
+});
+
+test('duplicate ads in one fetch count once; pageStats splits by page', () => {
+  const r = classifyAds([mk(1660), mk(1660), mk(1659)], { lastCheckedAt: '2026-12-05T12:00:00Z', highWaterId: 1654, known: new Set() }, T);
+  expect(r.rows.length).toBe(2);
+  expect(pageStats(r.rows, 1)).toEqual([{ page: 1, minId: 1660, maxId: 1660, newCount: 1 }, { page: 2, minId: 1659, maxId: 1659, newCount: 1 }]);
+});
+
+test('fetchWatchAds keeps only the pinned company and reports a 429 as partial', async () => {
+  let calls = 0;
+  const fake = (async () => {
+    calls++;
+    if (calls === 2) return new Response('slow down', { status: 429 });
+    const els = Array.from({ length: 25 }, (_, i) => ({
+      adUrl: `https://www.linkedin.com/ad-library/detail/${9000 + i}`,
+      details: { advertiser: { advertiserName: i % 5 ? 'Gong' : 'Haifeng GONG', advertiserUrl: i % 5 ? 'https://www.linkedin.com/company/10454372' : 'https://www.linkedin.com/company/1' } },
+    }));
+    return new Response(JSON.stringify({ elements: els, paging: { total: 400 } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const r = await fetchWatchAds('t', 'Gong-monitor-test', 'https://www.linkedin.com/company/10454372', fake, T);
+  expect(r.partial).toBe(true);
+  expect(r.ads.length).toBe(20);
+});

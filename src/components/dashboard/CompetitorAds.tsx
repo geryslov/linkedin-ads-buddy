@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useCompetitorAds, CompetitorAd } from '@/hooks/useCompetitorAds';
+import { CompetitorWatch } from '@/components/dashboard/CompetitorWatch';
 import { WidgetCard, EmptyState, StatusPill, SegmentedControl } from '@/components/dashboard/widgets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +10,7 @@ import { Binoculars, Search, Loader2, ExternalLink, Download, Info, AlertTriangl
 
 interface CompetitorAdsProps {
   accessToken: string | null;
+  accountId?: string | null;
 }
 
 // LinkedIn's ad type enum → what an advertiser calls it.
@@ -87,7 +89,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-export function CompetitorAds({ accessToken }: CompetitorAdsProps) {
+export function CompetitorAds({ accessToken, accountId }: CompetitorAdsProps) {
   const { result, isLoading, error, search } = useCompetitorAds(accessToken);
   const [advertiser, setAdvertiser] = useState('');
   const [days, setDays] = useState(30);
@@ -129,6 +131,7 @@ export function CompetitorAds({ accessToken }: CompetitorAdsProps) {
 
   return (
     <div className="space-y-4">
+      <CompetitorWatch accessToken={accessToken} accountId={accountId ?? null} formatLabel={formatLabel} />
       <WidgetCard
         title="Look up a competitor"
         subtitle="Public ads from the LinkedIn Ad Library — what they run, where, in which formats, and for how long"

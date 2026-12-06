@@ -4,7 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { createCreativeReader, CREATIVE_READ_VERSION, metadataCopy } from './creative-metadata.ts';
 import { isInMailRef, readInMailContent, type MessageAdContent } from './message-ad-content.ts';
-import { fetchCompetitorAds } from './ad-library.ts';
+import { fetchCompetitorAds, fetchWatchAds, lookupAdvertisers, classifyAds, pageStats } from './ad-library.ts';
 import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCampaignBreakdown, fetchCampaignSeniority, fetchCampaignTitle, fetchCompanyDaily, fetchCompanyTouches, fetchCreativeBreakdown, fetchTouchCampaigns, fetchWindowSeries, fetchAdSegments, resolveLeadOrg } from './account-intel.ts';
 import { targetingCompatibilityError, resolveTargetingConflicts, type TargetingMove } from './targeting-compatibility.ts';
 import { createCompanyAudience, getCompanyAudience } from './audiences.ts';
@@ -347,6 +347,27 @@ async function resolveOwnerId(req: Request): Promise<string | null> {
     return data?.user?.id || null;
   } catch (_e) {
     return null;
+  }
+}
+
+// Rows keyed only by accountId (competitor monitor) need a per-caller check:
+// LinkedIn answers /rest/adAccounts/{id} only for accounts the token can reach
+// (verified Dec 6: an unknown id comes back non-OK). Successes are cached.
+const accountAccessCache = new Map<string, number>();
+async function canAccessAdAccount(accessToken: string | null | undefined, accountId: string): Promise<boolean> {
+  if (!accessToken || !accountId) return false;
+  const key = `${accessToken.slice(-24)}|${accountId}`;
+  const hit = accountAccessCache.get(key);
+  if (hit && Date.now() - hit < 30 * 60_000) return true;
+  try {
+    const r = await fetch(`https://api.linkedin.com/rest/adAccounts/${accountId}`, {
+      headers: { Authorization: `Bearer ${accessToken}`, 'LinkedIn-Version': LINKEDIN_VERSION, 'X-Restli-Protocol-Version': '2.0.0' },
+    });
+    if (!r.ok) return false;
+    accountAccessCache.set(key, Date.now());
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -2415,6 +2436,135 @@ async function handleRequest(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ error: String((e as Error)?.message || e) }), {
             status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
+        }
+      }
+
+      // ---- Competitor monitor (competitor_watch / competitor_ad) ----
+      // Per-account competitor lists. Checked on visit, at most once a day per
+      // competitor, one competitor per call so the browser can pace the Ad
+      // Library's ~10 calls/min. Detection rules live in ad-library.ts.
+      case 'get_competitor_watch':
+      case 'add_competitor_watch':
+      case 'remove_competitor_watch':
+      case 'check_competitor_watch':
+      case 'mark_competitor_ads_seen': {
+        const cj = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        const cwAccount = String(params?.accountId ?? '').replace(/\D/g, '');
+        if (!cwAccount) return cj({ error: 'accountId required' }, 400);
+        if (!(await canAccessAdAccount(accessToken, cwAccount))) return cj({ error: 'No access to this ad account' }, 403);
+        const watchId = Number(params?.watchId) || null;
+
+        if (action === 'get_competitor_watch') {
+          const { data: watches, error: wErr } = await supabaseClient.from('competitor_watch')
+            .select('id, advertiser_name, advertiser_url, created_at, last_checked_at, last_error')
+            .eq('account_id', cwAccount).order('created_at');
+          if (wErr) return cj({ error: wErr.message }, 500);
+          const ids = (watches ?? []).map((w) => w.id);
+          const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+          const { data: ads, error: aErr } = ids.length
+            ? await supabaseClient.from('competitor_ad')
+              .select('watch_id, ad_url, ad_id, format, first_impression_at, last_impression_at, impressions_from, impressions_to, locations, first_seen_at, is_new')
+              .in('watch_id', ids).or(`is_new.eq.true,first_seen_at.gte.${since}`)
+              .order('ad_id', { ascending: false }).limit(1000)
+            : { data: [], error: null };
+          if (aErr) return cj({ error: aErr.message }, 500);
+          return cj({
+            watches: (watches ?? []).map((w) => {
+              const mine = (ads ?? []).filter((a) => a.watch_id === w.id);
+              return { ...w, newCount: mine.filter((a) => a.is_new).length, ads: mine.slice(0, 60) };
+            }),
+          });
+        }
+
+        if (action === 'add_competitor_watch') {
+          const name = String(params?.advertiser ?? '').trim();
+          if (!name) return cj({ error: 'advertiser required' }, 400);
+          let pick: { advertiserName: string; advertiserUrl: string } | null =
+            params?.advertiserUrl ? { advertiserName: name, advertiserUrl: String(params.advertiserUrl) } : null;
+          if (!pick) {
+            const found = await lookupAdvertisers(accessToken, name);
+            if (found.rateLimited && !found.candidates.length) return cj({ error: 'LinkedIn Ad Library is busy, try again in a minute' }, 429);
+            if (!found.exact) return cj({ needsPick: true, candidates: found.candidates.slice(0, 8) });
+            pick = found.exact;
+          }
+          const { data, error } = await supabaseClient.from('competitor_watch').insert({
+            account_id: cwAccount, advertiser_name: pick.advertiserName, advertiser_url: pick.advertiserUrl || null,
+            added_by: memberAccess?.memberId ?? null,
+          }).select('id, advertiser_name, advertiser_url').single();
+          if (error) return cj({ error: error.code === '23505' ? 'Already on this account\'s list' : error.message }, error.code === '23505' ? 409 : 500);
+          return cj({ watch: data });
+        }
+
+        if (action === 'remove_competitor_watch') {
+          if (!watchId) return cj({ error: 'watchId required' }, 400);
+          const { error } = await supabaseClient.from('competitor_watch').delete().eq('id', watchId).eq('account_id', cwAccount);
+          return error ? cj({ error: error.message }, 500) : cj({ ok: true });
+        }
+
+        if (action === 'mark_competitor_ads_seen') {
+          let q = supabaseClient.from('competitor_ad').update({ is_new: false, seen_at: new Date().toISOString() }).eq('is_new', true);
+          if (watchId) {
+            const { data: w } = await supabaseClient.from('competitor_watch').select('id').eq('id', watchId).eq('account_id', cwAccount).maybeSingle();
+            if (!w) return cj({ error: 'Not found' }, 404);
+            q = q.eq('watch_id', watchId);
+          } else {
+            const { data: ws } = await supabaseClient.from('competitor_watch').select('id').eq('account_id', cwAccount);
+            q = q.in('watch_id', (ws ?? []).map((w) => w.id));
+          }
+          const { error } = await q;
+          return error ? cj({ error: error.message }, 500) : cj({ ok: true });
+        }
+
+        // check_competitor_watch: claim the row atomically (stale > 20h, nobody
+        // mid-check), fetch, classify, store. A 429 or partial fetch stores nothing
+        // and releases the claim, so it never baselines from half a result.
+        if (!watchId) return cj({ error: 'watchId required' }, 400);
+        const nowIso = new Date().toISOString();
+        const staleBefore = new Date(Date.now() - (params?.force === true ? 0 : 20 * 3_600_000)).toISOString();
+        const claimBefore = new Date(Date.now() - 5 * 60_000).toISOString();
+        const { data: claimed } = await supabaseClient.from('competitor_watch')
+          .update({ checking_since: nowIso })
+          .eq('id', watchId).eq('account_id', cwAccount)
+          .or(`last_checked_at.is.null,last_checked_at.lt.${staleBefore}`)
+          .or(`checking_since.is.null,checking_since.lt.${claimBefore}`)
+          .select('id, advertiser_name, advertiser_url, last_checked_at, high_water_id').maybeSingle();
+        if (!claimed) return cj({ skipped: true });
+        const release = (patch: Record<string, unknown> = {}) =>
+          supabaseClient.from('competitor_watch').update({ checking_since: null, ...patch }).eq('id', watchId);
+        try {
+          const got = await fetchWatchAds(accessToken, claimed.advertiser_name, claimed.advertiser_url);
+          if (got.partial) {
+            await release({ last_error: got.rateLimited ? 'Ad Library busy, will retry' : got.error });
+            return cj({ partial: true, rateLimited: got.rateLimited });
+          }
+          const { data: knownRows } = await supabaseClient.from('competitor_ad').select('ad_url').eq('watch_id', watchId);
+          const result = classifyAds(got.ads, {
+            lastCheckedAt: claimed.last_checked_at, highWaterId: claimed.high_water_id ? Number(claimed.high_water_id) : null,
+            known: new Set((knownRows ?? []).map((r) => r.ad_url)),
+          });
+          const rows = result.rows.map(({ ad, adId, known, isNew }) => ({
+            watch_id: watchId, ad_url: ad.adUrl, ad_id: adId, format: ad.format,
+            first_impression_at: ad.firstImpressionAt, last_impression_at: ad.lastImpressionAt,
+            impressions_from: ad.impressions?.from ?? null, impressions_to: ad.impressions?.to ?? null,
+            locations: ad.locations, last_seen_at: nowIso,
+            // Known rows keep their first_seen_at / is_new (columns omitted below).
+            ...(known ? {} : { first_seen_at: nowIso, is_new: isNew }),
+          }));
+          const fresh = rows.filter((r) => 'first_seen_at' in r);
+          const seen = rows.filter((r) => !('first_seen_at' in r));
+          if (fresh.length) {
+            const { error } = await supabaseClient.from('competitor_ad').upsert(fresh, { onConflict: 'watch_id,ad_url', ignoreDuplicates: true });
+            if (error) throw new Error(error.message);
+          }
+          if (seen.length) {
+            const { error } = await supabaseClient.from('competitor_ad').upsert(seen, { onConflict: 'watch_id,ad_url' });
+            if (error) throw new Error(error.message);
+          }
+          await release({ last_checked_at: nowIso, high_water_id: result.highWaterId, last_error: null });
+          return cj({ checked: true, newCount: result.newCount, fetched: got.fetched, matched: got.ads.length, total: got.total, pages: pageStats(result.rows) });
+        } catch (e) {
+          await release({ last_error: String((e as Error)?.message || e).slice(0, 300) });
+          return cj({ error: String((e as Error)?.message || e) }, 502);
         }
       }
 
