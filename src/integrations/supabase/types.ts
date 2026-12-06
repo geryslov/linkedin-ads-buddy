@@ -179,6 +179,103 @@ export type Database = {
           },
         ]
       }
+      competitor_ad: {
+        Row: {
+          ad_id: number | null
+          ad_url: string
+          first_impression_at: string | null
+          first_seen_at: string
+          format: string | null
+          impressions_from: number | null
+          impressions_to: number | null
+          is_new: boolean
+          last_impression_at: string | null
+          last_seen_at: string
+          locations: string[] | null
+          seen_at: string | null
+          watch_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          ad_id?: number | null
+          ad_url: string
+          first_impression_at?: string | null
+          first_seen_at?: string
+          format?: string | null
+          impressions_from?: number | null
+          impressions_to?: number | null
+          is_new?: boolean
+          last_impression_at?: string | null
+          last_seen_at?: string
+          locations?: string[] | null
+          seen_at?: string | null
+          watch_id: number
+        }
+        Update: {
+          ad_id?: number | null
+          ad_url?: string
+          first_impression_at?: string | null
+          first_seen_at?: string
+          format?: string | null
+          impressions_from?: number | null
+          impressions_to?: number | null
+          is_new?: boolean
+          last_impression_at?: string | null
+          last_seen_at?: string
+          locations?: string[] | null
+          seen_at?: string | null
+          watch_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competitor_ad_watch_id_fkey"
+            columns: ["watch_id"]
+            isOneToOne: false
+            referencedRelation: "competitor_watch"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      competitor_watch: {
+        Row: {
+          account_id: string
+          added_by: string | null
+          advertiser_name: string
+          advertiser_url: string | null
+          checking_since: string | null
+          created_at: string
+          high_water_id: number | null
+          id: number
+          last_checked_at: string | null
+          last_error: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          added_by?: string | null
+          advertiser_name: string
+          advertiser_url?: string | null
+          checking_since?: string | null
+          created_at?: string
+          high_water_id?: number | null
+          id?: number
+          last_checked_at?: string | null
+          last_error?: string | null
+        }
+        Update: {
+          account_id?: string
+          added_by?: string | null
+          advertiser_name?: string
+          advertiser_url?: string | null
+          checking_since?: string | null
+          created_at?: string
+          high_water_id?: number | null
+          id?: number
+          last_checked_at?: string | null
+          last_error?: string | null
+        }
+        Relationships: []
+      }
       custom_fields: {
         Row: {
           account_id: string
