@@ -24,6 +24,14 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { exportToCSV } from '@/lib/exportUtils';
+import { Switch } from '@/components/ui/switch';
+import {
+  profileFromTargeting,
+  scoreProspect,
+  engagedTitlesMatchingTargets,
+  type MatchResult,
+  type MatchReason,
+} from '@/lib/prospectMatch';
 import { cn } from '@/lib/utils';
 import {
   Building2,
@@ -37,6 +45,7 @@ import {
   ChevronDown,
   AlertTriangle,
   Radar,
+  Crosshair,
 } from 'lucide-react';
 
 interface Campaign {
@@ -78,6 +87,32 @@ function locationOf(p: Prospect): string {
 }
 
 const PER_COMPANY_CHOICES = [5, 10, 25];
+
+const REASON_LABEL: Record<MatchReason, string> = { title: 'Title', seniority: 'Seniority', function: 'Function', location: 'Location' };
+
+/** One facet of the campaign's targeting as a row of quiet chips. */
+function FacetRow({ label, values, muted }: { label: string; values: string[]; muted?: boolean }) {
+  if (values.length === 0) return null;
+  return (
+    <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-3 text-xs">
+      <span className="pt-1 text-muted-foreground">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {values.slice(0, 24).map((v) => (
+          <span
+            key={v}
+            className={cn(
+              'rounded-md border px-2 py-0.5',
+              muted ? 'border-destructive/20 bg-destructive/[0.04] text-destructive line-through decoration-destructive/40' : 'border-border/70 bg-muted/50 text-foreground',
+            )}
+          >
+            {v}
+          </span>
+        ))}
+        {values.length > 24 && <span className="pt-0.5 text-muted-foreground">+{values.length - 24} more</span>}
+      </div>
+    </div>
+  );
+}
 
 /** The remaining-rows figure, whichever budget the plan reports it under.
  *  A trial plan counts returned rows; a paid plan counts records per window. */
@@ -223,6 +258,7 @@ function AudiencePanel({
 
 export function ProspectFinder({ accessToken, selectedAccount, campaigns }: ProspectFinderProps) {
   const {
+    targeting, isLoadingTargeting, targetingError, loadTargeting,
     companies, titles, isLoadingAudience, audienceError, loadAudience,
     prospects, companyResults, runMeta, isFinding, findError, findProspects,
     status, checkStatus, hasSession,
@@ -235,6 +271,11 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
   const [seniority, setSeniority] = useState<string[]>([]);
   const [country, setCountry] = useState('');
   const [perCompanyLimit, setPerCompanyLimit] = useState('10');
+  // Match the campaign's targeting: pre-fill filters, then score and rank people.
+  const [matchMode, setMatchMode] = useState(true);
+  const [showWeak, setShowWeak] = useState(false);
+  const profile = useMemo(() => (targeting ? profileFromTargeting(targeting) : null), [targeting]);
+  const matching = matchMode && !!profile;
 
   // A different account or campaign set makes the old selection meaningless.
   useEffect(() => {
@@ -254,7 +295,25 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
     setSelectedCompanies(new Set());
     setSelectedTitles(new Set());
     loadAudience(selectedAccount, rangeToDates(rangeDays), selectedCampaignIds);
-  }, [selectedAccount, rangeDays, selectedCampaignIds, loadAudience]);
+    // Targeting describes one audience only when one campaign is picked.
+    loadTargeting(selectedCampaignIds.length === 1 ? selectedCampaignIds[0] : null);
+  }, [selectedAccount, rangeDays, selectedCampaignIds, loadAudience, loadTargeting]);
+
+  // Once the campaign's targeting and its engaged titles are in, pre-fill the
+  // search from the targeting: engaged titles that match a targeted title, the
+  // targeted seniorities and, when it targets a single country, that country.
+  // Runs once per load, so later edits by hand stick.
+  const [prefilledFor, setPrefilledFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!profile || !targeting || isLoadingAudience) return;
+    const key = `${targeting.campaignId}|${titles.length}|${rangeDays}`;
+    if (prefilledFor === key || !matchMode) return;
+    setPrefilledFor(key);
+    const matched = engagedTitlesMatchingTargets(titles, profile.titles);
+    if (matched.length > 0) setSelectedTitles(new Set(matched.map((t) => t.entityUrn)));
+    if (profile.searchSeniority.length > 0) setSeniority(profile.searchSeniority);
+    if (profile.searchCountry) setCountry(profile.searchCountry);
+  }, [profile, targeting, titles, isLoadingAudience, matchMode, prefilledFor, rangeDays]);
 
   const selectedCompanyRows = useMemo(
     () => companies.filter(c => selectedCompanies.has(c.entityUrn)),
@@ -265,18 +324,42 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
     [titles, selectedTitles],
   );
 
+  // Search titles: the ones ticked from the demographics, plus (when matching)
+  // the campaign's targeted titles, so people with a targeted title are found
+  // even if LinkedIn's title report did not list it.
+  const searchTitles = useMemo(
+    () => [...new Set([...selectedTitleNames, ...(matching && profile ? profile.titles : [])])],
+    [selectedTitleNames, matching, profile],
+  );
+
   const handleFind = useCallback(() => {
     findProspects({
       companies: selectedCompanyRows.map(c => ({ urn: c.entityUrn, name: c.entityName })),
-      titles: selectedTitleNames,
+      titles: searchTitles,
       seniority,
       country: country.trim(),
       perCompanyLimit: Number(perCompanyLimit),
     });
-  }, [findProspects, selectedCompanyRows, selectedTitleNames, seniority, country, perCompanyLimit]);
+  }, [findProspects, selectedCompanyRows, searchTitles, seniority, country, perCompanyLimit]);
+
+  // Score every person against the targeting; excluded people are dropped and
+  // weak matches hidden unless asked for.
+  const scored = useMemo(() => {
+    const rows = prospects.map((p) => ({ p, m: matching && profile ? scoreProspect(p, profile, selectedTitleNames) : null }));
+    if (!matching) return { visible: rows, excluded: 0, weak: 0 };
+    const kept = rows.filter((r) => !r.m?.excluded).sort((a, b) => (b.m?.score ?? 0) - (a.m?.score ?? 0));
+    const weak = kept.filter((r) => r.m?.tier === 'weak').length;
+    return { visible: showWeak ? kept : kept.filter((r) => r.m?.tier !== 'weak'), excluded: rows.length - kept.length, weak };
+  }, [prospects, matching, profile, selectedTitleNames, showWeak]);
 
   const handleExport = useCallback(() => {
-    exportToCSV(prospects, `prospects-${new Date().toISOString().split('T')[0]}`, [
+    const rows = scored.visible.map(({ p, m }) => ({
+      ...p,
+      matchScore: m ? m.score : '',
+      matchedOn: m ? m.reasons.map((r) => REASON_LABEL[r]).join(', ') : '',
+    }));
+    exportToCSV(rows, `prospects-${new Date().toISOString().split('T')[0]}`, [
+      ...(matching ? [{ key: 'matchScore', label: 'Match score' }, { key: 'matchedOn', label: 'Matched on' }] : []),
       { key: 'fullName', label: 'Name' },
       { key: 'title', label: 'Title' },
       { key: 'seniority', label: 'Seniority' },
@@ -291,7 +374,7 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
       { key: 'sourceCompanyName', label: 'Matched from campaign company' },
       { key: 'matchedBy', label: 'Matched by' },
     ]);
-  }, [prospects]);
+  }, [scored, matching]);
 
   // Prefer the budget the last run reported — it is newer than the one the
   // status probe fetched when the tab mounted.
@@ -466,6 +549,60 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
         )}
       </WidgetCard>
 
+      {/* Campaign targeting — what the campaign aimed at, used to narrow and rank */}
+      {selectedCampaignIds.length === 1 && (isLoadingTargeting || targeting || targetingError) && (
+        <WidgetCard
+          title={
+            <span className="flex items-center gap-2">
+              <Crosshair className="h-4 w-4 text-muted-foreground" />
+              Campaign targeting
+            </span>
+          }
+          subtitle={targeting?.campaignName ? `Who ${targeting.campaignName} is aimed at` : 'Who this campaign is aimed at'}
+          toolbar={
+            profile ? (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                <Switch checked={matchMode} onCheckedChange={setMatchMode} aria-label="Match campaign targeting" />
+                Match campaign targeting
+              </label>
+            ) : undefined
+          }
+        >
+          {isLoadingTargeting ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading the campaign's targeting
+            </p>
+          ) : targetingError ? (
+            <p className="text-xs text-destructive">Could not read the targeting: {targetingError}</p>
+          ) : profile ? (
+            <div className="space-y-2.5">
+              <FacetRow label="Titles" values={profile.titles} />
+              <FacetRow label="Seniority" values={profile.seniorities} />
+              <FacetRow label="Job function" values={profile.functions} />
+              <FacetRow label="Skills" values={profile.skills} />
+              <FacetRow label="Locations" values={profile.locations} />
+              <FacetRow label="Excluded titles" values={profile.excludedTitles} muted />
+              <FacetRow label="Excluded seniority" values={profile.excludedSeniorities} muted />
+              {profile.titles.length + profile.seniorities.length + profile.functions.length + profile.locations.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  This campaign does not target by title, seniority, function or location (it may use a matched audience), so
+                  people can't be scored against it.
+                </p>
+              )}
+              {matching && (
+                <p className="pt-1 text-xs text-muted-foreground max-w-[75ch]">
+                  The search uses the targeted titles{profile.searchSeniority.length ? ', seniorities' : ''}
+                  {profile.searchCountry ? ' and country' : ''}, and each person is scored on how well they fit:
+                  title {profile.titles.length ? '50' : '—'}, seniority {profile.seniorities.length ? '25' : '—'}, function{' '}
+                  {profile.functions.length ? '15' : '—'}, location {profile.locations.length ? '10' : '—'} points (scaled to the
+                  facets this campaign uses). Excluded titles and seniorities are dropped.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </WidgetCard>
+      )}
+
       {/* Step 2 — pick the dimensions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <AudiencePanel
@@ -584,7 +721,14 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
             silently clamped, so they aren't offered.
           </p>
         )}
-        {selectedTitleNames.length === 0 && searchCount > 0 && (
+        {matching && profile && profile.titles.length > 0 && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Searching {searchTitles.length} {searchTitles.length === 1 ? 'title' : 'titles'}: the campaign's{' '}
+            {profile.titles.length} targeted {profile.titles.length === 1 ? 'title' : 'titles'}
+            {selectedTitleNames.length > 0 ? ` plus ${selectedTitleNames.length} ticked from the demographics` : ''}.
+          </p>
+        )}
+        {searchTitles.length === 0 && searchCount > 0 && (
           <p className="mt-3 text-xs text-muted-foreground">
             No job titles selected — this will return each company's best matches regardless of role.
           </p>
@@ -600,7 +744,11 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
       {/* Results */}
       {(prospects.length > 0 || companyResults.length > 0) && (
         <WidgetCard
-          title={`${prospects.length} ${prospects.length === 1 ? 'person' : 'people'} found`}
+          title={
+            matching
+              ? `${scored.visible.length} ${scored.visible.length === 1 ? 'person matches' : 'people match'} the campaign`
+              : `${prospects.length} ${prospects.length === 1 ? 'person' : 'people'} found`
+          }
           subtitle={
             runMeta
               ? `${runMeta.companiesSearched} companies searched · ${runMeta.domainsResolved} matched by domain${
@@ -610,14 +758,28 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
           }
           toolbar={
             prospects.length > 0 ? (
-              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExport}>
-                <Download className="h-3.5 w-3.5 mr-1.5" /> CSV
-              </Button>
+              <span className="flex items-center gap-3">
+                {matching && scored.weak > 0 && (
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                    <Switch checked={showWeak} onCheckedChange={setShowWeak} aria-label="Show weak matches" />
+                    Show {scored.weak} weak
+                  </label>
+                )}
+                <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExport}>
+                  <Download className="h-3.5 w-3.5 mr-1.5" /> CSV
+                </Button>
+              </span>
             ) : undefined
           }
           noPadding
         >
-          {prospects.length === 0 ? (
+          {prospects.length > 0 && scored.visible.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No strong or partial matches"
+              description="Everyone found scored weak against the campaign's targeting. Turn on weak matches to see them, or tick more titles."
+            />
+          ) : prospects.length === 0 ? (
             <EmptyState
               icon={Users}
               title="No one matched"
@@ -628,6 +790,7 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
               <table className="w-full text-xs">
                 <thead className="border-y border-border/70 bg-muted/30">
                   <tr className="text-muted-foreground">
+                    {matching && <th className="px-3 py-2 text-left font-medium">Match</th>}
                     <th className="px-3 py-2 text-left font-medium">Name</th>
                     <th className="px-3 py-2 text-left font-medium">Title</th>
                     <th className="px-3 py-2 text-left font-medium">Company</th>
@@ -637,8 +800,23 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
                   </tr>
                 </thead>
                 <tbody>
-                  {prospects.map((p, i) => (
+                  {scored.visible.map(({ p, m }, i) => (
                     <tr key={`${p.linkedInUrl ?? p.fullName}-${i}`} className="border-b border-border/40 hover:bg-muted/40">
+                      {matching && (
+                        <td className="px-3 py-2 whitespace-nowrap" title={m?.bestTitle ? `Closest targeted title: ${m.bestTitle}` : undefined}>
+                          <span
+                            className={cn(
+                              'inline-block w-9 rounded px-1.5 py-0.5 text-center font-semibold tabular-nums',
+                              m?.tier === 'strong' ? 'bg-success/[0.1] text-success' : m?.tier === 'partial' ? 'bg-warning/[0.1] text-warning' : 'bg-muted text-muted-foreground',
+                            )}
+                          >
+                            {m?.score ?? 0}
+                          </span>
+                          <span className="ml-2 text-[11px] text-muted-foreground">
+                            {m && m.reasons.length > 0 ? m.reasons.map((r) => REASON_LABEL[r]).join(' · ') : 'No match'}
+                          </span>
+                        </td>
+                      )}
                       <td className="px-3 py-2 font-medium text-foreground whitespace-nowrap">{p.fullName}</td>
                       <td className="px-3 py-2 max-w-[240px] truncate" title={p.headline || p.title || ''}>
                         {p.title || '—'}
@@ -683,6 +861,12 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
                 </tbody>
               </table>
             </div>
+          )}
+
+          {matching && scored.excluded > 0 && (
+            <p className="px-5 pt-3 text-xs text-muted-foreground">
+              {scored.excluded} {scored.excluded === 1 ? 'person was' : 'people were'} left out for matching an excluded title or seniority.
+            </p>
           )}
 
           {/* Per-company outcome — a company with no match is normal; an error is not. */}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import type { CampaignTargeting } from '@/lib/prospectMatch';
 
 /** One row of LinkedIn demographic data — a company or a job title. */
 export interface AudienceRow {
@@ -278,7 +279,44 @@ export function useProspectFinder(accessToken: string | null) {
     [accessToken, toast],
   );
 
+  /** The campaign's own targeting (titles, seniorities, functions, locations,
+   *  exclusions), via the same action the Campaign Editor uses. Only for a single
+   *  campaign: targeting from several campaigns does not describe one audience. */
+  const [targeting, setTargeting] = useState<CampaignTargeting | null>(null);
+  const [isLoadingTargeting, setIsLoadingTargeting] = useState(false);
+  const [targetingError, setTargetingError] = useState<string | null>(null);
+  const loadTargeting = useCallback(
+    async (campaignId: string | null) => {
+      setTargeting(null);
+      setTargetingError(null);
+      if (!accessToken || !campaignId) return;
+      setIsLoadingTargeting(true);
+      try {
+        const { data, error } = await supabase.functions.invoke('linkedin-api', {
+          body: { action: 'get_campaign_targeting_entities', accessToken, params: { campaignId } },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        setTargeting({
+          campaignId: String(data.campaignId),
+          campaignName: data.campaignName ?? null,
+          include: data.include ?? [],
+          exclude: data.exclude ?? [],
+        });
+      } catch (e) {
+        setTargetingError(await readInvokeError(e));
+      } finally {
+        setIsLoadingTargeting(false);
+      }
+    },
+    [accessToken],
+  );
+
   return {
+    targeting,
+    isLoadingTargeting,
+    targetingError,
+    loadTargeting,
     companies,
     titles,
     isLoadingAudience,

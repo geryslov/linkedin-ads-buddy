@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 6, 2026 — Prospect Finder: match the campaign's targeting
+
+Searching one campaign returned whole companies: titles came from LinkedIn's per-dimension demographics (not the campaign), MoltSets' title filter is a loose text match, and the campaign's own targeting never reached the search. With one campaign picked, Prospect Finder now loads its targeting through the existing `get_campaign_targeting_entities`, pre-fills the search from it (engaged titles that match targeted titles, the targeted titles themselves, mapped seniorities, a single targeted country), and scores every returned person in `src/lib/prospectMatch.ts`: title 50, seniority 25, function 15, location 10, scaled to the facets in use, exclusions dropped. Results rank by score; weak matches (<40) are hidden behind a toggle. Frontend only; MoltSets' search parameters are unchanged (still title / seniority / country).
+
 ### Dec 3, 2026 — Overview: rebuilt lead gen previews, What moved rows, Video polish
 
 Plaee's Top ads showed only post images: LinkedIn's `adPreviews` answers 422 "Unsupported Creative Type" for lead gen ads (JiBe's engagement and video ads render fine). `get_overview_top_ads` now also returns each winner's intro text, headline and lead form CTA label, and the Overview rebuilds a sponsored-post card from them with the account's name and logo (passed down from the sidebar brand), labelled as rebuilt. "What moved" rows became subject + detail on the left with the key number right-aligned in one column, coloured only for better (green), worse (red) and watch (amber). Video polish (unslop): the funnel's fading accent bars became neutral steps with the accent only on the biggest drop-off, a sentence names that drop, percentages use one format, and views lead the stats.
