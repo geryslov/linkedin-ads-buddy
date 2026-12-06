@@ -263,7 +263,7 @@ export function CreativeGallery({ accessToken, selectedAccount }: CreativeGaller
                 {/* Section: creatives with images */}
                 {creativesWithImages.length > 0 && (
                   <div className="space-y-3">
-                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    <h4 className="text-[11px] font-medium text-muted-foreground">
                       Ad Creatives <span className="opacity-60">({creativesWithImages.length})</span>
                     </h4>
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -312,7 +312,7 @@ export function CreativeGallery({ accessToken, selectedAccount }: CreativeGaller
                 {/* Section: creatives without images — clean secondary grid */}
                 {creativesWithoutImages.length > 0 && (
                   <div className="space-y-3">
-                    <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    <h4 className="text-[11px] font-medium text-muted-foreground">
                       No Preview Available <span className="opacity-60">({creativesWithoutImages.length})</span>
                     </h4>
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -369,7 +369,7 @@ export function CreativeGallery({ accessToken, selectedAccount }: CreativeGaller
                     { label: 'CTR', value: `${selectedCreative.ctr.toFixed(2)}%` },
                   ].map(({ label, value }) => (
                     <div key={label}>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+                      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
                       <p className="font-semibold tabular-nums mt-0.5">{value}</p>
                     </div>
                   ))}

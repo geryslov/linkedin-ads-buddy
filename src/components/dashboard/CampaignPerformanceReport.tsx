@@ -196,7 +196,7 @@ export function CampaignPerformanceReport({ accessToken, selectedAccount }: Prop
       : <ArrowUp className="h-3 w-3 text-primary shrink-0" />;
   };
 
-  const TH_BASE = 'p-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground whitespace-nowrap';
+  const TH_BASE = 'p-2 text-[11px] font-semibold text-muted-foreground whitespace-nowrap';
 
   const subHeader = (prefix: string, label: string, metric: 'spend' | 'cpl' | 'ctr', periodIdx: number) => {
     const key = `${prefix}_${metric}` as SortKey;

@@ -27,17 +27,17 @@ export function WidgetCard({
   return (
     <section
       className={cn(
-        "bg-card border border-border/70 rounded-xl overflow-hidden",
+        "bg-card border border-border rounded-2xl overflow-hidden",
         className
       )}
       style={{ boxShadow: "var(--shadow-sm)" }}
     >
       {(title || toolbar) && (
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 flex-wrap">
+        <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 flex-wrap">
           <div className="min-w-0">
-            {title && <h3 className="text-sm font-bold text-foreground leading-tight">{title}</h3>}
+            {title && <h3 className="font-display text-[17px] font-semibold text-foreground leading-tight">{title}</h3>}
             {subtitle && (
-              <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
+              <p className="text-[13px] text-muted-foreground mt-1">{subtitle}</p>
             )}
           </div>
           {toolbar && <div className="flex items-center gap-2 shrink-0">{toolbar}</div>}
@@ -66,10 +66,10 @@ export function EmptyState({
 }) {
   return (
     <div className={cn("py-14 px-6 text-center animate-fade-in", className)}>
-      <div className="mx-auto h-12 w-12 rounded-xl bg-primary/[0.06] border border-primary/10 flex items-center justify-center mb-4">
-        <Icon className="h-5 w-5 text-primary/70" />
+      <div className="mx-auto h-11 w-11 rounded-xl bg-secondary flex items-center justify-center mb-4">
+        <Icon className="h-5 w-5 text-muted-foreground" />
       </div>
-      <h3 className="font-semibold text-foreground mb-1">{title}</h3>
+      <h3 className="font-display text-base font-semibold text-foreground mb-1">{title}</h3>
       {description && (
         <p className="text-sm text-muted-foreground max-w-xs mx-auto">{description}</p>
       )}
@@ -83,7 +83,7 @@ const STATUS_STYLES: Record<string, { dot: string; text: string; bg: string }> =
   success: { dot: "bg-success", text: "text-success", bg: "bg-success/[0.08]" },
   warning: { dot: "bg-warning", text: "text-warning", bg: "bg-warning/[0.08]" },
   danger: { dot: "bg-destructive", text: "text-destructive", bg: "bg-destructive/[0.08]" },
-  info: { dot: "bg-primary", text: "text-primary", bg: "bg-primary/[0.08]" },
+  info: { dot: "bg-brand", text: "text-primary", bg: "bg-peach" },
   neutral: { dot: "bg-muted-foreground/50", text: "text-muted-foreground", bg: "bg-muted" },
 };
 
@@ -130,7 +130,7 @@ export function SegmentedControl<T extends string | number>({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 p-0.5 bg-muted rounded-lg",
+        "inline-flex items-center gap-0.5 p-0.5 bg-muted rounded-full",
         className
       )}
     >
@@ -139,10 +139,10 @@ export function SegmentedControl<T extends string | number>({
           key={String(opt.value)}
           onClick={() => onChange(opt.value)}
           className={cn(
-            "rounded-md font-medium transition-colors",
-            size === "sm" ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm",
+            "rounded-full font-medium transition-colors",
+            size === "sm" ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm",
             value === opt.value
-              ? "bg-card text-foreground shadow-xs"
+              ? "bg-ink text-white"
               : "text-muted-foreground hover:text-foreground"
           )}
         >

@@ -48,11 +48,11 @@ const OBJECTIVE_LABELS: Record<string, string> = {
 function ObjectiveBadge({ objective }: { objective: string }) {
   const label = OBJECTIVE_LABELS[objective] || objective;
   const colors: Record<string, string> = {
-    'LEAD_GENERATION': 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-    'WEBSITE_VISITS': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    'BRAND_AWARENESS': 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-    'ENGAGEMENT': 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
-    'VIDEO_VIEWS': 'bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200',
+    'LEAD_GENERATION': 'bg-success/10 text-success ',
+    'WEBSITE_VISITS': 'bg-secondary text-text-2 ',
+    'BRAND_AWARENESS': 'bg-secondary text-text-2 ',
+    'ENGAGEMENT': 'bg-warning/10 text-warning ',
+    'VIDEO_VIEWS': 'bg-secondary text-text-2 ',
   };
 
   return (
@@ -64,20 +64,20 @@ function ObjectiveBadge({ objective }: { objective: string }) {
 
 function EngagementScoreBadge({ score, leads }: { score: number; leads: number }) {
   let tier: 'hot' | 'warm' | 'cold' = 'cold';
-  let color = 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200';
+  let color = 'bg-secondary text-foreground ';
 
   if (leads > 0 && score > 500) {
     tier = 'hot';
-    color = 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
+    color = 'bg-destructive/10 text-destructive ';
   } else if (score > 100) {
     tier = 'warm';
-    color = 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
+    color = 'bg-warning/10 text-warning ';
   }
 
   return (
     <div className="flex items-center gap-2">
       <span className="font-mono font-medium">{score.toLocaleString()}</span>
-      {tier === 'hot' && <Flame className="h-4 w-4 text-red-500" />}
+      {tier === 'hot' && <Flame className="h-4 w-4 text-destructive" />}
     </div>
   );
 }
@@ -325,10 +325,10 @@ export function CompanyInfluenceReport({ accessToken, selectedAccount }: Company
     <div className="space-y-6">
       {/* Names Resolution Warning */}
       {data?.metadata?.namesResolutionFailed && (
-        <Alert className="border-yellow-500/50 bg-yellow-50 dark:bg-yellow-950/30">
-          <AlertTriangle className="h-4 w-4 text-yellow-600" />
-          <AlertTitle className="text-yellow-800 dark:text-yellow-200">Some Company Names Unavailable</AlertTitle>
-          <AlertDescription className="text-yellow-700 dark:text-yellow-300">
+        <Alert className="border-warning/50 bg-warning/10 ">
+          <AlertTriangle className="h-4 w-4 text-warning" />
+          <AlertTitle className="text-warning ">Some Company Names Unavailable</AlertTitle>
+          <AlertDescription className="text-warning ">
             LinkedIn blocked automatic name resolution. Showing cached names and IDs for unknowns.
             Click the edit icon next to any "Company 12345" to set a name manually.
           </AlertDescription>
@@ -403,53 +403,53 @@ export function CompanyInfluenceReport({ accessToken, selectedAccount }: Company
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Companies Reached</div>
-            <div className="text-2xl font-bold">{data?.summary?.totalCompanies || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.totalCompanies || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Companies Engaged</div>
-            <div className="text-2xl font-bold">{data?.summary?.companiesEngaged || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.companiesEngaged || 0}</div>
           </CardContent>
         </Card>
-        <Card className="bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800">
+        <Card className="bg-success/10 border-success/30 ">
           <CardContent className="pt-4">
-            <div className="text-xs text-green-600 dark:text-green-400">Companies Converted</div>
-            <div className="text-2xl font-bold text-green-700 dark:text-green-300">{data?.summary?.companiesConverted || 0}</div>
+            <div className="text-xs text-success ">Companies Converted</div>
+            <div className="text-2xl font-semibold text-success ">{data?.summary?.companiesConverted || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Total Impressions</div>
-            <div className="text-2xl font-bold">{(data?.summary?.totalImpressions || 0).toLocaleString()}</div>
+            <div className="text-2xl font-semibold">{(data?.summary?.totalImpressions || 0).toLocaleString()}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Total Clicks</div>
-            <div className="text-2xl font-bold">{(data?.summary?.totalClicks || 0).toLocaleString()}</div>
+            <div className="text-2xl font-semibold">{(data?.summary?.totalClicks || 0).toLocaleString()}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Total Leads</div>
-            <div className="text-2xl font-bold text-primary">{data?.summary?.totalLeads || 0}</div>
+            <div className="text-2xl font-semibold text-primary">{data?.summary?.totalLeads || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Total Spend</div>
-            <div className="text-2xl font-bold">${(data?.summary?.totalSpend || 0).toFixed(2)}</div>
+            <div className="text-2xl font-semibold">${(data?.summary?.totalSpend || 0).toFixed(2)}</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Hot Accounts Highlight */}
       {engagementTiers.hot.length > 0 && (
-        <Card className="bg-red-50/50 dark:bg-red-950/30 border-red-200 dark:border-red-800">
+        <Card className="bg-destructive/10 border-destructive/30 ">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Flame className="h-4 w-4 text-red-500" />
+              <Flame className="h-4 w-4 text-destructive" />
               Hot Accounts ({engagementTiers.hot.length})
             </CardTitle>
             <CardDescription className="text-xs">
@@ -459,7 +459,7 @@ export function CompanyInfluenceReport({ accessToken, selectedAccount }: Company
           <CardContent>
             <div className="flex flex-wrap gap-2">
               {engagementTiers.hot.slice(0, 10).map(company => (
-                <Badge key={company.companyUrn} variant="secondary" className="bg-red-100 dark:bg-red-900">
+                <Badge key={company.companyUrn} variant="secondary" className="bg-destructive/10 ">
                   {company.companyName} ({company.totalLeads} leads)
                 </Badge>
               ))}

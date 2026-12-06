@@ -152,8 +152,8 @@ function StatTile({ label, value, accent }: { label: string; value: string | num
       className="bg-card border border-border/70 rounded-xl px-4 py-3"
       style={{ boxShadow: 'var(--shadow-xs)' }}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground leading-none">{label}</p>
-      <p className={cn('text-xl font-bold tabular-nums mt-1.5 leading-none', accent && 'text-primary')}>{value}</p>
+      <p className="text-[11px] font-medium text-muted-foreground leading-none">{label}</p>
+      <p className={cn('text-xl font-semibold tabular-nums mt-1.5 leading-none', accent && 'text-primary')}>{value}</p>
     </div>
   );
 }

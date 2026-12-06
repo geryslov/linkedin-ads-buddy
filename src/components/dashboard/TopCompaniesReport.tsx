@@ -256,9 +256,9 @@ export function TopCompaniesReport({
 
       {/* Top 3 Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {renderTopCard('Highest Impressions', Eye, 'impressions', top3ByImpressions, 'text-blue-500')}
-        {renderTopCard('Most Clicks', MousePointerClick, 'clicks', top3ByClicks, 'text-green-500')}
-        {renderTopCard('Highest Spend', DollarSign, 'spent', top3BySpend, 'text-amber-500')}
+        {renderTopCard('Highest Impressions', Eye, 'impressions', top3ByImpressions, 'text-primary')}
+        {renderTopCard('Most Clicks', MousePointerClick, 'clicks', top3ByClicks, 'text-success')}
+        {renderTopCard('Highest Spend', DollarSign, 'spent', top3BySpend, 'text-warning')}
       </div>
 
       {/* Exclude Action */}
@@ -348,8 +348,8 @@ export function TopCompaniesReport({
               )}
             </div>
 
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-md p-3">
-              <p className="text-sm text-amber-700 dark:text-amber-300">
+            <div className="bg-warning/10 border border-warning/20 rounded-md p-3">
+              <p className="text-sm text-warning ">
                 <strong>Note:</strong> This will modify your LinkedIn campaign targeting. Companies will be added to the exclusion list and won't see your ads.
               </p>
             </div>

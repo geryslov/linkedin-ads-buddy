@@ -755,9 +755,9 @@ export function CampaignTargetingEditor({
   })();
 
   // shared tokens using platform design system
-  const sectionLabel = "text-xs font-semibold text-muted-foreground uppercase tracking-wider";
-  const titleChip = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 hover:border-blue-300 transition-colors cursor-pointer";
-  const skillChip = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 border border-purple-200 text-purple-700 hover:bg-purple-100 hover:border-purple-300 transition-colors cursor-pointer";
+  const sectionLabel = "text-xs font-semibold text-muted-foreground";
+  const titleChip = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-secondary border border-border text-text-2 hover:bg-secondary hover:border-border transition-colors cursor-pointer";
+  const skillChip = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-secondary border border-border text-text-2 hover:bg-secondary hover:border-border transition-colors cursor-pointer";
 
   return (
     <TooltipProvider>
@@ -821,7 +821,7 @@ export function CampaignTargetingEditor({
                 {isFetchingAudienceCount ? (
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground mt-0.5" />
                 ) : audienceCount && audienceCount.total > 0 ? (
-                  <span className="text-xl font-bold text-primary leading-tight">
+                  <span className="text-xl font-semibold text-primary leading-tight">
                     {formatAudienceSize(audienceCount.total)}
                   </span>
                 ) : (
@@ -849,7 +849,7 @@ export function CampaignTargetingEditor({
             </div>
 
             {!canWrite && (
-              <div className="mt-3 flex items-center gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              <div className="mt-3 flex items-center gap-2 text-xs text-warning bg-warning/10 border border-warning/30 rounded-lg px-3 py-2">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                 Viewer access only — contact your Campaign Manager for write permissions.
               </div>
@@ -863,7 +863,7 @@ export function CampaignTargetingEditor({
             )}
 
             {!isPreflighting && overLimitPreflight.length > 0 && (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <div className="mt-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 font-medium">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -966,33 +966,33 @@ export function CampaignTargetingEditor({
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" className="w-32 justify-between shrink-0">
                       {searchType === 'titles'
-                        ? <><Briefcase className="h-3.5 w-3.5 text-blue-500" /><span>Titles</span></>
+                        ? <><Briefcase className="h-3.5 w-3.5 text-primary" /><span>Titles</span></>
                         : searchType === 'skills'
-                          ? <><Sparkles className="h-3.5 w-3.5 text-purple-500" /><span>Skills</span></>
+                          ? <><Sparkles className="h-3.5 w-3.5 text-text-2" /><span>Skills</span></>
                           : searchType === 'companies'
-                            ? <><Building2 className="h-3.5 w-3.5 text-emerald-600" /><span>Companies</span></>
+                            ? <><Building2 className="h-3.5 w-3.5 text-success" /><span>Companies</span></>
                             : searchType === 'locations'
-                            ? <><Globe className="h-3.5 w-3.5 text-sky-600" /><span>Countries</span></>
-                            : <><Factory className="h-3.5 w-3.5 text-amber-600" /><span>Industries</span></>
+                            ? <><Globe className="h-3.5 w-3.5 text-primary" /><span>Countries</span></>
+                            : <><Factory className="h-3.5 w-3.5 text-warning" /><span>Industries</span></>
                       }
                       <ChevronDown className="h-3.5 w-3.5 text-muted-foreground ml-auto" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     <DropdownMenuItem onClick={() => { setSearchType('titles'); setSearchResults([]); }} className="gap-2">
-                      <Briefcase className="h-4 w-4 text-blue-500" /> Job Titles
+                      <Briefcase className="h-4 w-4 text-primary" /> Job Titles
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setSearchType('skills'); setSearchResults([]); }} className="gap-2">
-                      <Sparkles className="h-4 w-4 text-purple-500" /> Skills
+                      <Sparkles className="h-4 w-4 text-text-2" /> Skills
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setSearchType('companies'); setSearchResults([]); }} className="gap-2">
-                      <Building2 className="h-4 w-4 text-emerald-600" /> Companies
+                      <Building2 className="h-4 w-4 text-success" /> Companies
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setSearchType('industries'); setSearchResults([]); }} className="gap-2">
-                      <Factory className="h-4 w-4 text-amber-600" /> Industries
+                      <Factory className="h-4 w-4 text-warning" /> Industries
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setSearchType('locations'); setSearchResults([]); }} className="gap-2">
-                      <Globe className="h-4 w-4 text-sky-600" /> Countries &amp; Locations
+                      <Globe className="h-4 w-4 text-primary" /> Countries &amp; Locations
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -1061,14 +1061,14 @@ export function CampaignTargetingEditor({
                           }`}
                         >
                           {entity.type === 'title'
-                            ? <Briefcase className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-blue-500'}`} />
+                            ? <Briefcase className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-primary'}`} />
                             : entity.type === 'skill'
-                              ? <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-purple-500'}`} />
+                              ? <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-text-2'}`} />
                               : entity.type === 'company'
-                                ? <Building2 className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-emerald-600'}`} />
+                                ? <Building2 className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-success'}`} />
                                 : entity.type === 'location'
-                                ? <Globe className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-sky-600'}`} />
-                                : <Factory className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-amber-600'}`} />
+                                ? <Globe className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-primary'}`} />
+                                : <Factory className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-muted-foreground/50' : 'text-warning'}`} />
                           }
                           <span className="flex-1 truncate">{entity.name}</span>
                           {isSelected
@@ -1093,7 +1093,7 @@ export function CampaignTargetingEditor({
                 {/* Skill suggestions */}
                 <div>
                   <div className="flex items-center gap-1.5 mb-2">
-                    <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+                    <Sparkles className="h-3.5 w-3.5 text-text-2" />
                     <span className={sectionLabel}>{skillSuggestionLabel}</span>
                     {isFetchingSuggestions && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground ml-1" />}
                   </div>
@@ -1116,7 +1116,7 @@ export function CampaignTargetingEditor({
                 {/* Title suggestions */}
                 <div>
                   <div className="flex items-center gap-1.5 mb-2">
-                    <Briefcase className="h-3.5 w-3.5 text-blue-500" />
+                    <Briefcase className="h-3.5 w-3.5 text-primary" />
                     <span className={sectionLabel}>{isFetchingTitleSuggestions ? 'Fetching suggestions…' : 'Suggested Titles'}</span>
                     {isFetchingTitleSuggestions && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground ml-1" />}
                   </div>
@@ -1177,12 +1177,12 @@ export function CampaignTargetingEditor({
                       {titleCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
-                            <Briefcase className="h-3 w-3 text-blue-500" /> Titles ({titleCount})
+                            <Briefcase className="h-3 w-3 text-primary" /> Titles ({titleCount})
                           </p>
                           <div className="space-y-1">
                             {selectedEntities.filter(e => e.type === 'title').map(entity => (
-                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-100 group hover:border-blue-200 transition-colors">
-                                <span className="flex-1 text-xs text-blue-800 truncate font-medium">{entity.name}</span>
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary border border-border group hover:border-border transition-colors">
+                                <span className="flex-1 text-xs text-text-2 truncate font-medium">{entity.name}</span>
                                 <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
                                   <X className="h-3 w-3" />
                                 </button>
@@ -1194,12 +1194,12 @@ export function CampaignTargetingEditor({
                       {companyCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
-                            <Building2 className="h-3 w-3 text-emerald-600" /> Companies ({companyCount})
+                            <Building2 className="h-3 w-3 text-success" /> Companies ({companyCount})
                           </p>
                           <div className="space-y-1">
                             {selectedEntities.filter(e => e.type === 'company').map(entity => (
-                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-100 group hover:border-emerald-200 transition-colors">
-                                <span className="flex-1 text-xs text-emerald-800 truncate font-medium">{entity.name}</span>
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-success/10 border border-success/30 group hover:border-success/30 transition-colors">
+                                <span className="flex-1 text-xs text-success truncate font-medium">{entity.name}</span>
                                 <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
                                   <X className="h-3 w-3" />
                                 </button>
@@ -1211,12 +1211,12 @@ export function CampaignTargetingEditor({
                       {industryCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
-                            <Factory className="h-3 w-3 text-amber-600" /> Industries ({industryCount})
+                            <Factory className="h-3 w-3 text-warning" /> Industries ({industryCount})
                           </p>
                           <div className="space-y-1">
                             {selectedEntities.filter(e => e.type === 'industry').map(entity => (
-                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-100 group hover:border-amber-200 transition-colors">
-                                <span className="flex-1 text-xs text-amber-800 truncate font-medium">{entity.name}</span>
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-warning/10 border border-warning/30 group hover:border-warning/30 transition-colors">
+                                <span className="flex-1 text-xs text-warning truncate font-medium">{entity.name}</span>
                                 <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
                                   <X className="h-3 w-3" />
                                 </button>
@@ -1228,12 +1228,12 @@ export function CampaignTargetingEditor({
                       {locationCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
-                            <Globe className="h-3 w-3 text-sky-600" /> Countries &amp; Locations ({locationCount})
+                            <Globe className="h-3 w-3 text-primary" /> Countries &amp; Locations ({locationCount})
                           </p>
                           <div className="space-y-1">
                             {selectedEntities.filter(e => e.type === 'location').map(entity => (
-                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-100 group hover:border-sky-200 transition-colors">
-                                <span className="flex-1 text-xs text-sky-800 truncate font-medium">{entity.name}</span>
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary border border-border group hover:border-border transition-colors">
+                                <span className="flex-1 text-xs text-text-2 truncate font-medium">{entity.name}</span>
                                 <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
                                   <X className="h-3 w-3" />
                                 </button>
@@ -1256,12 +1256,12 @@ export function CampaignTargetingEditor({
                       {skillCount > 0 && (
                         <div>
                           <p className={`${sectionLabel} flex items-center gap-1.5 mb-1.5`}>
-                            <Sparkles className="h-3 w-3 text-purple-500" /> Skills ({skillCount})
+                            <Sparkles className="h-3 w-3 text-text-2" /> Skills ({skillCount})
                           </p>
                           <div className="space-y-1">
                             {selectedEntities.filter(e => e.type === 'skill').map(entity => (
-                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-purple-50 border border-purple-100 group hover:border-purple-200 transition-colors">
-                                <span className="flex-1 text-xs text-purple-800 truncate font-medium">{entity.name}</span>
+                              <div key={entity.urn} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-secondary border border-border group hover:border-border transition-colors">
+                                <span className="flex-1 text-xs text-text-2 truncate font-medium">{entity.name}</span>
                                 <button onClick={() => removeFromSelection(entity.urn)} className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all shrink-0">
                                   <X className="h-3 w-3" />
                                 </button>

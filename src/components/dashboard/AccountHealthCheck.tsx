@@ -192,10 +192,10 @@ export function AccountHealthCheck({ accessToken, selectedAccount }: AccountHeal
                     <div className={cn('h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border border-border/40', t.chip)}>
                       <Icon className={cn('h-3.5 w-3.5', t.text)} />
                     </div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground truncate">{label}</p>
+                    <p className="text-[11px] font-medium text-muted-foreground truncate">{label}</p>
                   </div>
                 </div>
-                <p className={cn('text-lg font-bold tabular-nums leading-none', t.text)}>{value}</p>
+                <p className={cn('text-lg font-semibold tabular-nums leading-none', t.text)}>{value}</p>
                 <div className="flex items-center gap-2 min-h-[18px]">
                   {pill && <StatusPill tone={pill.tone} label={pill.label} />}
                   {sub && <p className="text-[10px] text-muted-foreground tabular-nums">{sub}</p>}
@@ -258,10 +258,10 @@ export function AccountHealthCheck({ accessToken, selectedAccount }: AccountHeal
                     </div>
                   ) : (
                     <div className="rounded-2xl rounded-tl-sm bg-secondary/40 border border-border/40 px-4 py-3.5">
-                      <div className="prose prose-sm dark:prose-invert max-w-none
+                      <div className="prose prose-sm max-w-none
                         [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
-                        [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2
-                        [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5
+                        [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-5 [&_h1]:mb-2
+                        [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-1.5
                         [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1
                         [&_li]:text-[13px] [&_p]:text-[13px] [&_p]:leading-relaxed
                         [&_strong]:text-foreground
@@ -314,7 +314,7 @@ export function AccountHealthCheck({ accessToken, selectedAccount }: AccountHeal
 
         {messages.length > 0 && !isLoading && (
           <div className="px-5 py-3 border-t border-border/40">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2">Follow-up</p>
+            <p className="text-[11px] font-medium text-muted-foreground/60 mb-2">Follow-up</p>
             <div className="flex flex-wrap gap-1.5">
               {followUpQuestions.map(q => (
                 <button key={q} onClick={() => setInput(q)}

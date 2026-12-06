@@ -74,7 +74,7 @@ export default function EdgeFunctionStatus() {
       );
     if (status === "online")
       return (
-        <Badge className="gap-1 bg-emerald-600 hover:bg-emerald-600">
+        <Badge className="gap-1 bg-success hover:bg-success">
           <CheckCircle2 className="h-3 w-3" /> Online
         </Badge>
       );

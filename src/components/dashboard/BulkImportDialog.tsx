@@ -170,15 +170,15 @@ export function BulkImportDialog({
                   {resolvedEntities.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                        <CheckCircle2 className="h-3 w-3 text-green-500" />
+                        <CheckCircle2 className="h-3 w-3 text-success" />
                         Matched Titles
                       </p>
                       {resolvedEntities.map((entity) => (
                         <div 
                           key={entity.urn}
-                          className="flex items-center gap-2 p-2 rounded-lg bg-green-500/10 border border-green-500/30"
+                          className="flex items-center gap-2 p-2 rounded-lg bg-success/10 border border-success/30"
                         >
-                          <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                          <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
                           <span className="text-sm font-medium truncate">{entity.name}</span>
                           {entity.targetable && (
                             <Badge variant="secondary" className="text-xs ml-auto">Targetable</Badge>
@@ -191,15 +191,15 @@ export function BulkImportDialog({
                   {notFoundTitles.length > 0 && (
                     <div className="space-y-2 mt-4">
                       <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                        <XCircle className="h-3 w-3 text-amber-500" />
+                        <XCircle className="h-3 w-3 text-warning" />
                         Not Found
                       </p>
                       {notFoundTitles.map((title, idx) => (
                         <div 
                           key={idx}
-                          className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/30"
+                          className="flex items-center gap-2 p-2 rounded-lg bg-warning/10 border border-warning/30"
                         >
-                          <XCircle className="h-4 w-4 text-amber-500 shrink-0" />
+                          <XCircle className="h-4 w-4 text-warning shrink-0" />
                           <span className="text-sm text-muted-foreground truncate">{title}</span>
                         </div>
                       ))}

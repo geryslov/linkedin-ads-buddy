@@ -82,8 +82,8 @@ export function CampaignSearchSelect({
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'ACTIVE': return 'bg-green-500';
-      case 'PAUSED': return 'bg-yellow-500';
+      case 'ACTIVE': return 'bg-success';
+      case 'PAUSED': return 'bg-warning';
       default: return 'bg-gray-500';
     }
   };

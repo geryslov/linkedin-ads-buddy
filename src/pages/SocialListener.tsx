@@ -39,7 +39,7 @@ function ScrapeSettings({
   return (
     <div className="space-y-5 py-2">
       <div className="space-y-3">
-        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
+        <Label className="text-xs font-medium text-text-2 ">
           Post limit per profile
         </Label>
         <Select
@@ -60,7 +60,7 @@ function ScrapeSettings({
       </div>
 
       <div className="space-y-3">
-        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
+        <Label className="text-xs font-medium text-text-2 ">
           Time range
         </Label>
         <Select
@@ -89,7 +89,7 @@ function ScrapeSettings({
       </div>
 
       <div className="space-y-3">
-        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
+        <Label className="text-xs font-medium text-text-2 ">
           Content filters
         </Label>
         {[
@@ -97,7 +97,7 @@ function ScrapeSettings({
           { key: 'includeQuotePosts' as const, label: 'Include quote posts', defaultVal: true },
         ].map(({ key, label, defaultVal }) => (
           <div key={key} className="flex items-center justify-between">
-            <Label className="text-xs text-slate-600 dark:text-slate-400">{label}</Label>
+            <Label className="text-xs text-text-2 ">{label}</Label>
             <Switch
               checked={options[key] ?? defaultVal}
               onCheckedChange={(v) => onChange({ ...options, [key]: v })}
@@ -107,18 +107,18 @@ function ScrapeSettings({
       </div>
 
       <div className="space-y-3">
-        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
+        <Label className="text-xs font-medium text-text-2 ">
           Deep data (increases cost)
         </Label>
         <div className="flex items-center justify-between">
-          <Label className="text-xs text-slate-600 dark:text-slate-400">Scrape reactions</Label>
+          <Label className="text-xs text-text-2 ">Scrape reactions</Label>
           <Switch
             checked={options.scrapeReactions ?? false}
             onCheckedChange={(v) => onChange({ ...options, scrapeReactions: v })}
           />
         </div>
         <div className="flex items-center justify-between">
-          <Label className="text-xs text-slate-600 dark:text-slate-400">Scrape comments</Label>
+          <Label className="text-xs text-text-2 ">Scrape comments</Label>
           <Switch
             checked={options.scrapeComments ?? false}
             onCheckedChange={(v) => onChange({ ...options, scrapeComments: v })}
@@ -126,7 +126,7 @@ function ScrapeSettings({
         </div>
       </div>
 
-      <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed border-t border-slate-100 dark:border-slate-700 pt-3">
+      <p className="text-[10px] text-muted-foreground leading-relaxed border-t border-border pt-3">
         LinkedIn posts: $0.002/post · Reactions: $0.002/reaction · Comments: $0.002/comment
         (via Apify harvestapi actor)
       </p>
@@ -138,9 +138,9 @@ function ScrapeSettings({
 
 function RunStatusBadge({ status }: { status: string }) {
   const map: Record<string, { cls: string; icon: React.ElementType }> = {
-    succeeded: { cls: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300', icon: CheckCircle2 },
-    running: { cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300', icon: Loader2 },
-    failed: { cls: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300', icon: AlertCircle },
+    succeeded: { cls: 'bg-success/10 text-success ', icon: CheckCircle2 },
+    running: { cls: 'bg-secondary text-text-2 ', icon: Loader2 },
+    failed: { cls: 'bg-destructive/10 text-destructive ', icon: AlertCircle },
   };
   const { cls, icon: Icon } = map[status] ?? map['failed'];
   return (
@@ -183,14 +183,14 @@ export default function SocialListener() {
   const [activeTab, setActiveTab] = useState<'macro' | 'micro'>('macro');
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-sans">
+    <div className="min-h-screen bg-secondary/60 font-sans">
       {/* Top bar */}
-      <div className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center gap-3">
+      <div className="sticky top-0 z-40 bg-card border-b border-border px-4 py-3 flex items-center gap-3">
         <div className="flex-1 min-w-0">
-          <h1 className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+          <h1 className="text-base font-semibold text-foreground tracking-tight">
             Social Listener
           </h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-muted-foreground ">
             Powered by Apify · {profiles.length} profile{profiles.length !== 1 ? 's' : ''} tracked
             {posts.length > 0 && ` · ${posts.length} posts`}
           </p>
@@ -198,17 +198,17 @@ export default function SocialListener() {
 
         {/* Run progress indicator */}
         {isRunning && runProgress && (
-          <div className="hidden sm:flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-primary ">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span className="capitalize">{runProgress.platform}</span>
-            <span className="text-slate-400">·</span>
+            <span className="text-muted-foreground">·</span>
             <span>{runProgress.items} items</span>
           </div>
         )}
 
         {/* Last run info */}
         {!isRunning && lastRun && (
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-muted-foreground ">
             <Clock className="w-3 h-3" />
             Last: {format(parseISO(lastRun.startedAt), 'MMM d, HH:mm')}
             {lastRun.itemCount !== undefined && ` · ${lastRun.itemCount} items`}
@@ -236,7 +236,7 @@ export default function SocialListener() {
           size="sm"
           onClick={() => runScrape(scrapeOptions)}
           disabled={isRunning || profiles.length === 0}
-          className="h-8 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700"
+          className="h-8 gap-1.5 text-xs"
         >
           {isRunning ? (
             <>
@@ -254,11 +254,11 @@ export default function SocialListener() {
 
       {/* Error banner */}
       {error && (
-        <div className="mx-4 mt-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+        <div className="mx-4 mt-4 p-3 rounded-lg bg-destructive/10 border border-destructive/30 flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-red-700 dark:text-red-400">Scrape failed</p>
-            <p className="text-xs text-red-600 dark:text-red-400 break-all">{error}</p>
+            <p className="text-xs font-semibold text-destructive ">Scrape failed</p>
+            <p className="text-xs text-destructive break-all">{error}</p>
           </div>
         </div>
       )}
@@ -276,9 +276,9 @@ export default function SocialListener() {
 
           {/* Run history */}
           {runs.length > 0 && (
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide flex items-center gap-2">
+                <CardTitle className="text-xs font-medium text-text-2 flex items-center gap-2">
                   <Clock className="w-3.5 h-3.5" />
                   Run History
                 </CardTitle>
@@ -290,7 +290,7 @@ export default function SocialListener() {
                     className="flex items-center justify-between gap-2 text-[11px]"
                   >
                     <RunStatusBadge status={run.status} />
-                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-muted-foreground tabular-nums">
                       {format(parseISO(run.startedAt), 'MMM d HH:mm')}
                     </span>
                     {run.itemCount !== undefined && (
@@ -311,7 +311,7 @@ export default function SocialListener() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="w-full h-8 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 border-slate-200 dark:border-slate-700"
+                  className="w-full h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-border "
                   disabled={isRunning}
                 >
                   <Trash2 className="w-3.5 h-3.5 mr-1.5" />
@@ -329,7 +329,7 @@ export default function SocialListener() {
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction
-                    className="bg-red-600 hover:bg-red-700"
+                    className="bg-destructive hover:bg-destructive"
                     onClick={clearAllData}
                   >
                     Clear data
@@ -344,7 +344,7 @@ export default function SocialListener() {
         <div className="lg:col-span-3">
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'macro' | 'micro')}>
             <div className="flex items-center justify-between mb-4">
-              <TabsList className="h-8 gap-1 bg-slate-100 dark:bg-slate-800">
+              <TabsList className="h-8 gap-1 bg-secondary ">
                 <TabsTrigger value="macro" className="h-6 px-3 text-xs gap-1.5">
                   <BarChart3 className="w-3.5 h-3.5" />
                   Macro
@@ -355,7 +355,7 @@ export default function SocialListener() {
                 </TabsTrigger>
               </TabsList>
               {isRunning && (
-                <div className="flex items-center gap-2 text-xs text-blue-600 dark:text-blue-400 sm:hidden">
+                <div className="flex items-center gap-2 text-xs text-primary sm:hidden">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   {runProgress?.platform} · {runProgress?.items} items
                 </div>

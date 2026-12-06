@@ -561,13 +561,13 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
                 <div className="relative h-8 mb-1">
                   {/* Bar = LinkedIn exposure period */}
                   <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-primary/15" />
-                  <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-gradient-to-r from-primary/40 to-primary/20" />
+                  <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-primary/25" />
                   {/* Deal date marker */}
                   <div
-                    className="absolute top-0 w-0.5 h-8 bg-orange-500"
+                    className="absolute top-0 w-0.5 h-8 bg-warning"
                     style={{ left: `${dealPosition}%` }}
                   >
-                    <div className="absolute -top-4 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium text-orange-600 bg-orange-50 dark:bg-orange-950/50 px-1.5 py-0.5 rounded">
+                    <div className="absolute -top-4 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium text-warning bg-warning/10 px-1.5 py-0.5 rounded">
                       Deal: {dealDate}
                     </div>
                   </div>
@@ -583,7 +583,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
                     </span>
                   )}
                   {daysBeforeDeal !== null && daysBeforeDeal <= 0 && (
-                    <span className="text-blue-600 font-medium">
+                    <span className="text-primary font-medium">
                       Deal occurred {Math.abs(daysBeforeDeal)} days before ad exposure period
                     </span>
                   )}
@@ -594,7 +594,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
             {/* Key Insights */}
             <div className="bg-background/60 rounded-lg p-4 border border-border/20">
               <div className="flex items-center gap-2 mb-3">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                <Sparkles className="h-3.5 w-3.5 text-warning" />
                 <span className="text-xs font-semibold">Influence Insights</span>
               </div>
               <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
@@ -665,7 +665,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
 
     if (isObjLoading) {
       return (
-        <tr key={`${objKey}::loading`} className="border-l-4 border-l-primary/10">
+        <tr key={`${objKey}::loading`} className="">
           <td colSpan={12} className="px-12 py-3 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin inline mr-2" />
             Loading campaign breakdown...
@@ -676,7 +676,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
 
     if (campaigns.length === 0) {
       return (
-        <tr key={`${objKey}::empty`} className="border-l-4 border-l-primary/10">
+        <tr key={`${objKey}::empty`} className="">
           <td colSpan={12} className="px-12 py-2.5 text-xs text-muted-foreground italic">
             No per-campaign breakdown available
           </td>
@@ -706,7 +706,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
           {/* Campaign row */}
           <tr
             key={campKey}
-            className={`border-l-4 border-l-blue-500/20 cursor-pointer hover:bg-muted/15 ${isCampExpanded ? 'bg-muted/10' : ''}`}
+            className={` cursor-pointer hover:bg-muted/15 ${isCampExpanded ? 'bg-muted/10' : ''}`}
             onClick={(e) => { e.stopPropagation(); toggleCampaign(campKey); }}
           >
             <td className="w-8 px-3 py-2 pl-8">
@@ -718,7 +718,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
             </td>
             <td className="px-3 py-2" colSpan={2}>
               <div className="flex items-center gap-2 pl-8">
-                <div className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                <div className="w-1.5 h-1.5 rounded-full bg-chart-5 shrink-0" />
                 <span className="text-xs truncate max-w-[220px]" title={camp.campaignName}>
                   {camp.campaignName}
                 </span>
@@ -745,11 +745,11 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
           {isCampExpanded && creativesForCampaign.map((cr, crIdx) => {
             const m = cr.metrics!;
             return (
-              <tr key={`${campKey}::cr${crIdx}`} className="border-l-4 border-l-purple-500/10" onClick={(e) => e.stopPropagation()}>
+              <tr key={`${campKey}::cr${crIdx}`} className="" onClick={(e) => e.stopPropagation()}>
                 <td className="w-8" />
                 <td className="px-3 py-1.5" colSpan={2}>
                   <div className="flex items-center gap-2 pl-14">
-                    <ImageIcon className="h-3 w-3 text-purple-400 shrink-0" />
+                    <ImageIcon className="h-3 w-3 text-text-2 shrink-0" />
                     <span className="text-[11px] text-muted-foreground truncate max-w-[220px]" title={cr.creativeName}>
                       {cr.creativeName}
                     </span>
@@ -767,7 +767,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
             );
           })}
           {isCampExpanded && creativesForCampaign.length === 0 && (
-            <tr key={`${campKey}::cr-empty`} className="border-l-4 border-l-purple-500/10">
+            <tr key={`${campKey}::cr-empty`} className="">
               <td colSpan={12} className="px-3 py-2 pl-24 text-[11px] text-muted-foreground italic">
                 {loadingCreativeBreakdown
                   ? 'Loading per-creative breakdown for this company…'
@@ -788,8 +788,8 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
         <div className="glass rounded-xl p-5 animate-slide-up">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold flex items-center gap-2">
-              <div className="p-1.5 rounded-md bg-blue-500/10">
-                <Activity className="h-3.5 w-3.5 text-blue-500" />
+              <div className="p-1.5 rounded-md bg-chart-5/10">
+                <Activity className="h-3.5 w-3.5 text-primary" />
               </div>
               LinkedIn Data
             </h3>
@@ -826,7 +826,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
               )}
               {!isLoadingCreatives && creativeData.length > 0 && (
                 <Badge variant="secondary" className="text-[10px]">
-                  <ImageIcon className="h-3 w-3 mr-1 text-purple-500" />
+                  <ImageIcon className="h-3 w-3 mr-1 text-text-2" />
                   {creativeData.length} creatives
                 </Badge>
               )}
@@ -859,8 +859,8 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
         {/* CSV Upload */}
         <div className="glass rounded-xl p-5 animate-slide-up" style={{ animationDelay: '50ms' }}>
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <div className="p-1.5 rounded-md bg-orange-500/10">
-              <FileSpreadsheet className="h-3.5 w-3.5 text-orange-500" />
+            <div className="p-1.5 rounded-md bg-warning/10">
+              <FileSpreadsheet className="h-3.5 w-3.5 text-warning" />
             </div>
             Your Company List
           </h3>
@@ -938,7 +938,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
                 </p>
               </div>
               <div className="text-right">
-                <span className="text-3xl font-bold tracking-tight">{matchRate}%</span>
+                <span className="text-3xl font-semibold tracking-tight">{matchRate}%</span>
                 <p className="text-[11px] text-muted-foreground">match rate</p>
               </div>
             </div>
@@ -1095,7 +1095,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
                                 <>
                                   <tr
                                     key={objKey}
-                                    className={`border-l-4 border-l-primary/25 cursor-pointer hover:bg-muted/20 ${isObjExpanded ? 'bg-muted/10' : ''}`}
+                                    className={` cursor-pointer hover:bg-muted/20 ${isObjExpanded ? 'bg-muted/10' : ''}`}
                                     onClick={(e) => { e.stopPropagation(); toggleObjective(objKey, m.linkedin.entityUrn, obj); }}
                                   >
                                     <td className="w-8 px-3 py-2 pl-5">
@@ -1107,7 +1107,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
                                     </td>
                                     <td className="px-3 py-2" colSpan={2}>
                                       <div className="flex items-center gap-2 pl-2">
-                                        <Badge variant="outline" className="text-[10px] font-normal shrink-0 bg-blue-500/5 border-blue-500/20 text-blue-700 dark:text-blue-400">
+                                        <Badge variant="outline" className="text-[10px] font-normal shrink-0 bg-secondary border-transparent text-text-2">
                                           {fmtObj(obj.objective)}
                                         </Badge>
                                         <span className="text-[11px] text-muted-foreground">
@@ -1141,7 +1141,7 @@ export function CompanyInfluenceMatcher({ accessToken, selectedAccount }: Compan
 
                             {m.objectives.length === 0 && (
                               <tr key={`${companyKey}::no-obj`} onClick={(e) => e.stopPropagation()}>
-                                <td colSpan={12} className="px-8 py-2.5 text-xs text-muted-foreground italic border-l-4 border-l-primary/10">
+                                <td colSpan={12} className="px-8 py-2.5 text-xs text-muted-foreground italic">
                                   {isLoadingObjectiveBreakdowns ? (
                                     <span className="flex items-center gap-2">
                                       <Loader2 className="h-3 w-3 animate-spin" />

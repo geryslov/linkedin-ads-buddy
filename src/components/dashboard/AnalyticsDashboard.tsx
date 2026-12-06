@@ -30,10 +30,10 @@ interface AnalyticsDashboardProps {
 
 // Validated categorical slots (see --chart-N in index.css) — fixed per metric
 const COLORS = {
-  impressions: '#2a78d6',
-  clicks: '#eb6834',
-  spent: '#1baf7a',
-  leads: '#eda100',
+  impressions: 'hsl(var(--chart-1))',
+  clicks: 'hsl(var(--chart-2))',
+  spent: 'hsl(var(--chart-3))',
+  leads: 'hsl(var(--chart-4))',
 };
 
 type VolumeMetric = keyof typeof COLORS;

@@ -13,12 +13,12 @@ import {
 import { CompanyDemographicItem } from '@/hooks/useCompanyDemographic';
 
 // Chart slot 1 (validated categorical palette — see --chart-1 in index.css)
-const PRIMARY = '#2a78d6';
+const PRIMARY = 'hsl(var(--chart-1))';
 
 const ENRICHMENT_COLORS: Record<string, string> = {
-  resolved:   '#22c55e',
-  fallback:   '#f59e0b',
-  unresolved: '#94a3b8',
+  resolved:   'hsl(var(--success))',
+  fallback:   'hsl(var(--warning))',
+  unresolved: 'hsl(var(--compare))',
 };
 
 function SpendTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { fullName: string; spent: number; enrichmentStatus: string } }> }) {
@@ -157,8 +157,8 @@ export function CompanyDemographicCharts({ data }: CompanyDemographicChartsProps
               const coveragePct = Math.round(((enrichmentBarData[0].resolved + enrichmentBarData[0].fallback) / data.length) * 100);
               return (
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                  coveragePct >= 80 ? 'bg-green-500/10 text-green-600' :
-                  coveragePct >= 50 ? 'bg-amber-500/10 text-amber-600' :
+                  coveragePct >= 80 ? 'bg-success/10 text-success' :
+                  coveragePct >= 50 ? 'bg-warning/10 text-warning' :
                   'bg-muted text-muted-foreground'
                 }`}>
                   {coveragePct}% website coverage
@@ -197,7 +197,7 @@ export function CompanyDemographicCharts({ data }: CompanyDemographicChartsProps
                   <span className="h-2 w-2 rounded-full shrink-0" style={{ background: item.color }} />
                   <span className="text-xs text-muted-foreground">{item.label}</span>
                 </div>
-                <p className="text-xl font-bold tabular-nums">{item.count}</p>
+                <p className="text-xl font-semibold tabular-nums">{item.count}</p>
                 <p className="text-xs text-muted-foreground tabular-nums">{item.pct}% of total</p>
               </div>
             ))}

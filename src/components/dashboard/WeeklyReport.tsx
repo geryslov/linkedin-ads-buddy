@@ -182,11 +182,11 @@ function KpiCard({
 }) {
   return (
     <div className="flex flex-col gap-1.5 p-4 rounded-xl border border-border/70 bg-card" style={{ boxShadow: 'var(--shadow-xs)' }}>
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
         <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
         {label}
       </div>
-      <div className="text-xl font-bold tabular-nums text-foreground leading-none">{value}</div>
+      <div className="text-xl font-semibold tabular-nums text-foreground leading-none">{value}</div>
       {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
       <div className="flex items-center gap-1 text-[11px]">
         <span className="text-muted-foreground">WoW</span>
@@ -249,7 +249,7 @@ function DemoChart({ title, data, icon: Icon }: { title: string; data: DemoEntry
     <div className="rounded-xl border border-border/70 bg-card p-4" style={{ boxShadow: 'var(--shadow-xs)' }}>
       <div className="flex items-center gap-2 mb-3">
         <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
-        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{title}</h4>
+        <h4 className="text-[11px] font-medium text-muted-foreground">{title}</h4>
       </div>
       {top10.length === 0 ? (
         <div className="flex items-center justify-center h-24 text-muted-foreground text-xs">No data</div>
@@ -679,7 +679,7 @@ export function WeeklyReport({ accessToken, selectedAccount }: Props) {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h2 className="text-base font-bold text-foreground">
+          <h2 className="text-base font-semibold text-foreground">
             Week of {formatWeekRange(weekRange.thisWeek.start, weekRange.thisWeek.end)}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -982,10 +982,10 @@ export function WeeklyReport({ accessToken, selectedAccount }: Props) {
                   </div>
                 ) : (
                   <div className="rounded-2xl rounded-tl-sm bg-secondary/40 border border-border/40 px-4 py-3.5">
-                    <div className="prose prose-sm dark:prose-invert max-w-none
+                    <div className="prose prose-sm max-w-none
                       [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
-                      [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2
-                      [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5
+                      [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-5 [&_h1]:mb-2
+                      [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-1.5
                       [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1
                       [&_li]:text-[13px] [&_p]:text-[13px] [&_p]:leading-relaxed
                       [&_strong]:text-foreground

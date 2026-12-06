@@ -250,7 +250,7 @@ export function DealInfluence({ accessToken, selectedAccount, matched, unmatched
             ) : (
               <div className="rounded-lg border overflow-x-auto">
                 <div className="min-w-[1080px]">
-                  <div className="grid grid-cols-[220px_1fr_400px] items-end gap-3 px-3 py-2 bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <div className="grid grid-cols-[220px_1fr_400px] items-end gap-3 px-3 py-2 bg-muted/30 text-[11px] text-muted-foreground">
                     <span>Company · deal date</span>
                     <div className="grid" style={{ gridTemplateColumns: `repeat(${BUCKETS.length}, minmax(0, 1fr))` }}>
                       {BUCKETS.map((b) => <span key={b} className={`text-center ${b === 0 ? 'border-l border-foreground/60' : ''}`}>{b % 4 === 0 || b === -1 ? bucketLabel(b) : ''}</span>)}
@@ -338,7 +338,7 @@ export function DealInfluence({ accessToken, selectedAccount, matched, unmatched
             ) : (
               <div className="rounded-lg border overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <thead className="bg-muted/30 text-[11px] text-muted-foreground">
                     <tr>
                       <th className="text-left px-3 py-2">Campaign</th>
                       <th className="text-right px-3 py-2">Deals touched</th>
@@ -407,7 +407,7 @@ export function DealInfluence({ accessToken, selectedAccount, matched, unmatched
               gaps.length === 0 ? <p className="text-xs text-muted-foreground">Every CRM company was reached before its deal.</p> : (
                 <div className="rounded-lg border overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    <thead className="bg-muted/30 text-[11px] text-muted-foreground">
                       <tr><th className="text-left px-3 py-2">Company</th><th className="text-left px-3 py-2">Deal date</th><th className="text-left px-3 py-2">Why it's here</th></tr>
                     </thead>
                     <tbody>
@@ -429,7 +429,7 @@ export function DealInfluence({ accessToken, selectedAccount, matched, unmatched
             ) : (
               <div className="rounded-lg border overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-muted/30 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <thead className="bg-muted/30 text-[11px] text-muted-foreground">
                     <tr>
                       <th className="text-left px-3 py-2">Company</th>
                       <th className="text-left px-3 py-2">Engagement level</th>
@@ -485,7 +485,7 @@ function DealDetail({ d }: { d: DealCompany }) {
       </div>
       {d.preCampaigns.length > 0 ? (
         <table className="w-full max-w-3xl">
-          <thead className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          <thead className="text-[11px] text-muted-foreground">
             <tr><th className="text-left py-1">Campaign before the deal</th><th className="text-right py-1">Impressions</th><th className="text-right py-1">Engagements</th></tr>
           </thead>
           <tbody className="tabular-nums">

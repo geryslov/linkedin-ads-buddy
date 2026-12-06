@@ -63,7 +63,7 @@ function DeltaBadge({ delta }: { delta: { absolute: number; pct: number | null; 
   if (!delta || delta.pct == null) return null;
   return (
     <span className={cn(
-      'inline-flex items-center gap-0.5 text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-md',
+      'inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md',
       delta.isBetter ? 'text-success bg-success/10' : 'text-destructive bg-destructive/10',
     )}>
       {delta.isBetter ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
@@ -94,10 +94,10 @@ function ScorecardCard({ item }: { item: ScorecardItem }) {
       <div className={cn('h-1 w-full', cfg.bar, item.flag === 'N/A' ? 'opacity-30' : 'opacity-60')} />
       <div className="px-4 py-3.5">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{item.label}</span>
+          <span className="text-[11px] font-medium text-muted-foreground">{item.label}</span>
           <BenchBadge flag={item.flag === 'N/A' ? null : item.flag} />
         </div>
-        <p className={cn('text-2xl font-bold tabular-nums', cfg.color)}>
+        <p className={cn('text-2xl font-semibold tabular-nums', cfg.color)}>
           {item.currentValue != null ? isCpl ? '$' + Math.round(item.currentValue) : fmtPct(item.currentValue) : '—'}
         </p>
         <div className="mt-3">
@@ -125,11 +125,11 @@ function PodRow({ node, headlineKey }: { node: SegmentNode; headlineKey: string 
       <span className="text-[13px] font-medium flex-1 min-w-0 truncate">{node.label}</span>
       <div className="flex items-center gap-4 shrink-0 tabular-nums">
         <div className="text-right">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">{node.headline.name}</div>
-          <div className="text-sm font-bold">{fmtMetricVal(headlineKey, node.headline.value)}</div>
+          <div className="text-[11px] font-medium text-muted-foreground/60">{node.headline.name}</div>
+          <div className="text-sm font-semibold">{fmtMetricVal(headlineKey, node.headline.value)}</div>
         </div>
         <div className="text-right">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">Spend</div>
+          <div className="text-[11px] font-medium text-muted-foreground/60">Spend</div>
           <div className="text-sm text-muted-foreground">{money(node.metrics.spend)}</div>
         </div>
         {node.benchmarkFlag && <BenchBadge flag={node.benchmarkFlag} />}
@@ -159,7 +159,7 @@ function ActivityCard({ node, rank, isBest, showBaseline }: { node: SegmentNode;
     >
       <div className="p-4">
         <div className="flex items-center gap-3">
-          <span className={cn('text-[11px] tabular-nums w-5 font-mono', isBest ? 'text-primary font-bold' : 'text-muted-foreground')}>
+          <span className={cn('text-[11px] tabular-nums w-5 font-mono', isBest ? 'text-primary font-semibold' : 'text-muted-foreground')}>
             {String(rank).padStart(2, '0')}
           </span>
           <span className="text-[15px] font-semibold flex-1 truncate">
@@ -175,15 +175,15 @@ function ActivityCard({ node, rank, isBest, showBaseline }: { node: SegmentNode;
         </div>
         <div className="flex items-end gap-5 mt-3 flex-wrap">
           <div>
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">{node.headline.name} · avg</div>
-            <div className="text-xl font-bold tabular-nums">{fmtMetricVal(headlineKey, node.headline.value)}</div>
+            <div className="text-[11px] font-medium text-muted-foreground/60">{node.headline.name} · avg</div>
+            <div className="text-xl font-semibold tabular-nums">{fmtMetricVal(headlineKey, node.headline.value)}</div>
           </div>
           <div>
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">CTR</div>
+            <div className="text-[11px] font-medium text-muted-foreground/60">CTR</div>
             <div className="text-[15px] tabular-nums text-muted-foreground">{fmtPct(node.metrics.ctr)}</div>
           </div>
           <div>
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">Spend</div>
+            <div className="text-[11px] font-medium text-muted-foreground/60">Spend</div>
             <div className="text-[15px] tabular-nums text-muted-foreground">{money(node.metrics.spend)}</div>
           </div>
           <BenchBadge flag={node.benchmarkFlag} />
@@ -192,7 +192,7 @@ function ActivityCard({ node, rank, isBest, showBaseline }: { node: SegmentNode;
       </div>
       {open && flatPods.length > 0 && (
         <div className="px-4 pb-4 pt-3 border-t border-border/40 flex flex-col gap-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-1">
+          <p className="text-[11px] font-medium text-muted-foreground/60 mb-1">
             By audience — {node.headline.lowerIsBetter ? 'lowest' : 'highest'} {node.headline.name} first
           </p>
           {flatPods.map(pod => <PodRow key={pod.key} node={pod} headlineKey={headlineKey} />)}
@@ -207,9 +207,9 @@ function ActivityCard({ node, rank, isBest, showBaseline }: { node: SegmentNode;
 function ObjectiveSection({ node, showBaseline }: { node: SegmentNode; showBaseline: boolean }) {
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <div className="border-l-2 border-border/40 ml-1.5">
+    <div className="border-l border-border ml-1.5">
       <button onClick={() => setCollapsed(!collapsed)}
-        className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg -ml-[2px] border-l-2 border-l-primary bg-secondary/40 hover:bg-secondary/60 transition-colors cursor-pointer">
+        className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg -ml-px bg-secondary/40 hover:bg-secondary/60 transition-colors cursor-pointer">
         <span className="text-[13px] text-muted-foreground">{collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}</span>
         <span className="text-base font-semibold">{node.label}</span>
         <StatusPill tone="info" label={node.headline.name} />
@@ -234,7 +234,7 @@ function BusinessLineCard({ node, showBaseline }: { node: SegmentNode; showBasel
   return (
     <WidgetCard
       noPadding
-      title={<span className="text-lg font-bold">{node.label}</span>}
+      title={<span className="text-lg font-semibold">{node.label}</span>}
       toolbar={<span className="text-base font-semibold text-primary tabular-nums">{money(node.metrics.spend)}</span>}
     >
       <div className="p-4 pt-2 space-y-4">
@@ -260,8 +260,8 @@ function SummaryStrip({ totals }: { totals: { spend: number; impressions: number
         <div key={label} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-card border border-border/70" style={{ boxShadow: 'var(--shadow-xs)' }}>
           <Icon className="h-3.5 w-3.5 text-primary/70 shrink-0" />
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/70 leading-none">{label}</p>
-            <p className="text-sm font-bold tabular-nums mt-0.5 leading-none">{value}</p>
+            <p className="text-[11px] font-medium text-muted-foreground/70 leading-none">{label}</p>
+            <p className="text-sm font-semibold tabular-nums mt-0.5 leading-none">{value}</p>
           </div>
         </div>
       ))}
@@ -302,7 +302,7 @@ function FlatTable({ rows }: { rows: FlatRow[] }) {
                 <button
                   onClick={() => toggleSort(c.key)}
                   className={cn(
-                    'inline-flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground transition-colors uppercase tracking-[0.08em] text-[10px]',
+                    'inline-flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground transition-colors text-[11px]',
                     sortKey === c.key && 'text-primary',
                   )}
                 >

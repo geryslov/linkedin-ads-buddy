@@ -95,7 +95,7 @@ export function AccountMovers({ accessToken, selectedAccount, ready, state }: {
             ].map((k) => (
               <div key={k.label} className="rounded-lg border border-border/70 px-3 py-2">
                 <div className="text-[11px] text-muted-foreground">{k.label}</div>
-                <div className="text-lg font-bold tabular-nums">{typeof k.value === 'number' ? k.value.toLocaleString() : k.value}</div>
+                <div className="text-lg font-semibold tabular-nums">{typeof k.value === 'number' ? k.value.toLocaleString() : k.value}</div>
               </div>
             ))}
           </div>

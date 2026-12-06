@@ -1,7 +1,8 @@
+import pipelightLogo from "@/assets/pipelight-logo.png";
 import { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLinkedInAuth } from "@/hooks/useLinkedInAuth";
-import { Loader2, Linkedin } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function Callback() {
   const [searchParams] = useSearchParams();
@@ -43,19 +44,17 @@ export default function Callback() {
   }, [searchParams, exchangeToken, navigate]);
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="min-h-screen flex items-center justify-center">
       <div className="text-center space-y-6">
         <div className="relative inline-flex">
-          <div className="p-4 rounded-2xl gradient-primary glow-primary">
-            <Linkedin className="h-12 w-12 text-primary-foreground" />
-          </div>
-          <div className="absolute -bottom-1 -right-1 p-2 rounded-full bg-background">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          <img src={pipelightLogo} alt="Pipelight" className="h-16 w-16" />
+          <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-card border border-border">
+            <Loader2 className="h-4 w-4 animate-spin text-foreground" />
           </div>
         </div>
         <div>
           <h2 className="text-xl font-semibold mb-2">Connecting to LinkedIn</h2>
-          <p className="text-muted-foreground">Please wait while we complete the authentication...</p>
+          <p className="text-muted-foreground">Finishing sign-in</p>
         </div>
       </div>
     </div>

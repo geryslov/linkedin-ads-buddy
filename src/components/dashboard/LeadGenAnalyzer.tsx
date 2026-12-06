@@ -47,9 +47,9 @@ function ctaLabel(cta: string) {
 }
 
 function ctaColor(cta: string): string {
-  if (['DOWNLOAD','GET_QUOTE','REQUEST_DEMO'].includes(cta)) return 'bg-blue-500/10 text-blue-600 border-blue-500/20';
+  if (['DOWNLOAD','GET_QUOTE','REQUEST_DEMO'].includes(cta)) return 'bg-peach text-primary border-transparent';
   if (['SIGN_UP','REGISTER','APPLY_NOW','JOIN_NOW'].includes(cta)) return 'bg-success/10 text-success border-success/20';
-  if (['SUBSCRIBE','LEARN_MORE'].includes(cta)) return 'bg-violet-500/10 text-violet-600 border-violet-500/20';
+  if (['SUBSCRIBE','LEARN_MORE'].includes(cta)) return 'bg-lime-tint text-ink border-transparent';
   return 'bg-muted text-muted-foreground border-border/60';
 }
 
@@ -94,7 +94,7 @@ function CplTrendChart({ forms }: { forms: LeadGenForm[] }) {
 
   return (
     <div className="border border-border/60 rounded-lg p-4 bg-card">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">CPL: 7d vs 30d by Form</p>
+      <p className="text-xs font-medium text-muted-foreground mb-3">CPL: 7d vs 30d by Form</p>
       <ResponsiveContainer width="100%" height={180}>
         <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border)/0.4)" />
@@ -122,7 +122,7 @@ function AudienceBarChart({ items, label }: { items: Array<{ name: string; leads
   const maxLeads = Math.max(...items.map(i => i.leads), 1);
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">{label}</p>
+      <p className="text-xs font-medium text-muted-foreground mb-2">{label}</p>
       <div className="space-y-2">
         {items.slice(0, 6).map((item, i) => (
           <div key={i} className="flex items-center gap-2 text-xs">
@@ -157,7 +157,7 @@ function FormCard({ form }: { form: LeadGenForm }) {
   return (
     <div className={cn(
       'border rounded-xl bg-card shadow-sm overflow-hidden',
-      isFatigued ? 'border-red-500/25' : isImproving ? 'border-green-500/25' : 'border-border/60'
+      isFatigued ? 'border-destructive/25' : isImproving ? 'border-success/25' : 'border-border/60'
     )}>
       {/* Header */}
       <div className="px-4 pt-4 pb-3">
@@ -213,8 +213,8 @@ function FormCard({ form }: { form: LeadGenForm }) {
             { label: 'Fill Rate', value: `${form.metrics.lgfRate.toFixed(0)}%` },
           ].map(({ label, value, trend, invertTrend }) => (
             <div key={label} className="bg-muted/20 rounded-lg px-2 py-2">
-              <p className="text-[9px] uppercase tracking-wider text-muted-foreground/70 font-semibold">{label}</p>
-              <p className="text-sm font-bold tabular-nums mt-0.5">{value}</p>
+              <p className="text-[11px] text-muted-foreground/70 font-medium">{label}</p>
+              <p className="text-sm font-semibold tabular-nums mt-0.5">{value}</p>
               {trend !== undefined && Math.abs(trend) >= 1 && (
                 <div className="flex justify-center mt-0.5">
                   <TrendBadge value={trend} invert={invertTrend} />
@@ -394,8 +394,8 @@ export function LeadGenAnalyzer({ accessToken, selectedAccount }: LeadGenAnalyze
                 <Icon className="h-3.5 w-3.5 text-primary" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground leading-none">{label}</p>
-                <p className="text-lg font-bold tabular-nums mt-1 leading-none">{value}</p>
+                <p className="text-[11px] font-medium text-muted-foreground leading-none">{label}</p>
+                <p className="text-lg font-semibold tabular-nums mt-1 leading-none">{value}</p>
                 {sub && <p className="text-[10px] text-muted-foreground mt-1">{sub}</p>}
               </div>
             </div>
@@ -564,10 +564,10 @@ export function LeadGenAnalyzer({ accessToken, selectedAccount }: LeadGenAnalyze
                     </div>
                   ) : (
                     <div className="rounded-2xl rounded-tl-sm bg-muted/30 border border-border/40 px-4 py-3.5">
-                      <div className="prose prose-sm dark:prose-invert max-w-none
+                      <div className="prose prose-sm max-w-none
                         [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
-                        [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2
-                        [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5
+                        [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-5 [&_h1]:mb-2
+                        [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-1.5
                         [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1
                         [&_li]:text-[13px] [&_p]:text-[13px] [&_p]:leading-relaxed
                         [&_strong]:text-foreground
@@ -630,7 +630,7 @@ export function LeadGenAnalyzer({ accessToken, selectedAccount }: LeadGenAnalyze
         {/* Follow-up pills */}
         {messages.length > 0 && !isLoading && (
           <div className="px-5 py-3 border-t border-border/40 bg-muted/10">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 mb-2">Follow-up</p>
+            <p className="text-[11px] font-medium text-muted-foreground/60 mb-2">Follow-up</p>
             <div className="flex flex-wrap gap-1.5">
               {followUpQuestions.map(q => (
                 <button

@@ -309,7 +309,7 @@ export function BulkCreativeCopy({ accessToken, selectedAccount }: BulkCreativeC
         <div className="rounded-xl border border-border bg-card overflow-hidden">
           <div className="flex items-center gap-4 px-4 py-3 border-b border-border text-sm">
             <span className="font-semibold">Results</span>
-            <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500">
+            <span className="flex items-center gap-1.5 text-success ">
               <CheckCircle2 className="h-4 w-4" /> {summary.succeeded} created
             </span>
             {summary.failed > 0 && (
@@ -338,11 +338,11 @@ export function BulkCreativeCopy({ accessToken, selectedAccount }: BulkCreativeC
                     </td>
                     <td className="px-4 py-2">
                       {r.ok ? (
-                        <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500">
+                        <span className="flex items-center gap-1.5 text-success ">
                           <CheckCircle2 className="h-3.5 w-3.5" /> Created
                           {r.formApplied && <span className="text-muted-foreground">· form set</span>}
                           {r.isLeadGen && !r.formApplied && r.message && (
-                            <span className="text-amber-600 dark:text-amber-500" title={r.message}>· form not set</span>
+                            <span className="text-warning " title={r.message}>· form not set</span>
                           )}
                         </span>
                       ) : (
@@ -370,7 +370,7 @@ export function BulkCreativeCopy({ accessToken, selectedAccount }: BulkCreativeC
             <span className="font-semibold">{selectedCampaigns.size}</span>
             <span className="text-muted-foreground">campaigns</span>
             <span className="ml-2 flex items-baseline gap-1.5 border-l border-border pl-3">
-              <span className="text-base font-bold text-primary">{totalCopies}</span>
+              <span className="text-base font-semibold text-primary">{totalCopies}</span>
               <span className="text-muted-foreground">new drafts</span>
             </span>
           </div>
@@ -408,13 +408,13 @@ export function BulkCreativeCopy({ accessToken, selectedAccount }: BulkCreativeC
                         <strong>{selectedCampaigns.size}</strong> campaign(s), set to{' '}
                         <strong>{intendedStatus === 'ACTIVE' ? 'Active' : 'Draft'}</strong>.
                         {intendedStatus === 'ACTIVE' && (
-                          <span className="text-amber-600 dark:text-amber-500">
+                          <span className="text-warning ">
                             {' '}Active ads can begin serving and spending immediately.
                           </span>
                         )}
                       </p>
                       {intendedStatus === 'ACTIVE' && (
-                        <p className="flex items-start gap-1.5 text-amber-600 dark:text-amber-500">
+                        <p className="flex items-start gap-1.5 text-warning ">
                           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                           Prefer Draft if you want to review before they go live.
                         </p>
@@ -478,7 +478,7 @@ function SelectionPanel({
     <div className="rounded-xl border border-border bg-card flex flex-col overflow-hidden">
       <div className="px-4 pt-3.5 pb-3 border-b border-border">
         <div className="flex items-center gap-2.5">
-          <span className="grid h-5 w-5 place-items-center rounded-md bg-primary/10 text-[11px] font-bold text-primary">
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-primary/10 text-[11px] font-semibold text-primary">
             {step}
           </span>
           <h3 className="text-sm font-semibold">{title}</h3>
@@ -550,9 +550,9 @@ function StatusDot({ status }: { status: string }) {
   const s = (status || '').toUpperCase();
   const color =
     s === 'ACTIVE'
-      ? 'bg-emerald-500'
+      ? 'bg-success'
       : s === 'DRAFT'
-        ? 'bg-amber-500'
+        ? 'bg-warning'
         : s === 'PAUSED'
           ? 'bg-muted-foreground/50'
           : 'bg-muted-foreground/40';

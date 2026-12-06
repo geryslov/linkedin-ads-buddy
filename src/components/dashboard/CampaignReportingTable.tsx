@@ -150,7 +150,7 @@ export function CampaignReportingTable({ data, isLoading }: CampaignReportingTab
     <button
       onClick={() => handleSort(field)}
       className={cn(
-        'inline-flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground transition-colors uppercase tracking-[0.08em] text-[11px]',
+        'inline-flex items-center gap-1 font-semibold text-muted-foreground hover:text-foreground transition-colors text-[11px]',
         align === 'right' && 'flex-row-reverse'
       )}
     >

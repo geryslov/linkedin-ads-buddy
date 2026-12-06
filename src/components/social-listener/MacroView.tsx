@@ -8,14 +8,14 @@ import { PostCard } from './PostCard';
 import type { MacroStats } from '@/types/socialListener';
 
 const PLATFORM_COLORS = {
-  linkedin: '#2a78d6',
-  twitter: '#0EA5E9',
-  instagram: '#EC4899',
+  linkedin: 'hsl(var(--chart-1))',
+  twitter: 'hsl(var(--chart-5))',
+  instagram: 'hsl(var(--chart-6))',
 };
 
-const REACTION_COLORS = ['#2a78d6', '#3B82F6', '#60A5FA', '#93C5FD', '#F97316', '#FB923C'];
+const REACTION_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-1) / 0.75)', 'hsl(var(--chart-1) / 0.5)', 'hsl(var(--chart-1) / 0.3)', 'hsl(var(--chart-2))', 'hsl(var(--chart-2) / 0.6)'];
 
-const CONTENT_COLORS = ['#2a78d6', '#10B981', '#F59E0B', '#8B5CF6'];
+const CONTENT_COLORS = ['hsl(var(--chart-1))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))', 'hsl(var(--chart-7))'];
 
 interface KpiCardProps {
   title: string;
@@ -25,23 +25,23 @@ interface KpiCardProps {
   accent?: string;
 }
 
-function KpiCard({ title, value, sub, icon: Icon, accent = 'text-blue-600' }: KpiCardProps) {
+function KpiCard({ title, value, sub, icon: Icon, accent = 'text-primary' }: KpiCardProps) {
   return (
-    <Card className="border-slate-200 dark:border-slate-700">
+    <Card className="border-border ">
       <CardContent className="pt-4 pb-3">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+            <p className="text-[11px] font-medium text-muted-foreground ">
               {title}
             </p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5 tabular-nums">
+            <p className="text-2xl font-semibold text-foreground mt-0.5 tabular-nums">
               {value}
             </p>
             {sub && (
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">{sub}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{sub}</p>
             )}
           </div>
-          <div className={`p-2 rounded-lg bg-slate-50 dark:bg-slate-800 ${accent}`}>
+          <div className={`p-2 rounded-lg bg-secondary/60 ${accent}`}>
             <Icon className="w-4 h-4" />
           </div>
         </div>
@@ -71,36 +71,36 @@ export function MacroView({ stats }: MacroViewProps) {
           value={stats.totalPosts.toLocaleString()}
           sub={`${stats.totalProfiles} profile${stats.totalProfiles !== 1 ? 's' : ''}`}
           icon={TrendingUp}
-          accent="text-blue-600"
+          accent="text-primary"
         />
         <KpiCard
           title="Total Reactions"
           value={stats.totalReactions.toLocaleString()}
           sub="across all posts"
           icon={Zap}
-          accent="text-orange-500"
+          accent="text-warning"
         />
         <KpiCard
           title="Comments"
           value={stats.totalComments.toLocaleString()}
           sub="total engagement"
           icon={MessageSquare}
-          accent="text-emerald-600"
+          accent="text-success"
         />
         <KpiCard
           title="Avg Engagement"
           value={stats.avgEngagementRate.toLocaleString()}
           sub="per post"
           icon={Star}
-          accent="text-purple-600"
+          accent="text-text-2"
         />
       </div>
 
       {!hasData ? (
-        <Card className="border-slate-200 dark:border-slate-700">
+        <Card className="border-border ">
           <CardContent className="py-16 text-center">
-            <Repeat2 className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <Repeat2 className="w-10 h-10 text-muted-foreground/50 mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground ">
               No posts yet. Add profiles and run a scrape to see analytics.
             </p>
           </CardContent>
@@ -108,9 +108,9 @@ export function MacroView({ stats }: MacroViewProps) {
       ) : (
         <>
           {/* Posts over time */}
-          <Card className="border-slate-200 dark:border-slate-700">
+          <Card className="border-border ">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+              <CardTitle className="text-sm font-semibold text-text-2 ">
                 Posts & Reactions Over Time (30 days)
               </CardTitle>
             </CardHeader>
@@ -119,24 +119,24 @@ export function MacroView({ stats }: MacroViewProps) {
                 <AreaChart data={stats.postsOverTime}>
                   <defs>
                     <linearGradient id="gradPosts" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2a78d6" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#2a78d6" stopOpacity={0} />
+                      <stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0} />
                     </linearGradient>
                     <linearGradient id="gradReactions" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F97316" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#F97316" stopOpacity={0} />
+                      <stop offset="5%" stopColor="hsl(var(--chart-2))" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="hsl(var(--chart-2))" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.5} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} />
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 10, fill: '#94A3B8' }}
+                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                     tickLine={false}
                     axisLine={false}
                     interval={6}
                   />
                   <YAxis
-                    tick={{ fontSize: 10, fill: '#94A3B8' }}
+                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                     tickLine={false}
                     axisLine={false}
                     width={30}
@@ -144,7 +144,7 @@ export function MacroView({ stats }: MacroViewProps) {
                   <Tooltip
                     contentStyle={{
                       fontSize: 11,
-                      border: '1px solid #E2E8F0',
+                      border: '1px solid hsl(var(--border))',
                       borderRadius: 6,
                       boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)',
                     }}
@@ -154,7 +154,7 @@ export function MacroView({ stats }: MacroViewProps) {
                     type="monotone"
                     dataKey="count"
                     name="Posts"
-                    stroke="#2a78d6"
+                    stroke="hsl(var(--chart-1))"
                     fill="url(#gradPosts)"
                     strokeWidth={2}
                     dot={false}
@@ -163,7 +163,7 @@ export function MacroView({ stats }: MacroViewProps) {
                     type="monotone"
                     dataKey="reactions"
                     name="Reactions"
-                    stroke="#F97316"
+                    stroke="hsl(var(--chart-2))"
                     fill="url(#gradReactions)"
                     strokeWidth={2}
                     dot={false}
@@ -176,9 +176,9 @@ export function MacroView({ stats }: MacroViewProps) {
           {/* Row: Reaction breakdown + Platform + Content type */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* Reaction breakdown donut */}
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                <CardTitle className="text-sm font-semibold text-text-2 ">
                   Reaction Breakdown
                 </CardTitle>
               </CardHeader>
@@ -208,7 +208,7 @@ export function MacroView({ stats }: MacroViewProps) {
                   </ResponsiveContainer>
                 ) : (
                   <div className="h-40 flex items-center justify-center">
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-muted-foreground">
                       Enable "Scrape Reactions" to see breakdown
                     </p>
                   </div>
@@ -217,26 +217,26 @@ export function MacroView({ stats }: MacroViewProps) {
             </Card>
 
             {/* Platform breakdown */}
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                <CardTitle className="text-sm font-semibold text-text-2 ">
                   Platform Breakdown
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={160}>
                   <BarChart data={stats.platformBreakdown} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.4} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.4} />
                     <XAxis
                       type="number"
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
+                      tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                     />
                     <YAxis
                       type="category"
                       dataKey="platform"
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                       width={70}
@@ -246,7 +246,7 @@ export function MacroView({ stats }: MacroViewProps) {
                       {stats.platformBreakdown.map((entry, i) => (
                         <Cell
                           key={i}
-                          fill={PLATFORM_COLORS[entry.platform] ?? '#2a78d6'}
+                          fill={PLATFORM_COLORS[entry.platform] ?? 'hsl(var(--chart-1))'}
                         />
                       ))}
                     </Bar>
@@ -256,26 +256,26 @@ export function MacroView({ stats }: MacroViewProps) {
             </Card>
 
             {/* Content type breakdown */}
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                <CardTitle className="text-sm font-semibold text-text-2 ">
                   Content Types
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={160}>
                   <BarChart data={stats.contentTypeBreakdown} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.4} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.4} />
                     <XAxis
                       type="number"
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
+                      tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                     />
                     <YAxis
                       type="category"
                       dataKey="type"
-                      tick={{ fontSize: 10, fill: '#64748B' }}
+                      tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                       width={80}
@@ -294,10 +294,10 @@ export function MacroView({ stats }: MacroViewProps) {
 
           {/* Most active profile */}
           {stats.mostActiveProfile && (
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-blue-500" />
+                <CardTitle className="text-sm font-semibold text-text-2 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary" />
                   Most Active Profile
                 </CardTitle>
               </CardHeader>
@@ -311,10 +311,10 @@ export function MacroView({ stats }: MacroViewProps) {
                     { label: 'Posts/Week', value: stats.mostActiveProfile.postsPerWeek },
                   ].map(({ label, value }) => (
                     <div key={label} className="text-center">
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wide">
+                      <p className="text-[11px] text-muted-foreground ">
                         {label}
                       </p>
-                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5 tabular-nums">
+                      <p className="text-sm font-semibold text-foreground mt-0.5 tabular-nums">
                         {value}
                       </p>
                     </div>
@@ -326,10 +326,10 @@ export function MacroView({ stats }: MacroViewProps) {
 
           {/* Top post */}
           {stats.topPost && (
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Star className="w-4 h-4 text-orange-400" />
+                <CardTitle className="text-sm font-semibold text-text-2 flex items-center gap-2">
+                  <Star className="w-4 h-4 text-warning" />
                   Top Performing Post
                 </CardTitle>
               </CardHeader>

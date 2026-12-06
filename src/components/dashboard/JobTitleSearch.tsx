@@ -173,7 +173,7 @@ export function JobTitleSearch({ accessToken, selectedAccount }: JobTitleSearchP
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium truncate">{title.name}</span>
                         {title.isSuperTitle ? (
-                          <Badge variant="secondary" className="flex items-center gap-1 bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+                          <Badge variant="secondary" className="flex items-center gap-1 bg-secondary text-text-2 ">
                             <Crown className="h-3 w-3" />
                             Super Title
                           </Badge>
@@ -184,7 +184,7 @@ export function JobTitleSearch({ accessToken, selectedAccount }: JobTitleSearchP
                           </Badge>
                         )}
                         {title.targetable && (
-                          <Badge variant="default" className="flex items-center gap-1 bg-green-600 hover:bg-green-700">
+                          <Badge variant="default" className="flex items-center gap-1 bg-success hover:bg-success">
                             <CheckCircle2 className="h-3 w-3" />
                             Targetable
                           </Badge>
@@ -195,7 +195,7 @@ export function JobTitleSearch({ accessToken, selectedAccount }: JobTitleSearchP
                       </div>
                       {title.parentSuperTitle && title.parentSuperTitle.name && (
                         <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                          <Crown className="h-3 w-3 text-purple-500" />
+                          <Crown className="h-3 w-3 text-text-2" />
                           <span>Parent: <span className="font-medium text-foreground">{title.parentSuperTitle.name}</span></span>
                         </div>
                       )}

@@ -311,8 +311,8 @@ export function BudgetPacingDashboard({ accessToken, selectedAccount }: BudgetPa
               const pct = c.budget > 0 ? (c.spent / c.budget) * 100 : 0;
               return (
                 <div key={label} className="px-5 py-4 space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-                  <p className="text-xl font-bold tabular-nums">{formatCurrency(c.spent)}</p>
+                  <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+                  <p className="text-xl font-semibold tabular-nums">{formatCurrency(c.spent)}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     of {formatCurrency(c.budget)} {c.budget > 0 ? `· ${pct.toFixed(0)}%` : ''}
                   </p>
@@ -330,8 +330,8 @@ export function BudgetPacingDashboard({ accessToken, selectedAccount }: BudgetPa
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-x divide-y lg:divide-y-0 divide-border/60">
           {metrics.map((m) => (
             <div key={m.label} className="px-5 py-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{m.label}</p>
-              <p className="text-xl font-bold tabular-nums mt-1">{m.value}</p>
+              <p className="text-[11px] font-medium text-muted-foreground">{m.label}</p>
+              <p className="text-xl font-semibold tabular-nums mt-1">{m.value}</p>
             </div>
           ))}
         </div>

@@ -1,18 +1,24 @@
 import { useState } from 'react';
-import { ExternalLink, MessageSquare, Repeat2, ThumbsUp, Image, Video, FileText, Link2, ChevronDown, ChevronUp, Users } from 'lucide-react';
+import { ExternalLink, MessageSquare, Repeat2, ThumbsUp, PartyPopper, HandHeart, Heart, Lightbulb, Laugh, Image, Video, FileText, Link2, ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { SocialPost } from '@/types/socialListener';
 
-const REACTION_EMOJIS: Record<string, string> = {
-  LIKE: '👍',
-  PRAISE: '👏',
-  APPRECIATION: '🙏',
-  EMPATHY: '❤️',
-  INTEREST: '🔥',
-  ENTERTAINMENT: '😂',
+/* LinkedIn's reaction types as line icons (Like, Celebrate, Support, Love, Insightful, Funny) */
+const REACTION_ICONS: Record<string, React.ElementType> = {
+  LIKE: ThumbsUp,
+  PRAISE: PartyPopper,
+  APPRECIATION: HandHeart,
+  EMPATHY: Heart,
+  INTEREST: Lightbulb,
+  ENTERTAINMENT: Laugh,
 };
+
+function ReactionIcon({ type, className = 'h-3 w-3' }: { type: string; className?: string }) {
+  const Icon = REACTION_ICONS[type] ?? ThumbsUp;
+  return <Icon className={className} strokeWidth={1.75} />;
+}
 
 const MEDIA_ICONS: Record<string, React.ElementType> = {
   image: Image,
@@ -32,7 +38,7 @@ export function PostCard({ post, compact }: PostCardProps) {
   const reactors = post.reactors ?? [];
 
   return (
-    <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-300 dark:hover:border-blue-600 transition-colors group">
+    <div className="p-3 rounded-lg border border-border bg-card hover:border-border transition-colors group">
       {/* Header */}
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -43,15 +49,15 @@ export function PostCard({ post, compact }: PostCardProps) {
               className="w-7 h-7 rounded-full object-cover shrink-0"
             />
           ) : (
-            <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-[10px] font-bold text-blue-700 dark:text-blue-300 shrink-0">
+            <div className="w-7 h-7 rounded-full bg-secondary flex items-center justify-center text-[10px] font-semibold text-text-2 shrink-0">
               {post.author.name.charAt(0).toUpperCase()}
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+            <p className="text-xs font-semibold text-foreground truncate">
               {post.author.name}
             </p>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">
+            <p className="text-[10px] text-muted-foreground ">
               {formatDistanceToNow(parseISO(post.postedAt), { addSuffix: true })}
             </p>
           </div>
@@ -64,7 +70,7 @@ export function PostCard({ post, compact }: PostCardProps) {
             <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4">Quote</Badge>
           )}
           {MediaIcon && (
-            <span className="text-slate-400">
+            <span className="text-muted-foreground">
               <MediaIcon className="w-3.5 h-3.5" />
             </span>
           )}
@@ -72,7 +78,7 @@ export function PostCard({ post, compact }: PostCardProps) {
             href={post.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-slate-400 hover:text-blue-500 transition-colors cursor-pointer"
+            className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
             aria-label="Open post"
           >
             <ExternalLink className="w-3.5 h-3.5" />
@@ -82,22 +88,22 @@ export function PostCard({ post, compact }: PostCardProps) {
 
       {/* Text */}
       {post.text && (
-        <p className={`text-xs text-slate-700 dark:text-slate-300 leading-relaxed ${compact ? 'line-clamp-2' : 'line-clamp-4'}`}>
+        <p className={`text-xs text-text-2 leading-relaxed ${compact ? 'line-clamp-2' : 'line-clamp-4'}`}>
           {post.text}
         </p>
       )}
 
       {/* Engagement */}
-      <div className="flex items-center gap-3 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+      <div className="flex items-center gap-3 mt-2 pt-2 border-t border-border ">
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground ">
           <ThumbsUp className="w-3 h-3" />
           {post.totalReactions.toLocaleString()}
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground ">
           <MessageSquare className="w-3 h-3" />
           {post.comments.toLocaleString()}
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground ">
           <Repeat2 className="w-3 h-3" />
           {post.reposts.toLocaleString()}
         </span>
@@ -112,10 +118,10 @@ export function PostCard({ post, compact }: PostCardProps) {
               .map(([k, v]) => (
                 <span
                   key={k}
-                  className="text-[10px] text-slate-500"
+                  className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
                   title={`${k}: ${v}`}
                 >
-                  {REACTION_EMOJIS[k] ?? '👍'} {(v ?? 0) > 99 ? '99+' : v}
+                  <ReactionIcon type={k} /> {(v ?? 0) > 99 ? '99+' : v}
                 </span>
               ))}
           </div>
@@ -125,7 +131,7 @@ export function PostCard({ post, compact }: PostCardProps) {
         {reactors.length > 0 && (
           <button
             onClick={() => setShowReactors(!showReactors)}
-            className="ml-auto flex items-center gap-1 text-[10px] text-blue-500 hover:text-blue-600 transition-colors"
+            className="ml-auto flex items-center gap-1 text-[10px] text-primary hover:text-primary transition-colors"
           >
             <Users className="w-3 h-3" />
             {reactors.length} reactor{reactors.length !== 1 ? 's' : ''}
@@ -136,8 +142,8 @@ export function PostCard({ post, compact }: PostCardProps) {
 
       {/* Reactor profiles panel */}
       {showReactors && reactors.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">
+        <div className="mt-2 pt-2 border-t border-border ">
+          <p className="text-[11px] font-medium text-muted-foreground mb-2">
             People who reacted
           </p>
           <ScrollArea className={reactors.length > 6 ? 'h-48' : ''}>
@@ -145,7 +151,7 @@ export function PostCard({ post, compact }: PostCardProps) {
               {reactors.map((reactor) => (
                 <div
                   key={reactor.id + reactor.reactionType}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-secondary/60 hover:bg-secondary transition-colors"
                 >
                   {reactor.pictureUrl ? (
                     <img
@@ -154,7 +160,7 @@ export function PostCard({ post, compact }: PostCardProps) {
                       className="w-6 h-6 rounded-full object-cover shrink-0"
                     />
                   ) : (
-                    <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-[9px] font-bold text-blue-700 dark:text-blue-300 shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[9px] font-semibold text-text-2 shrink-0">
                       {reactor.name.charAt(0).toUpperCase()}
                     </div>
                   )}
@@ -164,23 +170,23 @@ export function PostCard({ post, compact }: PostCardProps) {
                         href={reactor.linkedinUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 truncate block"
+                        className="text-[11px] font-medium text-text-2 hover:text-primary truncate block"
                       >
                         {reactor.name}
                       </a>
                     ) : (
-                      <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">
+                      <p className="text-[11px] font-medium text-text-2 truncate">
                         {reactor.name}
                       </p>
                     )}
                     {reactor.position && (
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                      <p className="text-[10px] text-muted-foreground truncate">
                         {reactor.position}
                       </p>
                     )}
                   </div>
-                  <span className="text-sm shrink-0" title={reactor.reactionType}>
-                    {REACTION_EMOJIS[reactor.reactionType] ?? '👍'}
+                  <span className="shrink-0 text-muted-foreground" title={reactor.reactionType}>
+                    <ReactionIcon type={reactor.reactionType} className="h-3.5 w-3.5" />
                   </span>
                 </div>
               ))}

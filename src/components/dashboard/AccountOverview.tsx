@@ -270,12 +270,12 @@ function Benchmark({ value, bench }: { value: number | null; bench: number }) {
   );
 }
 
-function Delta({ value, lowerIsBetter, label }: { value: number | null; lowerIsBetter?: boolean; label: string }) {
-  if (value === null || !isFinite(value)) return <span className="text-xs text-muted-foreground">No prior data</span>;
+function Delta({ value, lowerIsBetter, label, onInk }: { value: number | null; lowerIsBetter?: boolean; label: string; onInk?: boolean }) {
+  if (value === null || !isFinite(value)) return <span className={cn("text-xs", onInk ? "text-white/60" : "text-muted-foreground")}>No prior data</span>;
   const good = lowerIsBetter ? value < 0 : value > 0;
   return (
-    <span className="text-xs text-muted-foreground tabular-nums">
-      <span className={cn("font-medium", Math.abs(value) < 1 ? "" : good ? "text-success" : "text-destructive")}>
+    <span className={cn("text-xs tabular-nums", onInk ? "text-white/60" : "text-muted-foreground")}>
+      <span className={cn("font-medium", Math.abs(value) < 1 ? "" : onInk ? (good ? "text-lime" : "text-[#ff8a5c]") : good ? "text-success" : "text-destructive")}>
         {value > 0 ? "+" : ""}
         {value.toFixed(0)}%
       </span>{" "}
@@ -718,6 +718,9 @@ export function AccountOverview({
     requestAnimationFrame(() => document.getElementById(`campaign-row-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
 
+  // The one standout number: the main activity's result if there is one, else clicks.
+  const heroKpi = kpis.length > 4 ? 4 : 2;
+
   // Chart metrics this account can sensibly show: its results, then the delivery basics.
   const chartMetrics = CHART_METRICS.filter((m) => m.available(total, vOk));
   const defaultMetric = PRIMARY_METRIC[primary] && chartMetrics.some((m) => m.key === PRIMARY_METRIC[primary]) ? PRIMARY_METRIC[primary] : "clicks";
@@ -732,7 +735,7 @@ export function AccountOverview({
           <p className="text-xs text-muted-foreground tabular-nums">
             {data.period.start} → {data.period.end} · compared with {data.previousPeriod.start} → {data.previousPeriod.end}
           </p>
-          <p className="font-display text-xl text-foreground mt-1 leading-snug">{headline}</p>
+          <p className="font-display text-[22px] font-semibold tracking-[-0.02em] text-foreground mt-1.5 leading-snug max-w-[60ch]">{headline}</p>
         </div>
         <SegmentedControl<Period>
           size="sm"
@@ -747,21 +750,22 @@ export function AccountOverview({
         />
       </div>
 
-      {/* KPI strip */}
-      <WidgetCard noPadding className={cn(loading && "opacity-60 transition-opacity")}>
-        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-px bg-border/60">
-          {kpis.map((k) => (
-            <div key={k.label} className="bg-card px-5 py-4 space-y-1">
-              <p className="text-xs text-muted-foreground">{k.label}</p>
-              <p className="text-xl font-semibold tabular-nums">{k.value}</p>
-              {k.sub}
-              <div>
-                <Delta value={k.delta} lowerIsBetter={k.lowerIsBetter} label={prevLabel} />
+      {/* KPI strip: the main activity's result is the one ink tile */}
+      <div className={cn("grid grid-cols-2 md:grid-cols-4 xl:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3", loading && "opacity-60 transition-opacity")}>
+          {kpis.map((k, i) => {
+            const ink = i === heroKpi;
+            return (
+              <div key={k.label} className={cn("rounded-2xl px-5 py-4 space-y-1.5", ink ? "ink-tile" : "bg-card border border-border shadow-sm")}>
+                <p className={cn("text-xs font-medium", ink ? "text-white/70" : "text-muted-foreground")}>{k.label}</p>
+                <p className={cn("font-display text-[26px] font-semibold tracking-[-0.02em] leading-none tabular-nums", ink && "text-lime")}>{k.value}</p>
+                {k.sub && <div className={cn(ink && "[&_*]:!text-white/70")}>{k.sub}</div>}
+                <div>
+                  <Delta value={k.delta} lowerIsBetter={k.lowerIsBetter} label={prevLabel} onInk={ink} />
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </WidgetCard>
+            );
+          })}
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
@@ -771,7 +775,7 @@ export function AccountOverview({
       {/* Summary by activity — one card per kind of spend, with the results it is bought for */}
       {programs.length > 0 && (
         <section className="space-y-3">
-        <h3 className="text-sm font-bold text-foreground">By activity</h3>
+        <h3 className="font-display text-[17px] font-semibold text-foreground">By activity</h3>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {programs.map((p) => (
             <ProgramCard key={p.kind} p={p} spend={spend} vOk={vOk} money={money} />
@@ -1149,7 +1153,7 @@ function TrendChart({
         <div className="flex items-center gap-3">
           <ChartLegend
             items={[
-              { label: metric.label, color: "hsl(var(--primary))" },
+              { label: metric.label, color: "hsl(var(--brand))" },
               ...(metric.cost ? [{ label: metric.cost[0], color: "hsl(var(--muted-foreground))" }] : []),
             ]}
           />
@@ -1184,7 +1188,7 @@ function TrendChart({
                 contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
                 formatter={(v: number, name: string) => (name === "cost" ? [money(v, true), metric.cost?.[0] ?? ""] : [fmt(v), metric.label])}
               />
-              <Bar yAxisId="r" dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
+              <Bar yAxisId="r" dataKey="value" fill="hsl(var(--brand))" radius={[4, 4, 0, 0]} maxBarSize={36} />
               {metric.cost && (
                 <Line yAxisId="c" dataKey="cost" stroke="hsl(var(--muted-foreground))" strokeWidth={1.5} dot={false} connectNulls type="monotone" />
               )}
@@ -1942,7 +1946,7 @@ function BarList({ rows, metric, share }: { rows: DemoRow[]; metric: "impression
             </span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
-            <div className="h-full rounded-full bg-primary/70" style={{ width: `${(r[metric] / max) * 100}%` }} />
+            <div className="h-full rounded-full bg-brand/85" style={{ width: `${(r[metric] / max) * 100}%` }} />
           </div>
         </li>
       ))}

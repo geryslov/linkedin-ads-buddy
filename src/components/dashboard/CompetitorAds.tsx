@@ -81,7 +81,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <WidgetCard>
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="text-2xl font-bold text-foreground tabular-nums mt-1">{value}</p>
+      <p className="text-2xl font-semibold text-foreground tabular-nums mt-1">{value}</p>
       {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
     </WidgetCard>
   );

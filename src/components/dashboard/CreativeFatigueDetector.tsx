@@ -125,7 +125,7 @@ function CreativeRow({ creative, objectiveFilter }: CreativeRowProps) {
               {/* Signals */}
               {creative.signals.length > 0 && (
                 <div>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground mb-2">Fatigue Signals</h4>
+                  <h4 className="text-[11px] font-medium text-muted-foreground mb-2">Fatigue Signals</h4>
                   <ul className="space-y-1">
                     {creative.signals.map((signal, i) => (
                       <li key={i} className="text-sm text-muted-foreground flex items-center gap-2">
@@ -145,7 +145,7 @@ function CreativeRow({ creative, objectiveFilter }: CreativeRowProps) {
               {/* Trend Chart - show CPL for lead gen, CTR for engagement */}
               {creative.dailyData.length > 0 && (
                 <div>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground mb-2">{chartLabel} Trend (Last 30 Days)</h4>
+                  <h4 className="text-[11px] font-medium text-muted-foreground mb-2">{chartLabel} Trend (Last 30 Days)</h4>
                   <ResponsiveContainer width="100%" height={150}>
                     <LineChart data={creative.dailyData}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.4} />
@@ -280,8 +280,8 @@ export function CreativeFatigueDetector({ accessToken, selectedAccount }: Creati
             style={{ boxShadow: 'var(--shadow-xs)' }}
           >
             <span className={cn('absolute left-0 top-0 bottom-0 w-1', bar)} />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-            <p className={cn('text-2xl font-bold tabular-nums mt-1 leading-none', accent)}>{value}</p>
+            <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+            <p className={cn('text-2xl font-semibold tabular-nums mt-1 leading-none', accent)}>{value}</p>
           </div>
         ))}
       </div>
@@ -372,7 +372,7 @@ export function CreativeFatigueDetector({ accessToken, selectedAccount }: Creati
 
         {/* Detection thresholds footer */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 border-t border-border/60 bg-secondary/20 text-xs text-muted-foreground">
-          <span className="font-semibold uppercase tracking-[0.08em] text-[10px]">Detection thresholds</span>
+          <span className="font-medium text-[11px]">Detection thresholds</span>
           <span>CTR decline <span className="font-medium text-foreground tabular-nums">{data?.thresholds?.ctrDeclineThreshold || 20}%</span></span>
           <span>CPL increase <span className="font-medium text-foreground tabular-nums">{data?.thresholds?.cplIncreaseThreshold || 30}%</span></span>
           <span>Min impressions <span className="font-medium text-foreground tabular-nums">{data?.thresholds?.minImpressions?.toLocaleString() || '1,000'}</span></span>

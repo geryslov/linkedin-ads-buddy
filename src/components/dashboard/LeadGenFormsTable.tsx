@@ -53,13 +53,13 @@ function MetricPill({ label, value, accent }: { label: string; value: string; ac
         accent ? 'bg-primary/[0.06] border-primary/15' : 'bg-secondary/60 border-border/60'
       }`}
     >
-      <span className={`text-base font-bold tabular-nums ${accent ? 'text-primary' : 'text-foreground'}`}>{value}</span>
-      <span className="text-[10px] uppercase tracking-[0.08em] text-muted-foreground font-semibold mt-0.5">{label}</span>
+      <span className={`text-base font-semibold tabular-nums ${accent ? 'text-primary' : 'text-foreground'}`}>{value}</span>
+      <span className="text-[11px] text-muted-foreground font-medium mt-0.5">{label}</span>
     </div>
   );
 }
 
-const SUB_TH = 'h-8 px-2 text-right align-middle text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground whitespace-nowrap';
+const SUB_TH = 'h-8 px-2 text-right align-middle text-[11px] font-semibold text-muted-foreground whitespace-nowrap';
 
 function AggregatedCreativeRow({ agg }: { agg: AggregatedCreative }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -157,7 +157,7 @@ function CreativesSubTable({ creatives }: { creatives: LeadGenFormCreative[] }) 
   }, [creatives]);
 
   return (
-    <div className="border-l-2 border-primary/20 ml-4 bg-secondary/20 py-3 px-5">
+    <div className="ml-4 rounded-xl bg-secondary/50 py-3 px-5">
       <p className="text-[11px] font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
         <Activity className="h-3 w-3" />
         {aggregated.length} creative{aggregated.length !== 1 ? 's' : ''} — click to expand
@@ -249,7 +249,7 @@ function FormRow({
         <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(form.impressions)}</TableCell>
         <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(form.clicks)}</TableCell>
         <TableCell className="text-right tabular-nums text-muted-foreground">{formatCurrency(form.spent)}</TableCell>
-        <TableCell className="text-right tabular-nums font-bold text-primary">{formatNumber(form.leads)}</TableCell>
+        <TableCell className="text-right tabular-nums font-semibold text-primary">{formatNumber(form.leads)}</TableCell>
         <TableCell className="text-right tabular-nums text-muted-foreground">{formatNumber(form.formOpens)}</TableCell>
         <TableCell className="text-right tabular-nums text-muted-foreground">{form.ctr.toFixed(2)}%</TableCell>
         <TableCell className="text-right tabular-nums text-muted-foreground">{formatCurrency(form.cpc)}</TableCell>

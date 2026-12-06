@@ -14,9 +14,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['DM Sans', 'system-ui', 'sans-serif'],
-        heading: ['Space Grotesk', 'system-ui', 'sans-serif'],
-        display: ['Bricolage Grotesque', 'Space Grotesk', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        heading: ['Bricolage Grotesque', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['Bricolage Grotesque', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
       boxShadow: {
@@ -25,6 +25,7 @@ export default {
         md: "var(--shadow-md)",
         lg: "var(--shadow-lg)",
         primary: "var(--shadow-primary)",
+        ink: "var(--shadow-ink)",
       },
       colors: {
         border: "hsl(var(--border))",
@@ -72,7 +73,15 @@ export default {
           DEFAULT: "hsl(var(--linkedin))",
           light: "hsl(var(--linkedin-light))",
         },
-        "brand-violet": "hsl(var(--violet))",
+        brand: "hsl(var(--brand))",
+        ink: "hsl(var(--ink))",
+        lime: {
+          DEFAULT: "hsl(var(--lime))",
+          tint: "hsl(var(--lime-tint))",
+        },
+        peach: "hsl(var(--peach))",
+        "text-2": "hsl(var(--text-2))",
+        compare: "hsl(var(--compare))",
         chart: {
           "1": "hsl(var(--chart-1))",
           "2": "hsl(var(--chart-2))",

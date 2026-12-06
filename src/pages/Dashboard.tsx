@@ -261,7 +261,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
       <Sidebar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -283,7 +283,7 @@ export default function Dashboard() {
 
       <main className={cn("transition-all duration-300 min-h-screen", sidebarCollapsed ? "ml-16" : "ml-64")}>
         {/* ── Sticky top header bar ───────────────────────────── */}
-        <header className="sticky top-0 z-20 bg-background/85 backdrop-blur-md border-b border-border/60 px-6 h-14 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-sm border-b border-border px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-1.5 min-w-0 text-[13px]">
             {/* Breadcrumb */}
             {meta.group && (
@@ -329,11 +329,11 @@ export default function Dashboard() {
         <div className="px-6 py-8 max-w-[1440px] mx-auto">
           {/* Page title + subtitle */}
           <div className="mb-8">
-            <h2 className="font-display text-[26px] font-semibold text-foreground leading-tight">
+            <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground leading-tight">
               {meta.title}
             </h2>
             {meta.subtitle && (
-              <p className="text-sm text-muted-foreground mt-1">{meta.subtitle}</p>
+              <p className="text-sm text-text-2 mt-1.5 max-w-[72ch]">{meta.subtitle}</p>
             )}
           </div>
 

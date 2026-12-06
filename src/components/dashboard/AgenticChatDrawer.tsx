@@ -70,7 +70,7 @@ export function AgenticChatDrawer({ accessToken, selectedAccount }: AgenticChatD
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full gradient-primary glow-primary text-primary-foreground hover:scale-105 hover:brightness-110 transition-all duration-200 flex items-center justify-center group"
+        className="fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full bg-ink text-white shadow-ink hover:bg-ink/85 transition-all duration-200 flex items-center justify-center group"
         title="AI Campaign Advisor (⌘J)"
       >
         <Sparkles className="h-5 w-5 group-hover:animate-pulse" />
@@ -158,10 +158,10 @@ export function AgenticChatDrawer({ accessToken, selectedAccount }: AgenticChatD
                 </div>
               ) : (
                 <div className="rounded-2xl rounded-tl-sm bg-muted/30 border border-border/40 px-3.5 py-3">
-                  <div className="prose prose-sm dark:prose-invert max-w-none
+                  <div className="prose prose-sm max-w-none
                     [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
-                    [&_h1]:text-sm [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-1.5
-                    [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-3 [&_h2]:mb-1
+                    [&_h1]:text-sm [&_h1]:font-semibold [&_h1]:mt-4 [&_h1]:mb-1.5
+                    [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1
                     [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1
                     [&_li]:text-[12px] [&_p]:text-[12px] [&_p]:leading-relaxed
                     [&_strong]:text-foreground
@@ -190,7 +190,7 @@ export function AgenticChatDrawer({ accessToken, selectedAccount }: AgenticChatD
                       ? 'bg-primary/5 border-primary/25 text-primary'
                       : evt.status === 'error'
                       ? 'bg-destructive/5 border-destructive/20 text-destructive/70 opacity-60'
-                      : 'bg-green-500/5 border-green-500/20 text-green-600 dark:text-green-400 opacity-70',
+                      : 'bg-success/5 border-success/20 text-success opacity-70',
                   )}
                 >
                   {evt.status === 'running' ? (

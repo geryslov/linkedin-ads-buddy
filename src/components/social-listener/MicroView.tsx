@@ -18,9 +18,9 @@ const PLATFORM_ICONS: Record<SocialPlatform, React.ElementType> = {
 };
 
 const PLATFORM_COLORS: Record<SocialPlatform, string> = {
-  linkedin: '#2a78d6',
-  twitter: '#0EA5E9',
-  instagram: '#EC4899',
+  linkedin: 'hsl(var(--chart-1))',
+  twitter: 'hsl(var(--chart-5))',
+  instagram: 'hsl(var(--chart-6))',
 };
 
 interface MicroViewProps {
@@ -62,17 +62,17 @@ function ProfileCard({
       onClick={onClick}
       className={`w-full text-left p-3 rounded-lg border transition-all cursor-pointer ${
         selected
-          ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
-          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-300 dark:hover:border-blue-700'
+          ? 'border-ink bg-secondary '
+          : 'border-border bg-card hover:border-border '
       }`}
     >
       <div className="flex items-center gap-2 mb-2">
         <Icon className="w-4 h-4 shrink-0" style={{ color: PLATFORM_COLORS[profile.platform] }} />
-        <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+        <span className="text-xs font-semibold text-foreground truncate">
           {stats.displayName}
         </span>
         {selected && (
-          <Badge className="ml-auto text-[9px] h-4 px-1.5 bg-blue-600">Selected</Badge>
+          <Badge className="ml-auto text-[11px] h-5 px-1.5">Selected</Badge>
         )}
       </div>
       <div className="grid grid-cols-3 gap-1">
@@ -82,8 +82,8 @@ function ProfileCard({
           { label: 'Avg Eng.', value: stats.avgEngagement },
         ].map(({ label, value }) => (
           <div key={label} className="text-center">
-            <p className="text-[9px] text-slate-400 dark:text-slate-500 uppercase tracking-wide">{label}</p>
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums">{value}</p>
+            <p className="text-[11px] text-muted-foreground ">{label}</p>
+            <p className="text-xs font-semibold text-text-2 tabular-nums">{value}</p>
           </div>
         ))}
       </div>
@@ -101,9 +101,9 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
 
   if (profiles.length === 0) {
     return (
-      <Card className="border-slate-200 dark:border-slate-700">
+      <Card className="border-border ">
         <CardContent className="py-16 text-center">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-muted-foreground ">
             Add profiles to see per-profile analytics.
           </p>
         </CardContent>
@@ -115,7 +115,7 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Profile selector */}
       <div className="lg:col-span-1 space-y-2">
-        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide px-1">
+        <p className="text-xs font-medium text-muted-foreground px-1">
           Profiles
         </p>
         <div className="space-y-2">
@@ -140,20 +140,20 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
         {selectedProfile && selectedStats ? (
           <>
             {/* Header */}
-            <div className="flex items-center gap-3 p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+            <div className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card ">
               {(() => {
                 const Icon = PLATFORM_ICONS[selectedProfile.platform];
                 return <Icon className="w-5 h-5 shrink-0" style={{ color: PLATFORM_COLORS[selectedProfile.platform] }} />;
               })()}
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                <p className="text-sm font-semibold text-foreground ">
                   {selectedStats.displayName}
                 </p>
                 <a
                   href={selectedProfile.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-blue-500 hover:underline truncate block"
+                  className="text-xs text-primary hover:underline truncate block"
                 >
                   {selectedProfile.url}
                 </a>
@@ -166,17 +166,17 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
                   { icon: MessageSquare, label: 'Comments', value: selectedStats.totalComments.toLocaleString() },
                 ].map(({ icon: Icon, label, value }) => (
                   <div key={label}>
-                    <p className="text-[9px] text-slate-400 dark:text-slate-500 uppercase tracking-wide">{label}</p>
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200 tabular-nums">{value}</p>
+                    <p className="text-[11px] text-muted-foreground ">{label}</p>
+                    <p className="text-sm font-semibold text-foreground tabular-nums">{value}</p>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Timeline chart */}
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                <CardTitle className="text-sm font-semibold text-text-2 ">
                   Activity — Last 30 Days
                 </CardTitle>
               </CardHeader>
@@ -197,17 +197,17 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
                         />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.5} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} />
                     <XAxis
                       dataKey="date"
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
+                      tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                       interval={6}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
+                      tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                       tickLine={false}
                       axisLine={false}
                       width={25}
@@ -229,9 +229,9 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
 
             {/* Engagement per post bar chart */}
             {selectedPosts.length > 0 && (
-              <Card className="border-slate-200 dark:border-slate-700">
+              <Card className="border-border ">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  <CardTitle className="text-sm font-semibold text-text-2 ">
                     Post Engagement (last {Math.min(selectedPosts.length, 15)} posts)
                   </CardTitle>
                 </CardHeader>
@@ -245,23 +245,23 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
                         reposts: p.reposts,
                       }))}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" strokeOpacity={0.4} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.4} />
                       <XAxis
                         dataKey="post"
-                        tick={{ fontSize: 9, fill: '#94A3B8' }}
+                        tick={{ fontSize: 9, fill: 'hsl(var(--muted-foreground))' }}
                         tickLine={false}
                         axisLine={false}
                       />
                       <YAxis
-                        tick={{ fontSize: 10, fill: '#94A3B8' }}
+                        tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                         tickLine={false}
                         axisLine={false}
                         width={30}
                       />
                       <Tooltip contentStyle={{ fontSize: 11, borderRadius: 6 }} />
-                      <Bar dataKey="reactions" name="Reactions" fill="#2a78d6" radius={[2, 2, 0, 0]} />
-                      <Bar dataKey="comments" name="Comments" fill="#10B981" radius={[2, 2, 0, 0]} />
-                      <Bar dataKey="reposts" name="Reposts" fill="#F97316" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="reactions" name="Reactions" fill="hsl(var(--chart-1))" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="comments" name="Comments" fill="hsl(var(--chart-3))" radius={[2, 2, 0, 0]} />
+                      <Bar dataKey="reposts" name="Reposts" fill="hsl(var(--chart-2))" radius={[2, 2, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </CardContent>
@@ -269,10 +269,10 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
             )}
 
             {/* Posts feed */}
-            <Card className="border-slate-200 dark:border-slate-700">
+            <Card className="border-border ">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Repeat2 className="w-4 h-4 text-blue-500" />
+                <CardTitle className="text-sm font-semibold text-text-2 flex items-center gap-2">
+                  <Repeat2 className="w-4 h-4 text-primary" />
                   Posts Feed
                   <Badge variant="secondary" className="ml-auto text-xs">
                     {selectedPosts.length}
@@ -281,7 +281,7 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
               </CardHeader>
               <CardContent>
                 {selectedPosts.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-4 text-center">
+                  <p className="text-xs text-muted-foreground py-4 text-center">
                     No posts scraped for this profile yet.
                   </p>
                 ) : (
@@ -297,7 +297,7 @@ export function MicroView({ profiles, profileStatsList, getPostsForProfile }: Mi
             </Card>
           </>
         ) : (
-          <div className="flex items-center justify-center h-48 text-sm text-slate-400">
+          <div className="flex items-center justify-center h-48 text-sm text-muted-foreground">
             Select a profile to view details
           </div>
         )}

@@ -186,20 +186,20 @@ export function TargetingChangeReport({ rows, campaignName, nameFor, mode, title
         {visible.map((r) => {
           const status = statusOf(r);
           const tone = status === 'updated'
-            ? 'border-emerald-500/30 bg-emerald-500/5'
+            ? 'border-success/30 bg-success/5'
             : status === 'partial' || status === 'skipped'
-              ? 'border-amber-500/30 bg-amber-500/5'
+              ? 'border-warning/30 bg-warning/5'
               : 'border-destructive/30 bg-destructive/5';
           const Icon = status === 'updated' ? CheckCircle2 : status === 'failed' ? AlertCircle : MinusCircle;
           const lines = detailLines(r);
           return (
             <li key={r.campaignId} className={`rounded-md border px-2.5 py-2 text-xs ${tone}`}>
               <div className="flex items-start gap-2">
-                <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${status === 'updated' ? 'text-emerald-500' : status === 'failed' ? 'text-destructive' : 'text-amber-500'}`} />
+                <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${status === 'updated' ? 'text-success' : status === 'failed' ? 'text-destructive' : 'text-warning'}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium break-words">{campaignName(r.campaignId)}</span>
-                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{STATUS_LABEL[status]}</span>
+                    <span className="text-[11px] text-muted-foreground">{STATUS_LABEL[status]}</span>
                   </div>
                   {lines.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-muted-foreground">

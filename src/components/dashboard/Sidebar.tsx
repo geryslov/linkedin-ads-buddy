@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
+import pipelightLogo from "@/assets/pipelight-logo.png";
 import {
   LayoutDashboard,
   Megaphone,
@@ -8,7 +9,6 @@ import {
   BarChart3,
   FileBarChart,
   LogOut,
-  Linkedin,
   Shield,
   Crown,
   Building2,
@@ -55,7 +55,7 @@ interface SidebarProps {
   brand?: { name: string; logoUrl?: string | null } | null;
 }
 
-/* Brand mark: the account's company logo, else the LinkedIn tile. */
+/* Brand mark: the account's company logo, else the Pipelight mark. */
 function BrandMark({ logoUrl, name }: { logoUrl?: string | null; name?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [logoUrl]);
@@ -68,11 +68,7 @@ function BrandMark({ logoUrl, name }: { logoUrl?: string | null; name?: string }
         className="h-8 w-8 rounded-lg border border-sidebar-border bg-card object-contain shrink-0"
       />
     );
-  return (
-    <div className="h-8 w-8 rounded-lg gradient-primary glow-primary flex items-center justify-center shrink-0">
-      <Linkedin className="h-4 w-4 text-primary-foreground" />
-    </div>
-  );
+  return <img src={pipelightLogo} alt="Pipelight" className="h-8 w-8 shrink-0" />;
 }
 
 interface NavItem {
@@ -201,25 +197,28 @@ function NavRow({
       title={collapsed ? label : undefined}
       onClick={onClick}
       className={cn(
-        "relative w-full flex items-center rounded-md h-8 text-[13px] transition-colors duration-150 outline-none",
+        "relative w-full flex items-center rounded-lg h-8 text-[13px] transition-colors duration-150 outline-none",
         "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
         collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
         active
-          ? "bg-primary/[0.08] text-sidebar-primary font-medium"
-          : "text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent",
+          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+          : "text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/70",
         className
       )}
     >
-      {active && !collapsed && (
-        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-sidebar-primary" />
-      )}
       <Icon
         className={cn(
           "h-4 w-4 shrink-0",
-          active ? "text-sidebar-primary" : "text-sidebar-foreground/70"
+          active ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/70"
         )}
       />
       {!collapsed && <span className="truncate">{label}</span>}
+      {active && (
+        <span
+          aria-hidden
+          className={cn("signal-dot", collapsed ? "absolute right-1.5 top-1.5" : "ml-auto")}
+        />
+      )}
     </button>
   );
 }
@@ -276,11 +275,14 @@ export function Sidebar({
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark logoUrl={brand?.logoUrl} name={brand?.name} />
             <div className="min-w-0">
-              <p className="font-bold text-[13px] leading-tight truncate text-foreground" title={brand?.name}>
-                {brand?.name ?? "LinkedIn Ads"}
+              <p
+                className="font-display font-semibold text-[15px] tracking-[-0.02em] leading-tight truncate text-foreground"
+                title={brand?.name}
+              >
+                {brand?.name ?? "Pipelight"}
               </p>
-              <p className="text-[11px] text-muted-foreground leading-tight">
-                {brand ? "LinkedIn Ads" : "Manager"}
+              <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                {brand ? "LinkedIn Ads by Pipelight" : "LinkedIn Ads"}
               </p>
             </div>
           </div>
@@ -298,11 +300,11 @@ export function Sidebar({
           if (visibleItems.length === 0) return null;
 
           return (
-            <div key={group.id} className={groupIdx > 0 ? "mt-3" : ""}>
+            <div key={group.id} className={groupIdx > 0 ? "mt-5" : ""}>
               {hasLabel && !collapsed && (
                 <button
                   onClick={() => toggleGroup(group.id)}
-                  className="w-full flex items-center justify-between px-2.5 py-1 mb-0.5 rounded text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/60 hover:text-muted-foreground transition-colors cursor-pointer select-none"
+                  className="w-full flex items-center justify-between px-2.5 pb-1.5 rounded text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer select-none"
                 >
                   {group.label}
                   <ChevronDown
@@ -315,7 +317,7 @@ export function Sidebar({
               )}
 
               {(!isGroupCollapsed || collapsed) && (
-                <div className="space-y-px">
+                <div className="space-y-0.5">
                   {visibleItems.map((item) => (
                     <NavRow
                       key={item.id}
@@ -334,13 +336,12 @@ export function Sidebar({
 
         {/* Social Listener */}
         {fullAccess && (
-          <div className="mt-3 pt-3 border-t border-sidebar-border">
+          <div className="mt-5 pt-3 border-t border-sidebar-border">
             <NavRow
               icon={Radio}
               label="Social Listener"
               collapsed={collapsed}
               onClick={() => navigate("/social-listener")}
-              className="text-emerald-600 hover:!text-emerald-700 hover:!bg-emerald-50 [&>svg]:text-emerald-600"
             />
           </div>
         )}
@@ -353,7 +354,6 @@ export function Sidebar({
               label="Admin Panel"
               collapsed={collapsed}
               onClick={() => navigate("/admin")}
-              className="text-sidebar-primary hover:text-sidebar-primary [&>svg]:text-sidebar-primary"
             />
           </div>
         )}
@@ -389,7 +389,7 @@ export function Sidebar({
 
         {!collapsed && profileName && (
           <div className="flex items-center gap-2.5 px-2 pt-2 mt-1 border-t border-sidebar-border">
-            <div className="h-7 w-7 rounded-full gradient-primary flex items-center justify-center text-[10px] font-bold text-white shrink-0">
+            <div className="h-7 w-7 rounded-full bg-lime text-ink flex items-center justify-center text-[10px] font-semibold shrink-0">
               {initials}
             </div>
             <div className="min-w-0 py-1.5">

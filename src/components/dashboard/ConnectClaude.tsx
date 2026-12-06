@@ -89,7 +89,7 @@ export function ConnectClaude({ open, onOpenChange, accessToken }: ConnectClaude
           </p>
 
           {!isReady && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 rounded-md bg-amber-50 dark:bg-amber-900/20 px-3 py-2">
+            <p className="text-xs text-warning rounded-md bg-warning/10 px-3 py-2">
               Connect your LinkedIn account first to generate your API key.
             </p>
           )}
@@ -103,7 +103,7 @@ export function ConnectClaude({ open, onOpenChange, accessToken }: ConnectClaude
                 <div className="flex items-center gap-2">
                   <code className="flex-1 bg-muted border border-border rounded px-2 py-1.5 text-[11px] font-mono truncate">{apiKey}</code>
                   <Button size="sm" variant="ghost" className="h-7 px-2 shrink-0" onClick={handleCopyKey}>
-                    {copiedKey ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
                   </Button>
                 </div>
               </div>
@@ -115,7 +115,7 @@ export function ConnectClaude({ open, onOpenChange, accessToken }: ConnectClaude
                   <div className="relative rounded-md border border-border bg-muted/40">
                     <pre className="overflow-x-auto p-3 text-[11px] leading-relaxed text-foreground/80">{configSnippet}</pre>
                     <Button size="sm" variant="ghost" className="absolute right-2 top-2 h-7 gap-1.5 text-xs" onClick={handleCopy}>
-                      {copied ? <><Check className="h-3.5 w-3.5 text-green-500" /> Copied</> : <><Copy className="h-3.5 w-3.5" /> Copy</>}
+                      {copied ? <><Check className="h-3.5 w-3.5 text-success" /> Copied</> : <><Copy className="h-3.5 w-3.5" /> Copy</>}
                     </Button>
                   </div>
                 </div>

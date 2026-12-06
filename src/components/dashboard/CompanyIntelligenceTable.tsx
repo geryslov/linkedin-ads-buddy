@@ -108,7 +108,7 @@ export function CompanyLogo({ name, website }: { name: string; website: string }
     <img
       src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`}
       alt="" loading="lazy" onError={() => setFailed(true)}
-      className="h-5 w-5 shrink-0 rounded bg-white object-contain border border-border/50"
+      className="h-5 w-5 shrink-0 rounded bg-card object-contain border border-border/50"
     />
   );
 }
@@ -117,7 +117,7 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
   return (
     <div className="rounded-xl border border-border/70 bg-card px-4 py-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-xl font-bold tabular-nums mt-0.5">{value}</div>
+      <div className="text-xl font-semibold tabular-nums mt-0.5">{value}</div>
       {hint && <div className="text-[11px] text-muted-foreground mt-0.5">{hint}</div>}
     </div>
   );

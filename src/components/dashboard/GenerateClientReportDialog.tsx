@@ -201,7 +201,7 @@ export function GenerateClientReportDialog({ open, onOpenChange, data, accountId
 
                 <div className="p-4 rounded-xl border border-border/70 bg-card space-y-3" style={{ boxShadow: 'var(--shadow-xs)' }}>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Week snapshot</p>
+                    <p className="text-[11px] font-medium text-muted-foreground">Week snapshot</p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {kpiSnapshot.weekStart} — {kpiSnapshot.weekEnd}
                     </p>
@@ -216,7 +216,7 @@ export function GenerateClientReportDialog({ open, onOpenChange, data, accountId
                       { label: 'CTR', value: `${kpiSnapshot.thisWeek.ctr.toFixed(2)}%` },
                     ].map(({ label, value }) => (
                       <div key={label}>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+                        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
                         <p className="text-sm font-semibold tabular-nums text-foreground">{value}</p>
                       </div>
                     ))}
@@ -287,8 +287,8 @@ export function GenerateClientReportDialog({ open, onOpenChange, data, accountId
                     placeholder="Report will stream in here…"
                     className="min-h-[400px] font-mono text-xs"
                   />
-                  <div className="min-h-[400px] max-h-[500px] overflow-auto rounded-md border border-border/70 bg-card p-4 prose prose-sm dark:prose-invert max-w-none
-                    [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5
+                  <div className="min-h-[400px] max-h-[500px] overflow-auto rounded-md border border-border/70 bg-card p-4 prose prose-sm max-w-none
+                    [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-1.5
                     [&_p]:text-sm [&_li]:text-sm">
                     <ReactMarkdown>{narrative || '_Preview will appear here._'}</ReactMarkdown>
                   </div>

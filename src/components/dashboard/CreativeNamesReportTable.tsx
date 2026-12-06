@@ -413,7 +413,7 @@ export function CreativeNamesReportTable({ data, isLoading }: CreativeNamesRepor
                   {isExpanded && group.campaigns.map((campaign, idx) => (
                     <TableRow
                       key={`${group.creativeName}-campaign-${idx}`}
-                      className="border-border bg-primary/[0.02] border-l-2 border-l-primary/40 hover:bg-primary/[0.04] [&>td]:py-2.5"
+                      className="border-border bg-primary/[0.02] hover:bg-primary/[0.04] [&>td]:py-2.5"
                     >
                       <TableCell></TableCell>
                       <TableCell></TableCell>

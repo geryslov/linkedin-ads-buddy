@@ -76,7 +76,7 @@ export default function Admin() {
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-3xl font-bold flex items-center gap-2">
+              <h1 className="text-3xl font-semibold flex items-center gap-2">
                 <Shield className="h-8 w-8 text-primary" />
                 Admin Dashboard
               </h1>
@@ -96,7 +96,7 @@ export default function Admin() {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{users.length}</div>
+              <div className="text-2xl font-semibold">{users.length}</div>
             </CardContent>
           </Card>
           <Card>
@@ -105,7 +105,7 @@ export default function Admin() {
               <Building2 className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{linkedAccounts.length}</div>
+              <div className="text-2xl font-semibold">{linkedAccounts.length}</div>
             </CardContent>
           </Card>
           <Card>
@@ -114,7 +114,7 @@ export default function Admin() {
               <Building2 className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{Object.keys(accountsByUser).length}</div>
+              <div className="text-2xl font-semibold">{Object.keys(accountsByUser).length}</div>
             </CardContent>
           </Card>
         </div>

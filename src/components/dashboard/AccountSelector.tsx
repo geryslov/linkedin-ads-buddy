@@ -73,7 +73,7 @@ export function AccountSelector({
   return (
     <div className="flex items-center gap-2">
       <Select value={selectedAccount || undefined} onValueChange={onSelect}>
-        <SelectTrigger className="h-8 w-[280px] text-sm bg-card border-border rounded-lg">
+        <SelectTrigger className="h-8 w-[280px] text-sm bg-card border-border rounded-lg overflow-hidden [&_.role-badge]:hidden">
           <div className="flex items-center gap-2 min-w-0">
             <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             <SelectValue placeholder="Select ad account" />
@@ -96,7 +96,7 @@ export function AccountSelector({
                   </span>
                   <Badge
                     variant="outline"
-                    className={`ml-auto text-xs shrink-0 ${
+                    className={`role-badge ml-auto text-xs shrink-0 ${
                       account.canWrite
                         ? "bg-success/[0.08] text-success border-success/20"
                         : "bg-warning/[0.08] text-warning border-warning/20"

@@ -58,13 +58,13 @@ const OBJECTIVE_LABELS: Record<string, string> = {
 };
 
 const OBJECTIVE_COLORS: Record<string, string> = {
-  LEAD_GENERATION: 'bg-green-500',
-  ENGAGEMENT: 'bg-orange-500',
-  BRAND_AWARENESS: 'bg-purple-500',
-  WEBSITE_VISITS: 'bg-blue-500',
-  VIDEO_VIEWS: 'bg-pink-500',
-  JOB_APPLICANTS: 'bg-teal-500',
-  WEBSITE_CONVERSIONS: 'bg-cyan-500',
+  LEAD_GENERATION: 'bg-success',
+  ENGAGEMENT: 'bg-warning',
+  BRAND_AWARENESS: 'bg-chart-7',
+  WEBSITE_VISITS: 'bg-chart-5',
+  VIDEO_VIEWS: 'bg-chart-6',
+  JOB_APPLICANTS: 'bg-chart-3',
+  WEBSITE_CONVERSIONS: 'bg-chart-3',
 };
 
 function formatObjective(objective: string): string {
@@ -83,10 +83,10 @@ interface EngagementBreakdownProps {
 function EngagementBreakdownPopover({ engagements, likes, comments, reactions, shares, className = '' }: EngagementBreakdownProps) {
   const maxVal = Math.max(likes, comments, reactions, shares, 1);
   const items = [
-    { label: 'Likes', value: likes, icon: Heart, color: 'bg-rose-500' },
-    { label: 'Comments', value: comments, icon: MessageCircle, color: 'bg-sky-500' },
-    { label: 'Reactions', value: reactions, icon: Sparkles, color: 'bg-amber-500' },
-    { label: 'Shares', value: shares, icon: Share2, color: 'bg-emerald-500' },
+    { label: 'Likes', value: likes, icon: Heart, color: 'bg-destructive' },
+    { label: 'Comments', value: comments, icon: MessageCircle, color: 'bg-chart-5' },
+    { label: 'Reactions', value: reactions, icon: Sparkles, color: 'bg-warning' },
+    { label: 'Shares', value: shares, icon: Share2, color: 'bg-success' },
   ];
 
   return (
@@ -286,8 +286,8 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
 
   const getStatusBadge = (status: string) => {
     const config: Record<string, { dot: string; label: string; className: string }> = {
-      resolved:   { dot: 'bg-green-500',          label: 'Resolved',   className: 'bg-green-500/10 text-green-700 border-green-200' },
-      fallback:   { dot: 'bg-amber-400',           label: 'Fallback',   className: 'bg-amber-500/10 text-amber-700 border-amber-200' },
+      resolved: { dot: 'bg-success', label: 'Resolved', className: 'bg-success/10 text-success border-success/30' },
+      fallback: { dot: 'bg-warning', label: 'Fallback', className: 'bg-warning/10 text-warning border-warning/30' },
       unresolved: { dot: 'bg-muted-foreground',    label: 'Unresolved', className: 'bg-muted text-muted-foreground border-border' },
     };
     const s = config[status] ?? config.unresolved;
@@ -492,7 +492,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
                                 <a href={item.website.startsWith('http') ? item.website : `https://${item.website}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline text-sm" onClick={(e) => e.stopPropagation()}>
                                   <Globe className={cn(
                                     "h-3 w-3 flex-shrink-0",
-                                    item.enrichmentStatus === 'resolved' ? "text-green-500" : "text-amber-500"
+                                    item.enrichmentStatus === 'resolved' ? "text-success" : "text-warning"
                                   )} />
                                   <span className="truncate text-primary">{item.website.replace(/^https?:\/\//, '')}</span>
                                 </a>
@@ -529,7 +529,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
 
                     {/* Loading state for objective breakdowns */}
                     {isLoadingThisCompany && (
-                      <TableRow key={`${item.entityUrn}-obj-loading`} className="bg-primary/[0.04] border-l-2 border-l-primary/30">
+                      <TableRow key={`${item.entityUrn}-obj-loading`} className="bg-primary/[0.04]">
                         <TableCell colSpan={dynamicColSpan} className="pl-10">
                           <div className="flex items-center gap-2 py-2">
                             <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
@@ -541,7 +541,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
 
                     {/* No breakdown available */}
                     {isCompanyExpanded && !hasBreakdown && !isLoadingThisCompany && (
-                      <TableRow key={`${item.entityUrn}-obj-empty`} className="bg-primary/[0.04] border-l-2 border-l-primary/30">
+                      <TableRow key={`${item.entityUrn}-obj-empty`} className="bg-primary/[0.04]">
                         <TableCell colSpan={dynamicColSpan} className="pl-10">
                           <span className="text-xs text-muted-foreground">No objective breakdown available for this company</span>
                         </TableCell>
@@ -565,7 +565,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
                         <>
                           <TableRow
                             key={`${item.entityUrn}-obj-${bIdx}`}
-                            className={cn('transition-colors duration-150 border-l-2 border-l-primary/40', hasCampaignIds ? 'cursor-pointer' : '', isObjExpanded ? 'bg-primary/[0.07] hover:bg-primary/[0.09]' : 'bg-primary/[0.03] hover:bg-primary/[0.06]')}
+                            className={cn('transition-colors duration-150', hasCampaignIds ? 'cursor-pointer' : '', isObjExpanded ? 'bg-primary/[0.07] hover:bg-primary/[0.09]' : 'bg-primary/[0.03] hover:bg-primary/[0.06]')}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (hasCampaignIds) toggleObjective(item.entityUrn, breakdown.objective, breakdown);
@@ -615,7 +615,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
 
                           {/* Campaign breakdown rows - lazy loaded (Level 3) */}
                           {isObjExpanded && isLoadingCampaigns && (
-                            <TableRow key={`${objKey}-loading`} className="bg-muted/[0.03] border-l-4 border-l-primary/15">
+                            <TableRow key={`${objKey}-loading`} className="bg-muted/[0.03]">
                               <TableCell colSpan={dynamicColSpan} className="pl-16">
                                 <div className="flex items-center gap-2 py-2">
                                   <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
@@ -628,7 +628,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
                           {isObjExpanded && hasCachedCampaigns && cachedCampaigns!.map((camp, cIdx) => (
                             <TableRow
                               key={`${objKey}-camp-${cIdx}`}
-                              className="transition-colors duration-150 bg-muted/20 hover:bg-muted/30 border-l-4 border-l-border"
+                              className="transition-colors duration-150 bg-muted/20 hover:bg-muted/30"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <TableCell colSpan={labelColSpan} className="pl-16">
@@ -661,7 +661,7 @@ export function CompanyDemographicTable({ data, isLoading, isLoadingMore, totalC
                           ))}
 
                           {isObjExpanded && !isLoadingCampaigns && cachedCampaigns && cachedCampaigns.length === 0 && (
-                            <TableRow key={`${objKey}-empty`} className="bg-muted/[0.03] border-l-4 border-l-primary/15">
+                            <TableRow key={`${objKey}-empty`} className="bg-muted/[0.03]">
                               <TableCell colSpan={dynamicColSpan} className="pl-16">
                                 <span className="text-xs text-muted-foreground/60">No campaign-level data for this company</span>
                               </TableCell>

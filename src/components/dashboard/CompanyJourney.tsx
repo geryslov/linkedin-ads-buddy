@@ -71,7 +71,7 @@ function Kpi({ label, value, hint }: { label: string; value: React.ReactNode; hi
   return (
     <div className="rounded-xl border border-border/70 bg-card px-4 py-3" style={{ boxShadow: 'var(--shadow-sm)' }}>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-xl font-bold tabular-nums mt-0.5">{value}</div>
+      <div className="text-xl font-semibold tabular-nums mt-0.5">{value}</div>
       {hint && <div className="text-[11px] text-muted-foreground mt-0.5">{hint}</div>}
     </div>
   );

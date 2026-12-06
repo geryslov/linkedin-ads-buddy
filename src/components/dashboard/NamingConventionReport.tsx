@@ -84,7 +84,7 @@ function SetupWizard({
       <div className="space-y-5">
         {/* Step 1: Separator */}
         <div className="space-y-2">
-          <Label className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <Label className="text-xs font-medium text-muted-foreground">
             Separator character
           </Label>
           <Input
@@ -98,7 +98,7 @@ function SetupWizard({
 
         {/* Step 2: Example name */}
         <div className="space-y-2">
-          <Label className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <Label className="text-xs font-medium text-muted-foreground">
             Example campaign name
           </Label>
           <Input
@@ -124,7 +124,7 @@ function SetupWizard({
         {/* Step 3: Label each segment */}
         {parts.length > 0 && (
           <div className="space-y-2">
-            <Label className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <Label className="text-xs font-medium text-muted-foreground">
               Label each segment
             </Label>
             <div className="space-y-2">

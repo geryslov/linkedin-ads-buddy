@@ -151,7 +151,7 @@ export function MegaBudgetPacingDashboard({ accessToken, adAccounts }: Props) {
     return (
       <div className="min-w-[210px] space-y-2 py-1">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</span>
+          <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
           {statusBadge(pacing.status)}
         </div>
         <div className="flex items-center justify-between gap-3 text-xs">

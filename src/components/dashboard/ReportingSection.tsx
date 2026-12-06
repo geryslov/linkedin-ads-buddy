@@ -1034,13 +1034,13 @@ export function ReportingSection({ accessToken, selectedAccount, canWrite = fals
                     <div className="h-2.5 rounded-full flex overflow-hidden bg-muted/30">
                       {enrichmentCounts.resolved > 0 && (
                         <div
-                          className="bg-green-500 transition-all duration-500"
+                          className="bg-success transition-all duration-500"
                           style={{ width: `${(enrichmentCounts.resolved / enrichmentCounts.total) * 100}%` }}
                         />
                       )}
                       {enrichmentCounts.fallback > 0 && (
                         <div
-                          className="bg-yellow-500 transition-all duration-500"
+                          className="bg-warning transition-all duration-500"
                           style={{ width: `${(enrichmentCounts.fallback / enrichmentCounts.total) * 100}%` }}
                         />
                       )}
@@ -1053,11 +1053,11 @@ export function ReportingSection({ accessToken, selectedAccount, canWrite = fals
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary" className="bg-green-500/10 text-green-600 gap-1">
+                    <Badge variant="secondary" className="bg-success/10 text-success gap-1">
                       <CheckCircle className="h-3 w-3" />
                       {enrichmentCounts.resolved} Resolved ({Math.round((enrichmentCounts.resolved / enrichmentCounts.total) * 100)}%)
                     </Badge>
-                    <Badge variant="secondary" className="bg-yellow-500/10 text-yellow-600 gap-1">
+                    <Badge variant="secondary" className="bg-warning/10 text-warning gap-1">
                       <AlertTriangle className="h-3 w-3" />
                       {enrichmentCounts.fallback} Fallback ({Math.round((enrichmentCounts.fallback / enrichmentCounts.total) * 100)}%)
                     </Badge>
@@ -1369,7 +1369,7 @@ export function ReportingSection({ accessToken, selectedAccount, canWrite = fals
                   </div>
                   <div className="flex items-center gap-3">
                     {titlesApiStatus === 'enabled' && (
-                      <span className="flex items-center gap-1 text-sm text-green-600">
+                      <span className="flex items-center gap-1 text-sm text-success">
                         <CheckCircle2 className="h-4 w-4" />
                         Enabled
                       </span>
@@ -1401,7 +1401,7 @@ export function ReportingSection({ accessToken, selectedAccount, canWrite = fals
                 {titlesApiMessage && (
                   <div className={`text-sm p-3 rounded-md ${
                     titlesApiStatus === 'enabled' 
-                      ? 'bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-200' 
+                      ? 'bg-success/10 text-success ' 
                       : 'bg-muted text-muted-foreground'
                   }`}>
                     {titlesApiMessage}

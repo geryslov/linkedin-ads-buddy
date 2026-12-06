@@ -94,7 +94,7 @@ export function CampaignGroupPerformanceTable({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'ACTIVE':
-        return <Badge variant="default" className="bg-green-600">Active</Badge>;
+        return <Badge variant="default" className="bg-success">Active</Badge>;
       case 'PAUSED':
         return <Badge variant="secondary">Paused</Badge>;
       case 'ARCHIVED':

@@ -126,7 +126,7 @@ function CreativeGroupSection({
           {status === 'fatigued' && <TrendingDown className="h-4 w-4 text-destructive" />}
           {status === 'warning' && <AlertTriangle className="h-4 w-4 text-warning" />}
           {status === 'healthy' && <CheckCircle2 className="h-4 w-4 text-success" />}
-          <span className="text-sm font-bold">{config.label}</span>
+          <span className="text-sm font-semibold">{config.label}</span>
           <StatusPill tone={config.tone} label={String(creatives.length)} />
         </div>
         {open
@@ -258,7 +258,7 @@ function AnalysisCharts({ rows }: { rows: CreativePerformanceRow[] }) {
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between px-5 py-2.5 text-xs hover:bg-secondary/30 transition-colors cursor-pointer group"
       >
-        <span className="flex items-center gap-1.5 font-semibold uppercase tracking-[0.08em] text-muted-foreground group-hover:text-foreground transition-colors">
+        <span className="flex items-center gap-1.5 font-medium text-muted-foreground group-hover:text-foreground transition-colors">
           <BarChart3 className="h-3 w-3" />
           Data Visualization
         </span>
@@ -271,7 +271,7 @@ function AnalysisCharts({ rows }: { rows: CreativePerformanceRow[] }) {
           {ctrData.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                <p className="text-[11px] font-medium text-muted-foreground">
                   CTR — 7d vs 30d baseline
                 </p>
                 <ChartLegend
@@ -314,7 +314,7 @@ function AnalysisCharts({ rows }: { rows: CreativePerformanceRow[] }) {
           {/* Spend distribution */}
           {spendData.length > 0 && (
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground mb-2.5">
+              <p className="text-[11px] font-medium text-muted-foreground mb-2.5">
                 Spend Distribution — Last 7 Days
               </p>
               <ResponsiveContainer width="100%" height={Math.max(160, spendData.length * 26)}>
@@ -500,8 +500,8 @@ export function CreativeAnalyzer({ accessToken, selectedAccount }: CreativeAnaly
                 <Icon className="h-3.5 w-3.5 text-primary" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground leading-none">{label}</p>
-                <p className="text-lg font-bold tabular-nums mt-1 leading-none">{value}</p>
+                <p className="text-[11px] font-medium text-muted-foreground leading-none">{label}</p>
+                <p className="text-lg font-semibold tabular-nums mt-1 leading-none">{value}</p>
                 {sub && <p className="text-[10px] text-muted-foreground mt-1">{sub}</p>}
               </div>
             </div>
@@ -539,7 +539,7 @@ export function CreativeAnalyzer({ accessToken, selectedAccount }: CreativeAnaly
             <div className={cn('h-6 w-6 rounded-md flex items-center justify-center transition-colors border border-primary/10', isLoading ? 'bg-primary/20' : 'bg-primary/[0.07]')}>
               <Sparkles className={cn('h-3.5 w-3.5 text-primary', isLoading && 'animate-pulse')} />
             </div>
-            <span className="text-sm font-bold">AI Analysis</span>
+            <span className="text-sm font-semibold">AI Analysis</span>
             {isLoading && (
               <div className="flex gap-0.5 items-center ml-0.5">
                 {[0, 1, 2].map(i => (
@@ -593,10 +593,10 @@ export function CreativeAnalyzer({ accessToken, selectedAccount }: CreativeAnaly
                     </div>
                   ) : (
                     <div className="rounded-2xl rounded-tl-sm bg-secondary/40 border border-border/50 px-4 py-3.5">
-                      <div className="prose prose-sm dark:prose-invert max-w-none
+                      <div className="prose prose-sm max-w-none
                         [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
-                        [&_h1]:text-base [&_h1]:font-bold [&_h1]:mt-5 [&_h1]:mb-2
-                        [&_h2]:text-sm [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5
+                        [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-5 [&_h1]:mb-2
+                        [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-1.5
                         [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1
                         [&_li]:text-[13px] [&_p]:text-[13px] [&_p]:leading-relaxed
                         [&_strong]:text-foreground
@@ -659,7 +659,7 @@ export function CreativeAnalyzer({ accessToken, selectedAccount }: CreativeAnaly
         {/* Quick follow-up pills */}
         {messages.length > 0 && !isLoading && (
           <div className="px-5 py-3 border-t border-border/60 bg-secondary/20">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/60 mb-2">Follow-up</p>
+            <p className="text-[11px] font-medium text-muted-foreground/60 mb-2">Follow-up</p>
             <div className="flex flex-wrap gap-1.5">
               {followUpQuestions.map(q => (
                 <button

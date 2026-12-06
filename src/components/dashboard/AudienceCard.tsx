@@ -49,10 +49,10 @@ export function AudienceCard({ audience, delay = 0 }: AudienceCardProps) {
         {audience.name}
       </h3>
 
-      <p className="text-[26px] font-bold tabular-nums tracking-tight leading-none">
+      <p className="text-[26px] font-semibold tabular-nums tracking-tight leading-none">
         {audience.matchedCount.toLocaleString()}
       </p>
-      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground mt-1">
+      <p className="text-[11px] font-medium text-muted-foreground mt-1">
         matched members
       </p>
 

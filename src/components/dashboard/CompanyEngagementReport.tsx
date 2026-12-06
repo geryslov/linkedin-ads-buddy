@@ -40,7 +40,7 @@ interface CompanyEngagementReportProps {
 function EngagementBadge({ score, leads }: { score: number; leads: number }) {
   if (leads > 0 && score > 500) {
     return (
-      <Badge className="bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
+      <Badge className="bg-destructive/10 text-destructive ">
         <Flame className="h-3 w-3 mr-1" />
         Hot
       </Badge>
@@ -48,13 +48,13 @@ function EngagementBadge({ score, leads }: { score: number; leads: number }) {
   }
   if (score > 100) {
     return (
-      <Badge className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
+      <Badge className="bg-warning/10 text-warning ">
         Warm
       </Badge>
     );
   }
   return (
-    <Badge variant="secondary" className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200">
+    <Badge variant="secondary" className="bg-secondary text-foreground ">
       Cold
     </Badge>
   );
@@ -231,7 +231,7 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
               <Building2 className="h-3 w-3" />
               Companies
             </div>
-            <div className="text-2xl font-bold">{data?.summary?.totalCompanies || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.totalCompanies || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
@@ -240,16 +240,16 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
               <MousePointerClick className="h-3 w-3" />
               Engaged
             </div>
-            <div className="text-2xl font-bold">{data?.summary?.companiesEngaged || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.companiesEngaged || 0}</div>
           </CardContent>
         </Card>
-        <Card className="bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800">
+        <Card className="bg-success/10 border-success/30 ">
           <CardContent className="pt-4">
-            <div className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+            <div className="text-xs text-success flex items-center gap-1">
               <Users className="h-3 w-3" />
               Converted
             </div>
-            <div className="text-2xl font-bold text-green-700 dark:text-green-300">{data?.summary?.companiesConverted || 0}</div>
+            <div className="text-2xl font-semibold text-success ">{data?.summary?.companiesConverted || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
@@ -258,19 +258,19 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
               <Eye className="h-3 w-3" />
               Impressions
             </div>
-            <div className="text-2xl font-bold">{(data?.summary?.totalImpressions || 0).toLocaleString()}</div>
+            <div className="text-2xl font-semibold">{(data?.summary?.totalImpressions || 0).toLocaleString()}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Clicks</div>
-            <div className="text-2xl font-bold">{(data?.summary?.totalClicks || 0).toLocaleString()}</div>
+            <div className="text-2xl font-semibold">{(data?.summary?.totalClicks || 0).toLocaleString()}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Leads</div>
-            <div className="text-2xl font-bold text-primary">{data?.summary?.totalLeads || 0}</div>
+            <div className="text-2xl font-semibold text-primary">{data?.summary?.totalLeads || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
@@ -279,23 +279,23 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
               <DollarSign className="h-3 w-3" />
               Spend
             </div>
-            <div className="text-2xl font-bold">${(data?.summary?.totalSpend || 0).toFixed(2)}</div>
+            <div className="text-2xl font-semibold">${(data?.summary?.totalSpend || 0).toFixed(2)}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Avg CTR</div>
-            <div className="text-2xl font-bold">{(data?.summary?.avgCtr || 0).toFixed(2)}%</div>
+            <div className="text-2xl font-semibold">{(data?.summary?.avgCtr || 0).toFixed(2)}%</div>
           </CardContent>
         </Card>
       </div>
 
       {/* Hot Accounts */}
       {tierCompanies.hot.length > 0 && (
-        <Card className="bg-red-50/50 dark:bg-red-950/30 border-red-200 dark:border-red-800">
+        <Card className="bg-destructive/10 border-destructive/30 ">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Flame className="h-4 w-4 text-red-500" />
+              <Flame className="h-4 w-4 text-destructive" />
               Hot Accounts ({tierCompanies.hot.length})
             </CardTitle>
             <CardDescription className="text-xs">
@@ -305,7 +305,7 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
           <CardContent>
             <div className="flex flex-wrap gap-2">
               {tierCompanies.hot.slice(0, 15).map(company => (
-                <Badge key={company.companyUrn} variant="secondary" className="bg-red-100 dark:bg-red-900">
+                <Badge key={company.companyUrn} variant="secondary" className="bg-destructive/10 ">
                   {company.companyName} ({company.leads} leads)
                 </Badge>
               ))}
@@ -319,22 +319,22 @@ export function CompanyEngagementReport({ accessToken, selectedAccount }: Compan
 
       {/* Engagement Tiers Summary */}
       <div className="grid gap-4 grid-cols-3">
-        <Card className="bg-red-50/50 dark:bg-red-950/30 border-red-200 dark:border-red-800">
+        <Card className="bg-destructive/10 border-destructive/30 ">
           <CardContent className="pt-4 text-center">
-            <Flame className="h-6 w-6 text-red-500 mx-auto mb-2" />
-            <div className="text-2xl font-bold text-red-700 dark:text-red-300">{data?.engagementTiers?.hot || 0}</div>
+            <Flame className="h-6 w-6 text-destructive mx-auto mb-2" />
+            <div className="text-2xl font-semibold text-destructive ">{data?.engagementTiers?.hot || 0}</div>
             <div className="text-xs text-muted-foreground">Hot Accounts</div>
           </CardContent>
         </Card>
-        <Card className="bg-yellow-50/50 dark:bg-yellow-950/30 border-yellow-200 dark:border-yellow-800">
+        <Card className="bg-warning/10 border-warning/30 ">
           <CardContent className="pt-4 text-center">
-            <div className="text-2xl font-bold text-yellow-700 dark:text-yellow-300">{data?.engagementTiers?.warm || 0}</div>
+            <div className="text-2xl font-semibold text-warning ">{data?.engagementTiers?.warm || 0}</div>
             <div className="text-xs text-muted-foreground">Warm Accounts</div>
           </CardContent>
         </Card>
-        <Card className="bg-gray-50/50 dark:bg-gray-950/30 border-gray-200 dark:border-gray-700">
+        <Card className="bg-secondary/60 border-border ">
           <CardContent className="pt-4 text-center">
-            <div className="text-2xl font-bold text-gray-700 dark:text-gray-300">{data?.engagementTiers?.cold || 0}</div>
+            <div className="text-2xl font-semibold text-text-2 ">{data?.engagementTiers?.cold || 0}</div>
             <div className="text-xs text-muted-foreground">Cold Accounts</div>
           </CardContent>
         </Card>

@@ -15,10 +15,10 @@ interface AccountStructureTableProps {
 function getStatusBadge(status: string) {
   const statusLower = status?.toLowerCase() || '';
   if (statusLower === 'active') {
-    return <Badge variant="default" className="bg-green-500/20 text-green-700 border-green-300">Active</Badge>;
+    return <Badge variant="default" className="bg-success/20 text-success border-success/30">Active</Badge>;
   }
   if (statusLower === 'paused') {
-    return <Badge variant="secondary" className="bg-yellow-500/20 text-yellow-700 border-yellow-300">Paused</Badge>;
+    return <Badge variant="secondary" className="bg-warning/20 text-warning border-warning/30">Paused</Badge>;
   }
   if (statusLower === 'archived' || statusLower === 'canceled') {
     return <Badge variant="outline" className="text-muted-foreground">Archived</Badge>;
@@ -61,7 +61,7 @@ function CampaignRow({ campaign, level }: { campaign: Campaign; level: number })
                 ) : (
                   <span className="w-4" />
                 )}
-                <Target className="h-4 w-4 text-blue-500" />
+                <Target className="h-4 w-4 text-primary" />
                 <span className="font-medium">{campaign.name || `Campaign ${campaign.id}`}</span>
                 {hasCreatives && (
                   <span className="text-xs text-muted-foreground">({campaign.creatives.length} creatives)</span>
@@ -97,7 +97,7 @@ function CampaignGroupRow({ group, level }: { group: CampaignGroup; level: numbe
                 ) : (
                   <span className="w-4" />
                 )}
-                <Folder className="h-4 w-4 text-amber-500" />
+                <Folder className="h-4 w-4 text-warning" />
                 <span className="font-semibold">{group.name || `Campaign Group ${group.id}`}</span>
                 {hasCampaigns && (
                   <span className="text-xs text-muted-foreground">({group.campaigns.length} campaigns)</span>

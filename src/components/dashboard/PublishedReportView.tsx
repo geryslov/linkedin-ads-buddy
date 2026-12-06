@@ -1,5 +1,5 @@
 import ReactMarkdown from 'react-markdown';
-import { DollarSign, Eye, MousePointer, Users, BarChart2, TrendingUp, TrendingDown } from 'lucide-react';
+import pipelightLogo from '@/assets/pipelight-logo.png';
 import { cn } from '@/lib/utils';
 import type { KpiSnapshot } from '@/lib/serializeReportForClaude';
 
@@ -31,58 +31,33 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-/** Stat tile in the MetricCard style — icon chip + small-caps label,
-    hero number, trend badge, "vs. last week" subline. */
-function KpiCard({ label, value, sub, pct, lowerIsBetter, icon: Icon }: {
+/** Stat tile: label, number, change vs last week. `highlight` makes it the
+    one ink tile on the page (Pipelight light). */
+function KpiCard({ label, value, sub, pct, lowerIsBetter, highlight }: {
   label: string; value: string; sub: string;
-  pct: number | null; lowerIsBetter?: boolean;
-  icon: React.ElementType;
+  pct: number | null; lowerIsBetter?: boolean; highlight?: boolean;
 }) {
   const hasDelta = pct !== null && isFinite(pct);
   const isPositive = hasDelta && pct >= 0;
   const isGood = lowerIsBetter ? !isPositive : isPositive;
-  const TrendIcon = isPositive ? TrendingUp : TrendingDown;
 
   return (
     <div
-      className="group relative bg-card rounded-xl p-5 overflow-hidden border border-border/70 flex flex-col gap-4"
-      style={{ boxShadow: 'var(--shadow-sm)' }}
+      className={cn('rounded-2xl p-5 flex flex-col gap-3', highlight ? 'ink-tile' : 'bg-card border border-border')}
+      style={highlight ? undefined : { boxShadow: 'var(--shadow-sm)' }}
     >
-      {/* Corner wash — barely-there brand tint, top right */}
-      <div
-        aria-hidden
-        className="absolute -top-10 -right-10 h-28 w-28 rounded-full opacity-[0.06] transition-opacity"
-        style={{ background: 'var(--gradient-primary)' }}
-      />
-
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-primary/[0.07] border border-primary/10">
-            <Icon className="h-3.5 w-3.5 text-primary" />
-          </div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground truncate">
-            {label}
-          </p>
-        </div>
+      <p className={cn('text-xs font-medium', highlight ? 'text-white/70' : 'text-muted-foreground')}>{label}</p>
+      <p className={cn('font-display text-[28px] font-semibold tracking-[-0.02em] tabular-nums leading-none', highlight ? 'text-lime' : 'text-foreground')}>
+        {value}
+      </p>
+      <p className={cn('text-xs tabular-nums', highlight ? 'text-white/60' : 'text-muted-foreground')}>
         {hasDelta && (
-          <span
-            className={cn(
-              'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0 tabular-nums',
-              isGood ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
-            )}
-          >
-            <TrendIcon className="h-3 w-3" />
-            {isPositive ? '+' : ''}{pct.toFixed(1)}%
+          <span className={cn('font-medium', highlight ? 'text-white' : isGood ? 'text-success' : 'text-destructive')}>
+            {isPositive ? '+' : ''}{pct.toFixed(1)}%{' '}
           </span>
         )}
-      </div>
-
-      <div>
-        <p className="text-[26px] font-bold tracking-tight tabular-nums text-foreground leading-none">
-          {value}
-        </p>
-        <p className="text-[11px] text-muted-foreground tabular-nums mt-1.5">{sub}</p>
-      </div>
+        {sub}
+      </p>
     </div>
   );
 }
@@ -92,39 +67,43 @@ export function PublishedReportView({
 }: Props) {
   const { thisWeek, lastWeek, deltas } = kpiSnapshot;
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
       <div className="max-w-3xl mx-auto px-6 py-16 space-y-12">
-        {/* Header — editorial treatment */}
+        {/* Header: logo, title, pills */}
         <header className="border-b border-border pb-8">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary mb-3">
-            {agencyLabel || 'LinkedIn Ads Report'}
-          </p>
-          <h1 className="font-display text-4xl sm:text-[2.75rem] font-semibold text-foreground leading-tight">
+          <div className="flex items-center gap-2.5">
+            <img src={pipelightLogo} alt="" className="h-[42px] w-[42px]" />
+            <span className="font-display text-[19px] font-semibold tracking-[-0.02em]">{agencyLabel || 'Pipelight'}</span>
+          </div>
+          <h1 className="mt-8 font-display text-4xl sm:text-[2.75rem] font-semibold tracking-[-0.03em] text-foreground leading-tight">
             {clientName}
           </h1>
-          <p className="text-sm text-muted-foreground mt-3">
-            Week of {formatDate(weekStart)} — {formatDate(weekEnd)}
-          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">LinkedIn Ads, weekly</span>
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-text-2">
+              {formatDate(weekStart)} to {formatDate(weekEnd)}
+            </span>
+          </div>
         </header>
 
         {/* KPI stat tiles */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <KpiCard label="Total Spent" value={fmt$0(thisWeek.spent)} sub={`vs. ${fmt$0(lastWeek.spent)} last week`} pct={deltas.spent} lowerIsBetter icon={DollarSign} />
-          <KpiCard label="Impressions" value={fmtNum(thisWeek.impressions)} sub={`vs. ${fmtNum(lastWeek.impressions)} last week`} pct={deltas.impressions} icon={Eye} />
-          <KpiCard label="Clicks" value={fmtNum(thisWeek.clicks)} sub={`vs. ${fmtNum(lastWeek.clicks)} last week`} pct={deltas.clicks} icon={MousePointer} />
-          <KpiCard label="Leads" value={fmtNum(thisWeek.leads)} sub={`vs. ${fmtNum(lastWeek.leads)} last week`} pct={deltas.leads} icon={Users} />
-          <KpiCard label="CTR" value={fmtPct(thisWeek.ctr)} sub={`vs. ${fmtPct(lastWeek.ctr)} last week`} pct={deltas.ctr} icon={BarChart2} />
-          <KpiCard label="CPL" value={fmt$2(thisWeek.cpl)} sub={`vs. ${fmt$2(lastWeek.cpl)} last week`} pct={deltas.cpl} lowerIsBetter icon={DollarSign} />
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <KpiCard label="Spend" value={fmt$0(thisWeek.spent)} sub={`vs ${fmt$0(lastWeek.spent)} last week`} pct={deltas.spent} lowerIsBetter />
+          <KpiCard label="Impressions" value={fmtNum(thisWeek.impressions)} sub={`vs ${fmtNum(lastWeek.impressions)} last week`} pct={deltas.impressions} />
+          <KpiCard label="Clicks" value={fmtNum(thisWeek.clicks)} sub={`vs ${fmtNum(lastWeek.clicks)} last week`} pct={deltas.clicks} highlight={!thisWeek.leads} />
+          <KpiCard label="Leads" value={fmtNum(thisWeek.leads)} sub={`vs ${fmtNum(lastWeek.leads)} last week`} pct={deltas.leads} highlight={thisWeek.leads > 0} />
+          <KpiCard label="CTR" value={fmtPct(thisWeek.ctr)} sub={`vs ${fmtPct(lastWeek.ctr)} last week`} pct={deltas.ctr} />
+          <KpiCard label="CPL" value={fmt$2(thisWeek.cpl)} sub={`vs ${fmt$2(lastWeek.cpl)} last week`} pct={deltas.cpl} lowerIsBetter />
         </section>
 
         {/* Narrative */}
-        <article className="prose dark:prose-invert max-w-none
+        <article className="prose max-w-none
           [&_h1]:font-display [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:mt-10 [&_h1]:mb-4
           [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-10 [&_h2]:mb-3
           [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mt-6 [&_h3]:mb-2
           [&_p]:text-[15px] [&_p]:leading-[1.75] [&_p]:text-foreground/85
           [&_li]:text-[15px] [&_li]:leading-[1.7] [&_li]:text-foreground/85
-          [&_ul]:space-y-1.5 [&_ol]:space-y-1.5
+          [&_ul]:space-y-1.5 [&_ol]:space-y-1.5 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:marker:text-brand
           [&_strong]:text-foreground
         ">
           <ReactMarkdown>{narrativeMarkdown}</ReactMarkdown>
@@ -132,7 +111,7 @@ export function PublishedReportView({
 
         {/* Footer */}
         <footer className="border-t border-border pt-6 text-xs text-muted-foreground">
-          Published {formatDate(publishedAt)}. Prepared by {agencyLabel || 'LinkedIn Ads Buddy'}.
+          Published {formatDate(publishedAt)}. Prepared by {agencyLabel || 'Pipelight'}.
         </footer>
       </div>
     </div>

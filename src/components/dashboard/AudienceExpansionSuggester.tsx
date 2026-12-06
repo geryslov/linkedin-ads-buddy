@@ -139,25 +139,25 @@ export function AudienceExpansionSuggester({ accessToken, selectedAccount }: Aud
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Titles Analyzed</div>
-            <div className="text-2xl font-bold">{data?.summary?.totalTitlesAnalyzed || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.totalTitlesAnalyzed || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">With Conversions</div>
-            <div className="text-2xl font-bold">{data?.summary?.titlesWithLeads || 0}</div>
+            <div className="text-2xl font-semibold">{data?.summary?.titlesWithLeads || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-primary/10 border-primary/30">
           <CardContent className="pt-4">
             <div className="text-xs text-primary">Expansion Suggestions</div>
-            <div className="text-2xl font-bold text-primary">{data?.summary?.expansionSuggestions || 0}</div>
+            <div className="text-2xl font-semibold text-primary">{data?.summary?.expansionSuggestions || 0}</div>
           </CardContent>
         </Card>
         <Card className="bg-card/50">
           <CardContent className="pt-4">
             <div className="text-xs text-muted-foreground">Selected</div>
-            <div className="text-2xl font-bold">{selectedTitles.size}</div>
+            <div className="text-2xl font-semibold">{selectedTitles.size}</div>
           </CardContent>
         </Card>
       </div>
@@ -240,7 +240,7 @@ export function AudienceExpansionSuggester({ accessToken, selectedAccount }: Aud
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Lightbulb className="h-5 w-5 text-yellow-500" />
+              <Lightbulb className="h-5 w-5 text-warning" />
               Function-Based Recommendations
             </CardTitle>
           </CardHeader>

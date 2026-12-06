@@ -47,7 +47,7 @@ export function AudienceInsightsHub({
       {/* Segment Cards */}
       <div>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-foreground leading-tight">DMP Segments</h3>
+          <h3 className="text-sm font-semibold text-foreground leading-tight">DMP Segments</h3>
           <span className="text-xs text-muted-foreground tabular-nums">{audiences.length} segments</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
