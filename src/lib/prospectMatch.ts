@@ -152,6 +152,53 @@ export function functionMatch(personTitle: string, functions: string[]): string 
   return null;
 }
 
+// ---------------------------------------------------------------- location matching
+
+const placeOf = (s: string) =>
+  s.toLowerCase().replace(/\b(greater|metropolitan region|metropolitan area|metro area|area|region)\b/g, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * LinkedIn location targets are countries ("Germany"), sub-national places
+ * ("Connecticut, United States") or metro regions ("Greater Houston"). A place
+ * with a comma must match the person's city or state, not just the country, or
+ * every US-based person would match a single US state.
+ */
+export function locationMatches(target: string, p: { country: string | null; state: string | null; city: string | null }): boolean {
+  const country = (p.country || '').toLowerCase();
+  const local = [p.state, p.city].filter(Boolean).map((x) => String(x).toLowerCase());
+  if (target.includes(',')) {
+    const place = placeOf(target.split(',')[0]);
+    return !!place && local.some((x) => x.includes(place) || place.includes(x));
+  }
+  const place = placeOf(target);
+  if (!place) return false;
+  if (country && (country === place || country.includes(place) || place.includes(country))) return true;
+  return local.some((x) => x.includes(place) || place.includes(x));
+}
+
+/** The search sends at most this many titles (the edge function trims to 25). */
+export const SEARCH_TITLE_CAP = 25;
+
+/**
+ * Titles to send to the search when it can only take 25: ticked engaged titles
+ * first (they both engaged and fit the campaign), then targeted titles, in order.
+ * Scoring still uses every targeted title.
+ */
+export function pickSearchTitles(ticked: string[], targeted: string[]): { titles: string[]; targetedSent: number } {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (t: string) => {
+    const k = normTitle(t);
+    if (!k || seen.has(k) || out.length >= SEARCH_TITLE_CAP) return;
+    seen.add(k);
+    out.push(t);
+  };
+  ticked.forEach(add);
+  targeted.forEach(add);
+  const sentKeys = new Set(out.map(normTitle));
+  return { titles: out, targetedSent: targeted.filter((t) => sentKeys.has(normTitle(t))).length };
+}
+
 // ---------------------------------------------------------------- scoring
 
 export type MatchReason = 'title' | 'seniority' | 'function' | 'location';
@@ -218,8 +265,7 @@ export function scoreProspect(
   }
   if (profile.locations.length > 0) {
     total += WEIGHTS.location;
-    const where = [p.country, p.state, p.city].filter(Boolean).map((x) => String(x).toLowerCase());
-    if (where.length && profile.locations.some((l) => where.some((w) => l.toLowerCase().includes(w) || w.includes(l.toLowerCase().split(',')[0])))) {
+    if (profile.locations.some((l) => locationMatches(l, p))) {
       got += WEIGHTS.location;
       reasons.push('location');
     }

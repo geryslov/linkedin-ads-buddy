@@ -29,6 +29,7 @@ import {
   profileFromTargeting,
   scoreProspect,
   engagedTitlesMatchingTargets,
+  pickSearchTitles,
   type MatchResult,
   type MatchReason,
 } from '@/lib/prospectMatch';
@@ -327,10 +328,12 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
   // Search titles: the ones ticked from the demographics, plus (when matching)
   // the campaign's targeted titles, so people with a targeted title are found
   // even if LinkedIn's title report did not list it.
-  const searchTitles = useMemo(
-    () => [...new Set([...selectedTitleNames, ...(matching && profile ? profile.titles : [])])],
+  // The search takes at most 25 titles, so ticked ones go first, then targeted ones.
+  const searchPlan = useMemo(
+    () => pickSearchTitles(selectedTitleNames, matching && profile ? profile.titles : []),
     [selectedTitleNames, matching, profile],
   );
+  const searchTitles = searchPlan.titles;
 
   const handleFind = useCallback(() => {
     findProspects({
@@ -722,10 +725,12 @@ export function ProspectFinder({ accessToken, selectedAccount, campaigns }: Pros
           </p>
         )}
         {matching && profile && profile.titles.length > 0 && (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Searching {searchTitles.length} {searchTitles.length === 1 ? 'title' : 'titles'}: the campaign's{' '}
-            {profile.titles.length} targeted {profile.titles.length === 1 ? 'title' : 'titles'}
-            {selectedTitleNames.length > 0 ? ` plus ${selectedTitleNames.length} ticked from the demographics` : ''}.
+          <p className="mt-3 text-xs text-muted-foreground max-w-[75ch]">
+            Searching {searchTitles.length} {searchTitles.length === 1 ? 'title' : 'titles'}
+            {selectedTitleNames.length > 0 ? ` (${selectedTitleNames.length} ticked from the demographics first)` : ''}, including{' '}
+            {searchPlan.targetedSent} of the campaign's {profile.titles.length} targeted titles.
+            {profile.titles.length > searchPlan.targetedSent &&
+              ' The search takes 25 titles at most; everyone found is still scored against all targeted titles, so tick the titles that matter most to be sure they are searched.'}
           </p>
         )}
         {searchTitles.length === 0 && searchCount > 0 && (
