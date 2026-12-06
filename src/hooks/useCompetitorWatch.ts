@@ -22,6 +22,8 @@ export interface Watch {
   created_at: string;
   last_checked_at: string | null;
   last_error: string | null;
+  logoUrl: string | null;
+  website: string | null;
   newCount: number;
   ads: WatchedAd[];
 }
@@ -107,17 +109,22 @@ export function useCompetitorWatch(accessToken: string | null, accountId: string
     return () => { alive.current = false; window.removeEventListener(CHANGED, onChange); };
   }, [load, checkStale, autoCheck, accountId]);
 
-  const add = useCallback(async (advertiser: string, advertiserUrl?: string) => {
+  const add = useCallback(async (advertiser: string, advertiserUrl?: string, { check = true } = {}) => {
     if (!accessToken || !accountId) return { candidates: null as AdvertiserCandidate[] | null };
     const d = await call<{ needsPick?: boolean; candidates?: AdvertiserCandidate[]; watch?: Watch }>(
       'add_competitor_watch', accessToken, { accountId, advertiser, advertiserUrl },
     );
     if (d.needsPick) return { candidates: d.candidates ?? [] };
     const list = await load();
-    // Baseline the new competitor right away.
-    if (d.watch) checkStale(list?.filter((w) => w.id === d.watch!.id) ?? null);
+    // Baseline the new competitor right away (bulk adds baseline once, at the end).
+    if (check && d.watch) checkStale(list?.filter((w) => w.id === d.watch!.id) ?? null);
     return { candidates: null };
   }, [accessToken, accountId, load, checkStale]);
+
+  /** Check every competitor that has never been checked or is stale. */
+  const checkPending = useCallback(async () => {
+    checkStale(await load());
+  }, [load, checkStale]);
 
   const remove = useCallback(async (watchId: number) => {
     if (!accessToken || !accountId) return;
@@ -135,5 +142,5 @@ export function useCompetitorWatch(accessToken: string | null, accountId: string
     checkStale(watches?.filter((w) => w.id === watchId) ?? null, true);
   }, [watches, checkStale]);
 
-  return { watches, error, checking, add, remove, markSeen, checkNow, reload: load };
+  return { watches, error, checking, add, remove, markSeen, checkNow, checkPending, reload: load };
 }

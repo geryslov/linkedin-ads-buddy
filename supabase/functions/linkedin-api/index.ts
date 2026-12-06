@@ -354,6 +354,8 @@ async function resolveOwnerId(req: Request): Promise<string | null> {
 // LinkedIn answers /rest/adAccounts/{id} only for accounts the token can reach
 // (verified Dec 6: an unknown id comes back non-OK). Successes are cached.
 const accountAccessCache = new Map<string, number>();
+// Competitor company logos/websites by LinkedIn org id (public data, shared). Entries expire after 12h.
+const competitorOrgCache = new Map<string, { logoUrl: string | null; website: string | null; at: number }>();
 async function canAccessAdAccount(accessToken: string | null | undefined, accountId: string): Promise<boolean> {
   if (!accessToken || !accountId) return false;
   const key = `${accessToken.slice(-24)}|${accountId}`;
@@ -2465,13 +2467,42 @@ async function handleRequest(req: Request): Promise<Response> {
             ? await supabaseClient.from('competitor_ad')
               .select('watch_id, ad_url, ad_id, format, first_impression_at, last_impression_at, impressions_from, impressions_to, locations, first_seen_at, is_new')
               .in('watch_id', ids).or(`is_new.eq.true,first_seen_at.gte.${since}`)
-              .order('ad_id', { ascending: false }).limit(1000)
+              .order('ad_id', { ascending: false }).limit(3000)
             : { data: [], error: null };
           if (aErr) return cj({ error: aErr.message }, 500);
+          // Logos: one organizationsLookup for the pinned company pages, cached 12h.
+          const orgIdOf = (url: string | null) => /\/company\/(\d+)/.exec(url || '')?.[1] ?? null;
+          const needed = [...new Set((watches ?? []).map((w) => orgIdOf(w.advertiser_url)).filter((id): id is string => !!id && !(Date.now() - (competitorOrgCache.get(id)?.at ?? 0) < 12 * 3_600_000)))];
+          if (needed.length) {
+            const idsParam = needed.map((id, i) => `ids[${i}]=${id}`).join('&');
+            const lookup = (projection: string) => fetch(`https://api.linkedin.com/v2/organizationsLookup?${idsParam}&projection=(results*(${projection}))`, { headers: { Authorization: `Bearer ${accessToken}` } });
+            try {
+              let res = await lookup('id,localizedName,localizedWebsite,vanityName,logoV2(original~:playableStreams)');
+              if (!res.ok) res = await lookup('id,localizedName,localizedWebsite,vanityName');
+              if (res.ok) {
+                const json = await res.json();
+                for (const id of needed) {
+                  const org = json.results?.[id];
+                  const els = org?.logoV2?.['original~']?.elements;
+                  const sized = (Array.isArray(els) ? els : [])
+                    .map((e: any) => ({ w: e?.data?.['com.linkedin.digitalmedia.mediaartifact.StillImage']?.storageSize?.width ?? 0, url: e?.identifiers?.[0]?.identifier }))
+                    .filter((e: any) => e.url).sort((x: any, y: any) => x.w - y.w);
+                  competitorOrgCache.set(id, {
+                    logoUrl: (sized.find((e: any) => e.w >= 100) ?? sized[sized.length - 1])?.url ?? null,
+                    website: org?.localizedWebsite || null,
+                    at: Date.now(),
+                  });
+                }
+              }
+            } catch (e) {
+              console.log('[get_competitor_watch] organizationsLookup failed:', (e as Error).message);
+            }
+          }
           return cj({
             watches: (watches ?? []).map((w) => {
               const mine = (ads ?? []).filter((a) => a.watch_id === w.id);
-              return { ...w, newCount: mine.filter((a) => a.is_new).length, ads: mine.slice(0, 60) };
+              const org = competitorOrgCache.get(orgIdOf(w.advertiser_url) ?? '');
+              return { ...w, logoUrl: org?.logoUrl ?? null, website: org?.website ?? null, newCount: mine.filter((a) => a.is_new).length, ads: mine.slice(0, 200) };
             }),
           });
         }
