@@ -12,6 +12,7 @@ import { invoke as intelInvoke, DECISION_MAKER_SENIORITIES } from "@/hooks/useCo
 import { buildMovers, rankMovers, MOMENTUM_RULE, type EngagementSource, type Momentum, type MoversResult } from "@/lib/accountMovers";
 import type { CompanyIntelligence } from "@/hooks/useCompanyIntelligence";
 import { adTypeOf } from "@/lib/campaignActivity";
+import { CrmInfluence } from "./CrmInfluence";
 
 /*
  * Account Overview — modelled on the reports we send clients. Every account gets
@@ -795,6 +796,19 @@ export function AccountOverview({
           {titles === null ? <ListSkeleton /> : <BarList rows={titles} metric="impressions" share />}
         </WidgetCard>
       </div>
+
+      <CrmInfluence
+        accessToken={accessToken}
+        accountId={accountId}
+        dateRange={dateRange}
+        campaignIds={[...active].sort((a, b) => g(b.now, "spend") - g(a.now, "spend")).map((c) => c.id)}
+        periodSpend={spend}
+        money={money}
+        campaignTag={(id) => {
+          const c = model.camps.find((x) => x.id === id);
+          return c ? <CampaignTag c={c} onOpen={showCampaign} /> : <span className="text-sm">Campaign {id}</span>;
+        }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <WidgetCard title="Seniority" subtitle="Share of impressions">

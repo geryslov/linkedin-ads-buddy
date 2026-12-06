@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 6, 2026 — Overview: CRM influence
+
+The Influence Matcher answers everything at company → objective → campaign → creative depth; clients wanted the outcome only. A new optional Overview section takes a CRM CSV, matches it to every company the ads reached in the selected period, and shows accounts influenced, engaged, spend on those accounts against the period's spend, the campaigns and ads that reached the most of them, and — when amount and stage columns exist — influenced pipeline, won and return on spend, plus a by-stage table. Matching is website first (a wrong same-name company would inflate pipeline), then name; amounts are summed per deal, deduped by deal ID; deals dated before the period aren't counted. Campaign and ad credit needs per-company data, so new edge `get_overview_influence` runs one MEMBER_COMPANY query per delivering campaign and per top-25-by-spend ad (LinkedIn has no creative × company pivot), keeping only the matched orgs. The CSV never leaves the browser; only org ids are sent.
+
 ### Dec 6, 2026 — Prospect Finder: match the campaign's targeting
 
 Searching one campaign returned whole companies: titles came from LinkedIn's per-dimension demographics (not the campaign), MoltSets' title filter is a loose text match, and the campaign's own targeting never reached the search. With one campaign picked, Prospect Finder now loads its targeting through the existing `get_campaign_targeting_entities`, pre-fills the search from it (engaged titles that match targeted titles, the targeted titles themselves, mapped seniorities, a single targeted country), and scores every returned person in `src/lib/prospectMatch.ts`: title 50, seniority 25, function 15, location 10, scaled to the facets in use, exclusions dropped. Results rank by score; weak matches (<40) are hidden behind a toggle. Frontend only; MoltSets' search parameters are unchanged (still title / seniority / country).

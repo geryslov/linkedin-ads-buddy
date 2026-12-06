@@ -14657,6 +14657,134 @@ async function handleRequest(req: Request): Promise<Response> {
         }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
+      case 'get_overview_influence': {
+        // Overview → CRM influence. The browser matches an uploaded CRM CSV to the
+        // companies LinkedIn reached (get_company_demographic) and sends their org ids;
+        // this returns which campaigns and which ads reached each of them in the period.
+        // Campaigns: one MEMBER_COMPANY query per delivering campaign. Ads: LinkedIn has
+        // no CREATIVE × MEMBER_COMPANY pivot, so the top ads by spend get one
+        // MEMBER_COMPANY query each, and copies of one post are merged.
+        const { accountId, dateRange, campaignIds, orgIds, adLimit } = params || {};
+        const acct = String(accountId ?? '').replace(/\D/g, '');
+        if (!acct || !dateRange?.start || !dateRange?.end || !Array.isArray(campaignIds) || !Array.isArray(orgIds)) {
+          return new Response(JSON.stringify({ error: 'accountId, dateRange, campaignIds and orgIds required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const wanted = new Set(orgIds.map((x: unknown) => String(x).split(':').pop() || '').filter((id: string) => /^\d+$/.test(id)));
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const [sy, sm, sd] = String(dateRange.start).split('-').map(Number);
+        const [ey, em, ed] = String(dateRange.end).split('-').map(Number);
+        const range = `&dateRange.start.day=${sd}&dateRange.start.month=${sm}&dateRange.start.year=${sy}` +
+          `&dateRange.end.day=${ed}&dateRange.end.month=${em}&dateRange.end.year=${ey}`;
+        const companyQuery = (filter: string) => `https://api.linkedin.com/v2/adAnalyticsV2?q=analytics${range}` +
+          `&timeGranularity=ALL&pivot=MEMBER_COMPANY&accounts[0]=urn:li:sponsoredAccount:${acct}&${filter}` +
+          `&fields=impressions,clicks,totalEngagements,costInLocalCurrency,pivotValue&count=10000`;
+        type Touch = { impressions: number; clicks: number; engagements: number; spend: number };
+        // Only the matched orgs are kept, so the response stays small on big accounts.
+        const readOrgs = async (url: string): Promise<Record<string, Touch> | null> => {
+          const res = await fetch(url, { headers: authHdr });
+          if (!res.ok) { await res.body?.cancel(); return null; }
+          const out: Record<string, Touch> = {};
+          for (const el of (await res.json()).elements || []) {
+            const id = String(el.pivotValue || '').split(':').pop() || '';
+            if (!wanted.has(id)) continue;
+            const t = { impressions: Number(el.impressions || 0), clicks: Number(el.clicks || 0),
+              engagements: Number(el.totalEngagements || 0), spend: parseFloat(el.costInLocalCurrency || '0') || 0 };
+            if (t.impressions + t.clicks + t.engagements > 0) out[id] = t;
+          }
+          return out;
+        };
+        if (wanted.size === 0) {
+          return new Response(JSON.stringify({ campaigns: [], ads: [], meta: { failedCampaigns: 0, failedAds: 0, adsAnalysed: 0 } }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const ids = campaignIds.map(String).filter((id: string) => /^\d+$/.test(id)).slice(0, 60);
+        let failedCampaigns = 0;
+        let failedAds = 0;
+        const topAds = Math.min(Math.max(Number(adLimit) || 25, 1), 40);
+
+        const campaignsP = mapWithConcurrency(ids, 6, async (campaignId: string) => {
+          try {
+            const orgs = await readOrgs(companyQuery(`campaigns[0]=urn:li:sponsoredCampaign:${campaignId}`));
+            if (!orgs) { failedCampaigns++; return null; }
+            return { campaignId, orgs };
+          } catch { failedCampaigns++; return null; }
+        });
+
+        const adsP = (async () => {
+          const res = await fetch(`https://api.linkedin.com/v2/adAnalyticsV2?q=analytics${range}` +
+            `&timeGranularity=ALL&pivot=CREATIVE&accounts[0]=urn:li:sponsoredAccount:${acct}` +
+            `&fields=impressions,costInLocalCurrency,pivotValue&count=10000`, { headers: authHdr });
+          if (!res.ok) { await res.body?.cancel(); return { ads: [], analysed: 0 }; }
+          const ranked = ((await res.json()).elements || [])
+            .map((el: any) => ({ creativeId: String(el.pivotValue || '').split(':').pop() || '',
+              impressions: Number(el.impressions || 0), spend: parseFloat(el.costInLocalCurrency || '0') || 0 }))
+            .filter((r: any) => /^\d+$/.test(r.creativeId) && r.impressions > 0)
+            .sort((a: any, b: any) => b.spend - a.spend || b.impressions - a.impressions)
+            .slice(0, topAds);
+          const reached = await mapWithConcurrency(ranked, 6, async (r: any) => {
+            try {
+              const orgs = await readOrgs(companyQuery(`creatives[0]=urn:li:sponsoredCreative:${r.creativeId}`));
+              if (!orgs) { failedAds++; return null; }
+              return Object.keys(orgs).length ? { ...r, orgs } : null;
+            } catch { failedAds++; return null; }
+          });
+          const hits = reached.filter(Boolean) as any[];
+          // Names and post references only for ads that reached a matched account.
+          const meta = new Map<string, { name: string; campaignId: string; reference: string; imageUrl: string }>();
+          await mapWithConcurrency(hits, 8, async (r: any) => {
+            const base = { name: '', campaignId: '', reference: '', imageUrl: '' };
+            try {
+              const cr = await readCreative(acct, r.creativeId);
+              if (cr.ok) {
+                const c = await cr.json();
+                const md = metadataCopy(c);
+                base.name = (typeof c.name === 'string' ? c.name.trim() : '') || md.headline || md.introText.slice(0, 80);
+                base.campaignId = String(c.campaign || '').split(':').pop() || '';
+                base.reference = typeof c.content?.reference === 'string' ? c.content.reference : '';
+                base.imageUrl = md.imageUrl;
+              } else await cr.body?.cancel();
+            } catch { /* keep the id */ }
+            meta.set(r.creativeId, base);
+          });
+          // One row per post: copies across campaigns are summed, per org too.
+          const groups = new Map<string, any>();
+          for (const r of hits) {
+            const m = meta.get(r.creativeId)!;
+            const key = m.reference ? `ref:${m.reference}` : m.name ? `txt:${m.name.toLowerCase().replace(/\s+/g, ' ')}` : `id:${r.creativeId}`;
+            const g = groups.get(key) ?? { creativeId: r.creativeId, name: m.name || `Ad ${r.creativeId}`, imageUrl: m.imageUrl || undefined,
+              reference: m.reference || undefined, campaignIds: [] as string[], creativeIds: [] as string[], impressions: 0, spend: 0, orgs: {} as Record<string, Touch> };
+            g.creativeIds.push(r.creativeId);
+            if (m.campaignId && !g.campaignIds.includes(m.campaignId)) g.campaignIds.push(m.campaignId);
+            g.impressions += r.impressions; g.spend += r.spend;
+            if (!g.imageUrl && m.imageUrl) g.imageUrl = m.imageUrl;
+            for (const [id, t] of Object.entries(r.orgs as Record<string, Touch>)) {
+              const cur = g.orgs[id] ?? { impressions: 0, clicks: 0, engagements: 0, spend: 0 };
+              cur.impressions += t.impressions; cur.clicks += t.clicks; cur.engagements += t.engagements; cur.spend += t.spend;
+              g.orgs[id] = cur;
+            }
+            groups.set(key, g);
+          }
+          return { ads: [...groups.values()], analysed: ranked.length };
+        })();
+
+        try {
+          const [campaignRows, adRes] = await Promise.all([campaignsP, adsP]);
+          return new Response(JSON.stringify({
+            campaigns: campaignRows.filter(Boolean),
+            ads: adRes.ads,
+            meta: { failedCampaigns, failedAds, adsAnalysed: adRes.analysed, campaignsAnalysed: ids.length },
+          }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_account_brand': {
         // Sidebar header: the company page behind an ad account (its `reference`),
         // with name and logo, so each account shows its own brand.
