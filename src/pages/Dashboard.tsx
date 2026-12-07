@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLinkedInAuth } from "@/hooks/useLinkedInAuth";
 import { useLinkedInAds } from "@/hooks/useLinkedInAds";
 import { useAuth } from "@/hooks/useAuth";
@@ -93,7 +93,13 @@ const tabMeta: Record<string, { group: string; title: string; subtitle: string }
 };
 
 export default function Dashboard() {
-  const { accessToken, profile, logout } = useLinkedInAuth();
+  const { accessToken, profile, logout: disconnect } = useLinkedInAuth();
+  const navigate = useNavigate();
+  // Disconnecting leaves the dashboard for the landing page.
+  const logout = () => {
+    disconnect();
+    navigate("/", { replace: true });
+  };
   const { isAdmin } = useAuth();
   const {
     adAccounts,

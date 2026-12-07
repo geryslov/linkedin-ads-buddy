@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Budgets for Pipelighters only; Disconnect goes home
+
+Shared account budgets (Budget Pacing, `get_budget_pacing`, `get_budget_pacing_summary`, `save_account_budget`) were open to any full-access member. The user wants them limited to Pipelight employees, never clients. There's a new `pipelighter` feature, ticked per user in Admin, and the budget actions now need it or an admin on the server (`BUDGET_ACTIONS`); they left `FULL_ACCESS_ACTIONS`. The Budget Pacing tab shows locked otherwise. Full-access members who aren't ticked lose budgets, including through Claude. Disconnect now clears the token and goes to `/` instead of leaving the user on `/dashboard`. Edge change, needs a deploy.
+
 ### Dec 7, 2026 — AI Advisor removed
 
 The floating AI Advisor chat (bottom-right button, ⌘J, full-access users only) is gone at the user's request: `AgenticChatDrawer` deleted and unmounted from the dashboard. The per-tab AI features (Creative Analyzer, Lead Gen Analyzer, Account Health) and the `analyze-data` function are unchanged.

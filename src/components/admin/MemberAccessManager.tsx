@@ -63,6 +63,8 @@ const linkedinToken = () => {
 const FEATURES = [
   { id: "connect_claude", label: "Connect Claude" },
   { id: "google_ads", label: "Google Ads" },
+  // Pipelight employees: unlocks the shared account budgets (Budget Pacing).
+  { id: "pipelighter", label: "Pipelighter" },
 ];
 
 // LinkedIn role codes → words. VIEWER is the role to give clients.
@@ -194,7 +196,8 @@ export function MemberAccessManager() {
             Everyone who has logged in with LinkedIn. LinkedIn decides which ad
             accounts each person sees (listed as of their last visit); here you
             choose their tabs and features. New users start with the client
-            preset and no features. Social Listener comes with full access. Unticking Connect Claude or switching access off also
+            preset and no features. Social Listener comes with full access.
+            Budgets are for Pipelighters (your team) only, even with full access. Unticking Connect Claude or switching access off also
             disconnects their Claude. Changes apply within a minute.
           </CardDescription>
         </div>

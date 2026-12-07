@@ -389,7 +389,11 @@ const CLIENT_PRESET_VIEWS = [
 ];
 
 // Per-user features, ticked on the Admin page.
-const MEMBER_FEATURES = ['connect_claude', 'google_ads'];
+const MEMBER_FEATURES = ['connect_claude', 'google_ads', 'pipelighter'];
+
+// Shared account budgets: Pipelight employees ("pipelighter" feature) and admins only,
+// never clients, even with full access. Rows are keyed only by accountId.
+const BUDGET_ACTIONS = new Set(['get_budget_pacing', 'get_budget_pacing_summary', 'save_account_budget']);
 
 // The shared Google Ads connection and link table: need the google_ads feature.
 const GOOGLE_ACTIONS = new Set([
@@ -399,11 +403,10 @@ const GOOGLE_ACTIONS = new Set([
 ]);
 
 // Actions that run on the owner's money, or read rows keyed only by accountId
-// (no per-caller check): MoltSets prospect search and account budgets. Only
+// (no per-caller check): MoltSets prospect search. Only
 // admins and full-access members may call them.
 const FULL_ACCESS_ACTIONS = new Set([
   'find_prospects', 'moltsets_status',
-  'get_budget_pacing', 'get_budget_pacing_summary', 'save_account_budget',
   'update_company_name', // writes the shared company cache everyone reads
 ]);
 
@@ -1192,6 +1195,11 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     if (FULL_ACCESS_ACTIONS.has(action) && memberAccess?.allowedViews !== null && !(await isAdminRequest(req, accessToken)).admin) {
       return new Response(JSON.stringify({ error: 'This feature is available to full-access users only.' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (BUDGET_ACTIONS.has(action) && !memberAccess?.features.includes('pipelighter') && !(await isAdminRequest(req, accessToken)).admin) {
+      return new Response(JSON.stringify({ error: 'Budgets are available to Pipelight team members only.' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }

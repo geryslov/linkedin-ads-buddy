@@ -4,11 +4,14 @@ import { supabase } from '@/integrations/supabase/client';
 /** Tabs built on full-access-only edge actions (budgets, MoltSets): never part of custom access. */
 export const FULL_ACCESS_ONLY_TABS = ['budget_pacing', 'prospect_finder', 'account_health'];
 
+/** Tabs on the shared account budgets: Pipelight team members ("pipelighter") and admins only. */
+export const PIPELIGHTER_TABS = ['budget_pacing'];
+
 export interface MemberAccess {
   status: 'active' | 'blocked';
   /** null = every tab */
   allowedViews: string[] | null;
-  /** Per-user features ticked on the Admin page: 'connect_claude', 'google_ads' */
+  /** Per-user features ticked on the Admin page: 'connect_claude', 'google_ads', 'pipelighter' */
   features: string[];
   isAdmin: boolean;
 }
@@ -53,7 +56,9 @@ export function useMemberAccess(accessToken: string | null) {
   const canView = useCallback(
     (tab: string) =>
       !!access &&
-      (!access.allowedViews || (access.allowedViews.includes(tab) && !FULL_ACCESS_ONLY_TABS.includes(tab))),
+      (PIPELIGHTER_TABS.includes(tab)
+        ? access.isAdmin || access.features.includes('pipelighter')
+        : !access.allowedViews || (access.allowedViews.includes(tab) && !FULL_ACCESS_ONLY_TABS.includes(tab))),
     [access],
   );
 
