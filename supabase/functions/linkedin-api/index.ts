@@ -15193,6 +15193,102 @@ async function handleRequest(req: Request): Promise<Response> {
         }
       }
 
+      case 'get_overview_videos': {
+        // Overview → Video: the funnel per video, aggregated by video name (the same
+        // video often runs as several ads across campaigns). One CREATIVE-pivot call
+        // with the video fields, then metadata reads for the video ads only.
+        const { accountId, dateRange } = params || {};
+        const acct = String(accountId ?? '').replace(/\D/g, '');
+        if (!acct || !dateRange?.start || !dateRange?.end) {
+          return new Response(JSON.stringify({ error: 'accountId and dateRange required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const [sy, sm, sd] = String(dateRange.start).split('-').map(Number);
+        const [ey, em, ed] = String(dateRange.end).split('-').map(Number);
+        try {
+          const analyticsUrl = `https://api.linkedin.com/v2/adAnalyticsV2?q=analytics` +
+            `&dateRange.start.day=${sd}&dateRange.start.month=${sm}&dateRange.start.year=${sy}` +
+            `&dateRange.end.day=${ed}&dateRange.end.month=${em}&dateRange.end.year=${ey}` +
+            `&timeGranularity=ALL&pivot=CREATIVE&accounts[0]=urn:li:sponsoredAccount:${acct}` +
+            `&fields=impressions,costInLocalCurrency,videoStarts,videoViews,videoFirstQuartileCompletions,videoMidpointCompletions,videoThirdQuartileCompletions,videoCompletions,pivotValue&count=10000`;
+          const [aRes, cRes, lRes] = await Promise.all([
+            fetch(analyticsUrl, { headers: authHdr }),
+            fetch(`https://api.linkedin.com/v2/adCampaignsV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=500&fields=id,name`, { headers: authHdr }),
+            fetch(`https://api.linkedin.com/v2/adCreativesV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=500&fields=id,campaign`, { headers: authHdr }),
+          ]);
+          const aJson = await aRes.json();
+          if (!aRes.ok) throw new Error(aJson?.message || `LinkedIn analytics ${aRes.status}`);
+          const campaignNames = new Map<string, string>();
+          if (cRes.ok) for (const c of (await cRes.json()).elements || []) campaignNames.set(String(c.id), c.name);
+          const listedCampaign = new Map<string, string>();
+          if (lRes.ok) for (const c of (await lRes.json()).elements || []) listedCampaign.set(String(c.id), String(c.campaign || '').split(':').pop() || '');
+
+          type VRow = { creativeId: string; impressions: number; spend: number; starts: number; views: number; q1: number; q2: number; q3: number; completions: number };
+          const rows: VRow[] = (aJson.elements || []).map((el: any) => ({
+            creativeId: String(el.pivotValue || '').split(':').pop() || '',
+            impressions: Number(el.impressions || 0),
+            spend: parseFloat(el.costInLocalCurrency || '0') || 0,
+            starts: Number(el.videoStarts || 0),
+            views: Number(el.videoViews || 0),
+            q1: Number(el.videoFirstQuartileCompletions || 0),
+            q2: Number(el.videoMidpointCompletions || 0),
+            q3: Number(el.videoThirdQuartileCompletions || 0),
+            completions: Number(el.videoCompletions || 0),
+          })).filter((r: VRow) => /^\d+$/.test(r.creativeId) && r.starts + r.views > 0)
+            .sort((a: VRow, b: VRow) => b.views - a.views || b.starts - a.starts)
+            .slice(0, 60);
+
+          const meta = new Map<string, { name: string; campaignId: string }>();
+          await mapWithConcurrency(rows, 8, async (r) => {
+            const base = { name: '', campaignId: listedCampaign.get(r.creativeId) || '' };
+            try {
+              const res = await readCreative(acct, r.creativeId);
+              if (res.ok) {
+                const c = await res.json();
+                const md = metadataCopy(c);
+                base.name = (typeof c.name === 'string' ? c.name.trim() : '') || md.headline || md.introText.slice(0, 80);
+                base.campaignId = String(c.campaign || '').split(':').pop() || base.campaignId;
+              }
+            } catch { /* keep the list's campaign; unnamed ads stay separate */ }
+            meta.set(r.creativeId, base);
+          });
+
+          // One row per video name; unnamed ads stay on their own.
+          const groups = new Map<string, VRow[]>();
+          for (const r of rows) {
+            const name = meta.get(r.creativeId)?.name || '';
+            const key = name ? name.toLowerCase().replace(/\s+/g, ' ') : `id:${r.creativeId}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key)!.push(r);
+          }
+          const sumOf = (g: VRow[], k: keyof Omit<VRow, 'creativeId'>) => g.reduce((s, r) => s + (r[k] as number), 0);
+          const videos = [...groups.values()].map((g) => {
+            const lead = [...g].sort((a, b) => b.views - a.views)[0];
+            return {
+              name: meta.get(lead.creativeId)?.name || `Ad ${lead.creativeId}`,
+              ads: g.length,
+              campaigns: [...new Set(g.map((r) => campaignNames.get(meta.get(r.creativeId)?.campaignId || '') || '').filter(Boolean))],
+              impressions: sumOf(g, 'impressions'),
+              spend: sumOf(g, 'spend'),
+              starts: sumOf(g, 'starts'),
+              views: sumOf(g, 'views'),
+              q1: sumOf(g, 'q1'),
+              q2: sumOf(g, 'q2'),
+              q3: sumOf(g, 'q3'),
+              completions: sumOf(g, 'completions'),
+            };
+          }).sort((a, b) => b.views - a.views);
+
+          return new Response(JSON.stringify({ videos }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_weekly_report': {
         const { accountId } = params || {};
         if (!accountId) {

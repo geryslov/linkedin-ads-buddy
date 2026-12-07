@@ -784,7 +784,9 @@ export function AccountOverview({
         </section>
       )}
 
-      {data.videoAvailable && <VideoFunnel camps={active} money={money} onOpen={showCampaign} />}
+      {data.videoAvailable && (
+        <VideoFunnel camps={active} money={money} accessToken={accessToken} accountId={accountId} dateRange={dateRange} cacheKey={`${keyBase}|videos`} />
+      )}
 
       <TopCreatives rows={topAds} money={money} primary={primary} accessToken={accessToken} accountId={accountId} brand={brand} />
 
@@ -1200,15 +1202,51 @@ function TrendChart({
  * loses most viewers before 25%, so bars use a square-root scale to keep the later
  * steps visible; the labels carry the exact shares.
  */
+interface VideoRow {
+  name: string;
+  ads: number;
+  campaigns: string[];
+  impressions: number;
+  spend: number;
+  starts: number;
+  views: number;
+  q1: number;
+  q2: number;
+  q3: number;
+  completions: number;
+}
+
 function VideoFunnel({
   camps,
   money,
-  onOpen,
+  accessToken,
+  accountId,
+  dateRange,
+  cacheKey,
 }: {
   camps: (CampaignRef & { now: M })[];
   money: Money;
-  onOpen: (id: string) => void;
+  accessToken: string;
+  accountId: string;
+  dateRange: { start: string; end: string };
+  cacheKey: string;
 }) {
+  // Per-video breakdown (aggregated by video name), loaded separately from the funnel totals.
+  const [videos, setVideos] = useState<VideoRow[] | null | "error">(null);
+  const { start, end } = dateRange;
+  useEffect(() => {
+    let cancelled = false;
+    setVideos(null);
+    cached(cacheKey, () =>
+      edge<{ videos?: VideoRow[] }>("get_overview_videos", accessToken, { accountId, dateRange: { start, end } }).then((d) => d.videos ?? []),
+    )
+      .then((v) => !cancelled && setVideos(v))
+      .catch(() => !cancelled && setVideos("error"));
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, accessToken, accountId, start, end]);
+
   const vids = camps.filter((c) => g(c.now, "videoStarts") + g(c.now, "videoViews") > 0);
   const m = sum(vids.map((c) => c.now));
   const starts = g(m, "videoStarts") || g(m, "videoViews");
@@ -1227,7 +1265,14 @@ function VideoFunnel({
   const drops = steps.map((st, i) => (i === 0 || !steps[i - 1].n ? -1 : 1 - st.n / steps[i - 1].n));
   const worst = drops.indexOf(Math.max(...drops));
   return (
-    <WidgetCard title="Video" subtitle={`${plural(vids.length, "campaign")} with video in this period`}>
+    <WidgetCard
+      title="Video"
+      subtitle={
+        Array.isArray(videos) && videos.length > 0
+          ? `${plural(videos.length, "video")} across ${plural(vids.length, "campaign")} in this period`
+          : `${plural(vids.length, "campaign")} with video in this period`
+      }
+    >
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="space-y-4">
           <div>
@@ -1280,12 +1325,16 @@ function VideoFunnel({
           })}
         </ol>
       </div>
-      {vids.length > 1 && (
+      {videos === null ? (
+        <div className="mt-6"><ListSkeleton /></div>
+      ) : videos === "error" ? (
+        <p className="mt-6 text-sm text-muted-foreground">The per-video breakdown did not load</p>
+      ) : videos.length > 1 ? (
         <div className="mt-6 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground border-y border-border/60">
-                <th className="text-left font-normal py-2 pr-3">Campaign</th>
+                <th className="text-left font-normal py-2 pr-3">Video</th>
                 <th className="text-right font-normal px-3 py-2">Views</th>
                 <th className="text-right font-normal px-3 py-2">View rate</th>
                 <th className="text-right font-normal px-3 py-2">Reached 50%</th>
@@ -1294,25 +1343,28 @@ function VideoFunnel({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {[...vids]
-                .sort((a, b) => g(b.now, "videoViews") - g(a.now, "videoViews"))
-                .map((c) => {
-                  const st = g(c.now, "videoStarts") || g(c.now, "videoViews");
-                  return (
-                    <tr key={c.id}>
-                      <td className="py-2 pr-3"><CampaignTag c={c} onOpen={onOpen} /></td>
-                      <td className="px-3 py-2 text-right tabular-nums">{fmtInt(g(c.now, "videoViews"))}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoViews"), g(c.now, "impressions")), 1)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoMidpointCompletions"), st), 1)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(g(c.now, "videoCompletions"), st), 1)}</td>
-                      <td className="pl-3 py-2 text-right tabular-nums">{money(div(g(c.now, "spend"), g(c.now, "videoViews")), true)}</td>
-                    </tr>
-                  );
-                })}
+              {videos.map((v) => {
+                const st = v.starts || v.views;
+                return (
+                  <tr key={v.name}>
+                    <td className="py-2 pr-3 max-w-0 w-[40%]">
+                      <p className="truncate font-medium" title={v.name}>{v.name}</p>
+                      <p className="truncate text-xs text-muted-foreground" title={v.campaigns.join(", ")}>
+                        {v.campaigns.length > 0 ? `${plural(v.campaigns.length, "campaign")} · ${v.campaigns.join(", ")}` : plural(v.ads, "ad")}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtInt(v.views)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(v.views, v.impressions), 1)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(v.q2, st), 1)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtPct(pct(v.completions, st), 1)}</td>
+                    <td className="pl-3 py-2 text-right tabular-nums">{money(div(v.spend, v.views), true)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
     </WidgetCard>
   );
 }

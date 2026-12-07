@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview Video: breakdown by video name
+
+The Video card's table listed campaigns; the user wants it by video. New edge `get_overview_videos` reads video metrics per ad (one CREATIVE-pivot call), names the video ads (top 60 by views, `readCreative`), and sums ads that share a name, since one video usually runs as several ads across campaigns. Rows show the video name, the campaigns it ran in, views, view rate, reached 50%, completed and cost per view. The funnel above still uses campaign totals. Edge change, needs a deploy.
+
 ### Dec 7, 2026 — Overview: What moved, Account momentum, Companies reworked
 
 What moved sat in a narrow column next to the trend chart; a long list stretched the chart card and left white space. It's now a full-width card under the KPIs with one column per group (Needs attention / Working / Changes, top 3 each), and the chart takes the full width below it. Account momentum dropped the distribution bar and tabs for three side-by-side columns (warming, new, cooling), each with its count and top 5 companies, so all three states read at once. Companies most engaged became a ranked table with impressions, clicks (with a relative bar), CTR and results; rows still expand to their campaigns.
