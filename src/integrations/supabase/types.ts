@@ -460,6 +460,8 @@ export type Database = {
           last_name: string | null
           last_seen_at: string | null
           member_id: string
+          picture_url: string | null
+          profile_url: string | null
           status: string
           updated_at: string
           updated_by: string | null
@@ -475,6 +477,8 @@ export type Database = {
           last_name?: string | null
           last_seen_at?: string | null
           member_id: string
+          picture_url?: string | null
+          profile_url?: string | null
           status?: string
           updated_at?: string
           updated_by?: string | null
@@ -489,6 +493,8 @@ export type Database = {
           last_name?: string | null
           last_seen_at?: string | null
           member_id?: string
+          picture_url?: string | null
+          profile_url?: string | null
           status?: string
           updated_at?: string
           updated_by?: string | null
