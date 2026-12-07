@@ -1921,109 +1921,185 @@ function CompanyList({
 const SENIORITY_ORDER = ["Unpaid", "Training", "Entry", "Senior", "Manager", "Director", "VP", "CXO", "Partner", "Owner"];
 const DM_FROM = SENIORITY_ORDER.indexOf("Director");
 
-type AudienceDim = "function" | "title" | "seniority";
+type AudienceDim = "function" | "seniority" | "title";
 
 const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 const fmtShare = (v: number) => (v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
 
-/** Seniority as one ladder: share of impressions per level, decision makers in brand colour. */
-function SeniorityLadder({ rows }: { rows: DemoRow[] }) {
-  const byName = new Map(rows.map((r) => [r.name, r]));
-  const levels = SENIORITY_ORDER.map((name, i) => ({ name, i, row: byName.get(name) })).filter((l) => l.row && l.row.impressions > 0);
-  const impr = rows.reduce((s, r) => s + r.impressions, 0);
-  const clicks = rows.reduce((s, r) => s + r.clicks, 0);
-  if (!levels.length || impr === 0) return null;
-  const dm = levels.filter((l) => l.i >= DM_FROM);
-  const dmImpr = pct(dm.reduce((s, l) => s + l.row!.impressions, 0), impr);
-  const dmClicks = pct(dm.reduce((s, l) => s + l.row!.clicks, 0), clicks);
-  // Decision makers step up from a light to the full brand orange; everyone else in neutral steps.
-  const fill = (i: number) =>
-    i >= DM_FROM
-      ? `hsl(var(--brand) / ${0.55 + ((i - DM_FROM) / (SENIORITY_ORDER.length - 1 - DM_FROM)) * 0.45})`
-      : `hsl(var(--compare) / ${0.45 + (i / (DM_FROM - 1)) * 0.55})`;
+interface AudiencePoint extends DemoRow { share: number; ctr: number; index: number }
+type Quadrant = "grow" | "keep" | "fix" | "small";
+
+// CTR vs the account average is drawn on a log2 scale, so 2× and 0.5× sit the same distance from 1×.
+const IDX_MIN = 0.25;
+const IDX_MAX = 4;
+const GOOD = 1.2;
+const WEAK = 0.8;
+
+function useWidth() {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, w] as const;
+}
+
+/**
+ * Reach vs response: each audience group is a dot, across by its share of impressions,
+ * up by its CTR against the account average. The corners say what to do with it.
+ */
+function QuadrantMap({ points, split }: { points: AudiencePoint[]; split: number }) {
+  const [ref, width] = useWidth();
+  const [hover, setHover] = useState<string | null>(null);
+  const H = 340;
+  const pad = { l: 44, r: 16, t: 28, b: 36 };
+  const W = Math.max(width, 280);
+  const iw = W - pad.l - pad.r;
+  const ih = H - pad.t - pad.b;
+  const maxShare = Math.max(split * 2, ...points.map((p) => p.share)) * 1.08;
+  const x = (share: number) => pad.l + (share / maxShare) * iw;
+  const clampIdx = (i: number) => Math.min(IDX_MAX, Math.max(IDX_MIN, i));
+  const y = (i: number) => pad.t + ih / 2 - (Math.log2(clampIdx(i)) / Math.log2(IDX_MAX)) * (ih / 2);
+  const sx = x(split);
+  const sy = y(1);
+
+  // Labels go right of the dot, or left near the right edge; a label that would overlap one
+  // already placed moves to the other side, and drops if both sides are taken (hover still shows it).
+  const placed: { x0: number; x1: number; y: number }[] = [];
+  const labels = [...points]
+    .sort((a, b) => b.share - a.share)
+    .map((p) => {
+      const px = x(p.share);
+      const py = y(p.index);
+      const w = Math.min(p.name.length, 22) * 6.4;
+      const sides = px + 10 + w > W - pad.r ? ["left", "right"] : ["right", "left"];
+      for (const side of sides) {
+        const x0 = side === "right" ? px + 9 : px - 9 - w;
+        const box = { x0, x1: x0 + w, y: py };
+        if (x0 < 0 || box.x1 > W) continue;
+        if (placed.some((b) => Math.abs(b.y - py) < 14 && b.x0 < box.x1 && box.x0 < b.x1)) continue;
+        placed.push(box);
+        return { p, side, show: true };
+      }
+      return { p, side: "right", show: false };
+    });
+
+  const corner = "fill-muted-foreground text-[11px]";
+  const ticks = [0.5, 1, 2];
 
   return (
-    <div>
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className="font-display text-3xl font-semibold tabular-nums">{fmtShare(dmImpr)}</p>
-        <p className="text-sm text-muted-foreground">
-          of impressions reached Director and above
-          {clicks > 0 && (
-            <>
-              {" · "}
-              <span className="text-foreground font-medium tabular-nums">{fmtShare(dmClicks)}</span> of clicks
-            </>
-          )}
-        </p>
-      </div>
-      <div className="mt-4 flex h-9 w-full gap-0.5 overflow-hidden rounded-lg" role="img" aria-label={`Seniority share of impressions: ${levels.map((l) => `${l.name} ${fmtShare(pct(l.row!.impressions, impr))}`).join(", ")}`}>
-        {levels.map((l) => {
-          const share = pct(l.row!.impressions, impr);
-          return (
-            <div
-              key={l.name}
-              className="flex items-center justify-center min-w-[3px] text-[11px] font-medium tabular-nums"
-              style={{ width: `${share}%`, background: fill(l.i), color: l.i >= DM_FROM + 2 ? "white" : "hsl(var(--ink))" }}
-              title={`${l.name}: ${fmtShare(share)} of impressions, ${fmtInt(l.row!.clicks)} clicks`}
-            >
-              {share >= 7 ? fmtShare(share) : ""}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {levels.map((l) => (
-          <span key={l.name} className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm" style={{ background: fill(l.i) }} />
-            <span className={l.i >= DM_FROM ? "text-foreground" : undefined}>{l.name}</span>
-            <span className="tabular-nums">{fmtShare(pct(l.row!.impressions, impr))}</span>
-          </span>
-        ))}
-      </div>
+    <div ref={ref} className="relative w-full">
+      {width > 0 && (
+        <svg width={W} height={H} role="img" aria-label="Audience groups by share of impressions and CTR against the account average">
+          {/* quadrant tints */}
+          <rect x={sx} y={pad.t} width={W - pad.r - sx} height={sy - pad.t} className="fill-success/[0.06]" />
+          <rect x={sx} y={sy} width={W - pad.r - sx} height={pad.t + ih - sy} className="fill-brand/[0.06]" />
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t === 1 ? "stroke-foreground/30" : "stroke-border"} strokeDasharray={t === 1 ? undefined : "2 4"} />
+              <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="fill-muted-foreground text-[11px] tabular-nums">
+                {t}×
+              </text>
+            </g>
+          ))}
+          <line x1={sx} x2={sx} y1={pad.t} y2={pad.t + ih} className="stroke-foreground/30" />
+          <text x={W - pad.r - 4} y={pad.t - 10} textAnchor="end" className={corner}>Big reach, responds · keep</text>
+          <text x={pad.l + 4} y={pad.t - 10} className={corner}>Small reach, responds · grow</text>
+          <text x={W - pad.r - 4} y={H - 8} textAnchor="end" className={corner}>Big reach, weak · fix or cut</text>
+          <text x={pad.l + 4} y={H - 8} className={corner}>Share of impressions →</text>
+          <text x={12} y={pad.t + ih / 2} transform={`rotate(-90 12 ${pad.t + ih / 2})`} textAnchor="middle" className={corner}>
+            CTR vs account average
+          </text>
+          {labels.map(({ p, side, show }) => {
+            const px = x(p.share);
+            const py = y(p.index);
+            const tone = p.index >= GOOD ? "fill-success" : p.index <= WEAK ? "fill-brand" : "fill-compare";
+            const on = hover === p.name;
+            return (
+              <g key={p.name} onMouseEnter={() => setHover(p.name)} onMouseLeave={() => setHover(null)} className="cursor-default">
+                <circle cx={px} cy={py} r={14} fill="transparent" />
+                <circle cx={px} cy={py} r={on ? 7 : 5.5} className={cn(tone, "stroke-card")} strokeWidth={2} />
+                {(show || on) && (
+                  <text
+                    x={side === "right" ? px + 9 : px - 9}
+                    y={py + 4}
+                    textAnchor={side === "right" ? "start" : "end"}
+                    className={cn("text-[11.5px]", on ? "fill-foreground font-medium" : "fill-foreground/80")}
+                  >
+                    {p.name.length > 24 ? p.name.slice(0, 23) + "…" : p.name}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {hover && (() => {
+        const p = points.find((q) => q.name === hover)!;
+        const left = Math.min(Math.max(x(p.share) - 90, 0), W - 180);
+        const top = y(p.index) > H / 2 ? y(p.index) - 92 : y(p.index) + 14;
+        return (
+          <div className="pointer-events-none absolute w-[180px] rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-sm" style={{ left, top }}>
+            <p className="font-medium text-sm truncate">{p.name}</p>
+            <p className="text-muted-foreground tabular-nums">{fmtShare(p.share)} of impressions · {fmtInt(p.impressions)}</p>
+            <p className="text-muted-foreground tabular-nums">CTR {(p.ctr * 100).toFixed(2)}% · {p.index.toFixed(1)}× average</p>
+            {p.results > 0 && <p className="text-muted-foreground tabular-nums">{plural(p.results, "result")}</p>}
+          </div>
+        );
+      })()}
     </div>
   );
 }
 
-/**
- * Who saw the ads and who acted. Each row compares its click-through rate with the
- * account average, so the list shows where the audience responds, not only its size.
- */
+/** Who the ads reached and who responded, as a quadrant map per audience dimension. */
 function AudienceCard({ seniority, jobFunction, titles }: { seniority: DemoRow[] | null; jobFunction: DemoRow[] | null; titles: DemoRow[] | null }) {
   const [dim, setDim] = useState<AudienceDim>("function");
-  const [all, setAll] = useState(false);
-  useEffect(() => setAll(false), [dim]);
   const source = dim === "function" ? jobFunction : dim === "title" ? titles : seniority;
+
+  const dm = useMemo(() => {
+    if (!seniority?.length) return null;
+    const impr = seniority.reduce((s, r) => s + r.impressions, 0);
+    const clicks = seniority.reduce((s, r) => s + r.clicks, 0);
+    const isDm = (r: DemoRow) => SENIORITY_ORDER.indexOf(r.name) >= DM_FROM;
+    if (!impr) return null;
+    return {
+      impr: pct(seniority.filter(isDm).reduce((s, r) => s + r.impressions, 0), impr),
+      clicks: clicks ? pct(seniority.filter(isDm).reduce((s, r) => s + r.clicks, 0), clicks) : null,
+    };
+  }, [seniority]);
 
   const view = useMemo(() => {
     if (!source) return null;
     const impr = source.reduce((s, r) => s + r.impressions, 0);
     const clicks = source.reduce((s, r) => s + r.clicks, 0);
-    const avgCtr = impr > 0 ? clicks / impr : 0;
-    // A rate on a few hundred impressions is noise; only rate rows with a real sample.
+    if (!impr || !clicks) return { points: [], hidden: 0, split: 0, groups: { grow: [], keep: [], fix: [], small: [] } as Record<Quadrant, AudiencePoint[]> };
+    const avg = clicks / impr;
+    // A rate on a few hundred impressions is noise; those groups stay off the map.
     const minImpr = Math.max(500, impr * 0.01);
-    const rows = [...source]
-      .filter((r) => r.impressions > 0)
-      .sort((a, b) =>
-        dim === "seniority" ? SENIORITY_ORDER.indexOf(b.name) - SENIORITY_ORDER.indexOf(a.name) : b.impressions - a.impressions,
-      )
-      .map((r) => {
-        const ctr = r.clicks / r.impressions;
-        const rated = r.impressions >= minImpr && avgCtr > 0;
-        return { ...r, share: pct(r.impressions, impr), ctr, index: rated ? ctr / avgCtr : null };
-      });
-    const rated = rows.filter((r) => r.index !== null);
-    const best = [...rated].sort((a, b) => b.index! - a.index!)[0];
-    const worst = [...rated].sort((a, b) => a.index! - b.index!)[0];
-    return { rows, impr, avgCtr, best, worst, anyResults: rows.some((r) => r.results > 0), maxShare: Math.max(...rows.map((r) => r.share), 0) };
+    const rated = source.filter((r) => r.impressions >= minImpr);
+    const points: AudiencePoint[] = rated
+      .map((r) => ({ ...r, share: pct(r.impressions, impr), ctr: r.clicks / r.impressions, index: r.clicks / r.impressions / avg }))
+      .sort((a, b) => b.share - a.share)
+      .slice(0, dim === "title" ? 12 : 15);
+    // "Big reach" = more than an even split across the groups LinkedIn reported.
+    const split = 100 / Math.max(source.filter((r) => r.impressions > 0).length, 1);
+    const groups: Record<Quadrant, AudiencePoint[]> = { grow: [], keep: [], fix: [], small: [] };
+    for (const p of points) {
+      const big = p.share >= split;
+      groups[p.index >= GOOD ? (big ? "keep" : "grow") : p.index <= WEAK ? (big ? "fix" : "small") : "small"].push(p);
+    }
+    return { points, hidden: source.filter((r) => r.impressions > 0).length - points.length, split, groups };
   }, [source, dim]);
 
-  const shown = view ? (all ? view.rows : view.rows.slice(0, 8)) : [];
-  const noun = dim === "function" ? "job function" : dim === "title" ? "job title" : "seniority level";
+  const names = (ps: AudiencePoint[]) => ps.slice(0, 3).map((p) => p.name).join(", ");
 
   return (
     <WidgetCard
       title="Who the ads reached"
-      subtitle="Paid impressions by audience, and how each group responded · LinkedIn hides groups under its privacy threshold"
+      subtitle="Each dot is an audience group: how much of the reach it took, and how well it clicked"
       toolbar={
         <SegmentedControl<AudienceDim>
           size="sm"
@@ -2031,110 +2107,57 @@ function AudienceCard({ seniority, jobFunction, titles }: { seniority: DemoRow[]
           onChange={setDim}
           options={[
             { label: "Job function", value: "function" },
-            { label: "Job title", value: "title" },
             { label: "Seniority", value: "seniority" },
+            { label: "Job title", value: "title" },
           ]}
         />
       }
     >
-      {seniority === null ? (
-        <ListSkeleton />
-      ) : (
-        seniority.length > 0 && (
-          <div className="pb-6 mb-6 border-b border-border/60">
-            <SeniorityLadder rows={seniority} />
-          </div>
-        )
+      {dm && (
+        <p className="text-sm text-muted-foreground mb-4">
+          <span className="font-display text-2xl font-semibold text-foreground tabular-nums mr-2">{fmtShare(dm.impr)}</span>
+          of impressions reached Director and above
+          {dm.clicks !== null && (
+            <>
+              {" · "}
+              <span className="text-foreground font-medium tabular-nums">{fmtShare(dm.clicks)}</span> of clicks
+            </>
+          )}
+        </p>
       )}
-
       {view === null ? (
         <ListSkeleton />
-      ) : view.rows.length === 0 || view.impr === 0 ? (
+      ) : view.points.length < 2 ? (
         <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>
       ) : (
         <>
-          {view.best && view.worst && view.best !== view.worst && (view.best.index! >= 1.2 || view.worst.index! <= 0.8) && (
-            <p className="text-sm text-muted-foreground mb-4">
-              Best response: <span className="text-foreground font-medium">{view.best.name}</span>,{" "}
-              <span className="tabular-nums text-success font-medium">{view.best.index!.toFixed(1)}×</span> the account CTR. Weakest:{" "}
-              <span className="text-foreground font-medium">{view.worst.name}</span>,{" "}
-              <span className="tabular-nums text-primary font-medium">{view.worst.index!.toFixed(1)}×</span>
-              {view.worst.share >= 5 && <>, on {fmtShare(view.worst.share)} of impressions</>}
-            </p>
+          <QuadrantMap points={view.points} split={view.split} />
+          {(view.groups.fix.length > 0 || view.groups.grow.length > 0) && (
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 text-sm">
+              {view.groups.fix.length > 0 && (
+                <li className="rounded-xl bg-peach/60 px-3 py-2">
+                  <span className="font-medium">Fix or cut:</span> {names(view.groups.fix)}
+                  <span className="text-muted-foreground">
+                    {" "}· {fmtShare(view.groups.fix.reduce((s, p) => s + p.share, 0))} of impressions at under {WEAK}× the average CTR
+                  </span>
+                </li>
+              )}
+              {view.groups.grow.length > 0 && (
+                <li className="rounded-xl bg-lime-tint px-3 py-2">
+                  <span className="font-medium">Room to grow:</span> {names(view.groups.grow)}
+                  <span className="text-muted-foreground"> · respond above {GOOD}× the average on a small share</span>
+                </li>
+              )}
+            </ul>
           )}
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-xs text-muted-foreground text-left">
-                <th className="font-normal pb-2 pr-3">{noun[0].toUpperCase() + noun.slice(1)}</th>
-                <th className="font-normal pb-2 pr-3 w-[38%]">Share of impressions</th>
-                <th className="font-normal pb-2 pr-3 text-right hidden sm:table-cell">CTR</th>
-                <th className="font-normal pb-2 text-right" title={`Click-through rate against the account average of ${(view.avgCtr * 100).toFixed(2)}%`}>
-                  vs avg CTR
-                </th>
-                {view.anyResults && <th className="font-normal pb-2 pl-3 text-right hidden sm:table-cell">Results</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {shown.map((r) => (
-                <tr key={r.name}>
-                  <td className="py-2 pr-3 max-w-0 w-[34%]">
-                    <span className="block truncate" title={r.name}>{r.name}</span>
-                  </td>
-                  <td className="py-2 pr-3">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
-                        <div className="h-full rounded-full bg-compare" style={{ width: `${(r.share / view.maxShare) * 100}%` }} />
-                      </div>
-                      <span className="w-9 text-right tabular-nums text-muted-foreground">{fmtShare(r.share)}</span>
-                    </div>
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground hidden sm:table-cell">{(r.ctr * 100).toFixed(2)}%</td>
-                  <td className="py-2 text-right">
-                    <IndexChip index={r.index} />
-                  </td>
-                  {view.anyResults && (
-                    <td className="py-2 pl-3 text-right tabular-nums hidden sm:table-cell">{r.results > 0 ? fmtInt(r.results) : <span className="text-muted-foreground">0</span>}</td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {view.rows.length > 8 && (
-            <button onClick={() => setAll(!all)} className="mt-3 text-sm text-primary hover:underline">
-              {all ? "Show top 8" : `Show all ${view.rows.length}`}
-            </button>
+          {view.hidden > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {plural(view.hidden, "smaller group")} not shown: too few impressions to rate, or outside the top {dim === "title" ? 12 : 15}
+            </p>
           )}
         </>
       )}
     </WidgetCard>
-  );
-}
-
-/** CTR against the account average: a centred bar that grows right when better, left when worse. */
-function IndexChip({ index }: { index: number | null }) {
-  if (index === null)
-    return (
-      <span className="text-xs text-muted-foreground" title="Too few impressions to compare">
-        —
-      </span>
-    );
-  const good = index >= 1.2;
-  const bad = index <= 0.8;
-  // log2 scale so 2× and 0.5× are the same distance from the middle; capped at 4× / 0.25×.
-  const offset = Math.max(-1, Math.min(1, Math.log2(index) / 2)) * 50;
-  return (
-    <span className="inline-flex items-center gap-2 justify-end">
-      <span className="relative hidden md:block h-1.5 w-16 rounded-full bg-muted" aria-hidden>
-        <span className="absolute left-1/2 top-[-2px] h-[10px] w-px bg-border" />
-        <span
-          className={`absolute top-0 h-full rounded-full ${good ? "bg-success" : bad ? "bg-brand" : "bg-compare"}`}
-          style={offset >= 0 ? { left: "50%", width: `${offset}%` } : { right: "50%", width: `${-offset}%` }}
-        />
-      </span>
-      <span className={`w-10 text-right tabular-nums font-medium ${good ? "text-success" : bad ? "text-primary" : "text-muted-foreground"}`}>
-        {index.toFixed(1)}×
-      </span>
-    </span>
   );
 }
 

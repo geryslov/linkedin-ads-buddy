@@ -1,8 +1,8 @@
 # HISTORY.md
 
-### Dec 7, 2026 — Overview: audience as reach vs response
+### Dec 7, 2026 — Overview: audience as a reach vs response map
 
-The three "share of impressions" bar lists (job titles, seniority, job function) only said who saw the ads. They are now one card: a seniority ladder ordered by level with the decision-maker share up top (impressions and clicks), and a switchable table where each group's CTR is compared with the account average, so groups that take impressions without responding stand out. Rates under max(500, 1% of impressions) aren't rated, to avoid noise. Results per group come from the same call (leads + conversions); no edge change. Companies most engaged is now full width.
+The three "share of impressions" bar lists (job titles, seniority, job function) only said who saw the ads. A first replacement (seniority ladder + CTR-vs-average table, 98d70ef) was rejected by the user as still a table. Now: one card with a Job function / Seniority / Job title switch over a quadrant map, share of impressions across, CTR vs the account average up (log scale), with corners for keep, grow and fix or cut, plus callouts naming the groups to fix and to grow. The decision-maker share stays as one line. Rates under max(500, 1% of impressions) aren't plotted, to avoid noise. No edge change. Companies most engaged is full width.
 
 ### Dec 6, 2026 — Competitor monitor: logos, bulk add, digest
 
