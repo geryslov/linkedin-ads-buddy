@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { navGroups } from "@/components/dashboard/Sidebar";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ interface MemberRow {
   member_id: string;
   first_name: string | null;
   last_name: string | null;
+  picture_url: string | null;
+  profile_url: string | null;
   status: "active" | "blocked";
   allowed_views: string[] | null;
   features: string[] | null;
@@ -73,6 +75,37 @@ const roleLabel = (role: string) =>
 const tabLabel = new Map(
   tabGroups.flatMap((g) => g.items.map((i) => [i.id, i.label] as const)),
 );
+
+// LinkedIn only gives this app a public profile URL for some members; otherwise search by name.
+const profileLink = (m: MemberRow, name: string) =>
+  m.profile_url ??
+  `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(name)}`;
+
+function MemberAvatar({ url, name }: { url: string | null; name: string }) {
+  const [broken, setBroken] = useState(false);
+  const initials = name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  if (url && !broken)
+    return (
+      <img
+        src={url}
+        alt=""
+        className="h-9 w-9 shrink-0 rounded-full object-cover bg-muted"
+        onError={() => setBroken(true)}
+        referrerPolicy="no-referrer"
+      />
+    );
+  return (
+    <span className="h-9 w-9 shrink-0 rounded-full bg-lime text-ink text-xs font-semibold flex items-center justify-center">
+      {initials || "?"}
+    </span>
+  );
+}
 
 /** Admin: which tabs each LinkedIn user sees, and who is blocked. */
 export function MemberAccessManager() {
@@ -217,15 +250,34 @@ export function MemberAccessManager() {
                     }
                   >
                     <TableCell>
-                      <p className="font-medium">{name}</p>
-                      <p className="text-xs text-muted-foreground font-mono">
-                        {m.member_id}
-                      </p>
+                      <div className="flex items-center gap-3">
+                        <MemberAvatar url={m.picture_url} name={name} />
+                        <div className="min-w-0">
+                          <a
+                            href={profileLink(m, name)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium hover:text-primary hover:underline"
+                            title={m.profile_url ? "Open LinkedIn profile" : "Search for this name on LinkedIn"}
+                          >
+                            {name}
+                            <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          </a>
+                          <p className="text-xs text-muted-foreground font-mono">
+                            {m.member_id}
+                          </p>
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground tabular-nums">
-                      {m.last_seen_at
-                        ? format(new Date(m.last_seen_at), "MMM d, yyyy HH:mm")
-                        : "–"}
+                      <p>
+                        {m.last_seen_at
+                          ? format(new Date(m.last_seen_at), "MMM d, yyyy HH:mm")
+                          : "–"}
+                      </p>
+                      <p className="text-xs">
+                        Joined {format(new Date(m.first_seen_at), "MMM d, yyyy")}
+                      </p>
                     </TableCell>
                     <TableCell>
                       {m.ad_accounts === null ? (

@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Admin: user photo, profile link, joined date
+
+The Dashboard access list now shows each user's LinkedIn photo, their name as a link to their LinkedIn profile, and the date they joined. Email was considered and dropped: the dashboard login has only `r_liteprofile`, and the OIDC `email` scope can't be requested alongside it. `member_access` gained `picture_url` and `profile_url` (migration 0004, through Lovable). They're filled by a separate best-effort `/v2/me` call on first sight and with the hourly last-seen refresh, so the identity lookup never depends on them. `r_liteprofile` usually withholds `vanityName`; then the link is a LinkedIn people search by name. Existing users get a photo on their next visit. Edge change, needs a deploy.
+
 ### Dec 7, 2026 — New users: smaller default access, the rest shown locked
 
 New sign-ups now start with Overview, Campaign Reports, Creative Reports, the Prospecting group (Competitor Ads, Account Intel, Company Journey) and Leads (Forms & Leads, Lead Records). Prospect Finder stays locked even though it sits in Prospecting: it spends the owner's MoltSets credits, and `find_prospects` is full-access only on the server. Tabs a user can't open are no longer hidden. They show greyed with a lock and a "Ask your Pipelight contact" toast, and groups with nothing open start collapsed. Social Listener shows locked for non-full-access users too. Existing users keep their access; the Admin "client preset" button now applies the new list. Tabs remain a UI gate; server-side gates (blocked, full-access actions, Google Ads, ad-account checks) are unchanged. Edge change, needs a deploy.

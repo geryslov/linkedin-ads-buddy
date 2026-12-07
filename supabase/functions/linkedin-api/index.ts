@@ -444,6 +444,33 @@ async function resolveMember(accessToken: string): Promise<MemberIdentity | null
   return member;
 }
 
+// Photo and public profile link for the Admin user list. Best effort: a separate call so the
+// identity lookup above never depends on fields this token may not be allowed to read.
+// r_liteprofile usually omits vanityName; then profile_url stays null and Admin links a name search.
+async function fetchMemberProfile(accessToken: string): Promise<{ picture_url: string | null; profile_url: string | null } | null> {
+  const get = (fields: string) =>
+    fetch(`https://api.linkedin.com/v2/me?projection=(${fields})`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  try {
+    let res = await get('id,vanityName,profilePicture(displayImage~:playableStreams)');
+    if (!res.ok) res = await get('id,profilePicture(displayImage~:playableStreams)');
+    if (!res.ok) return null;
+    const d = await res.json();
+    // Pick the smallest rendition of at least 100px wide (the avatar is small), else the largest.
+    const els: any[] = d?.profilePicture?.['displayImage~']?.elements ?? [];
+    const sized = els
+      .map((e) => ({ url: e?.identifiers?.[0]?.identifier as string | undefined, w: Number(e?.data?.['com.linkedin.digitalmedia.mediaartifact.StillImage']?.storageSize?.width ?? 0) }))
+      .filter((e) => e.url)
+      .sort((a, b) => a.w - b.w);
+    const pic = sized.find((e) => e.w >= 100) ?? sized[sized.length - 1];
+    return {
+      picture_url: pic?.url ?? null,
+      profile_url: d?.vanityName ? `https://www.linkedin.com/in/${d.vanityName}` : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Unknown token (LinkedIn could not say who it is): not blocked, but not full
 // access either, so the Google gate stays closed.
 async function getMemberAccess(accessToken: string | null | undefined): Promise<MemberAccess> {
@@ -468,12 +495,14 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
   let access: MemberAccess;
   if (!row) {
     // First visit: record the user with the client preset so they show up on the Admin page.
+    const profile = await fetchMemberProfile(accessToken);
     await supabaseClient.from('member_access').upsert({
       member_id: member.id,
       first_name: member.firstName,
       last_name: member.lastName,
       allowed_views: CLIENT_PRESET_VIEWS,
       last_seen_at: new Date().toISOString(),
+      ...(profile ?? {}),
     }, { onConflict: 'member_id', ignoreDuplicates: true });
     access = { memberId: member.id, status: 'active', allowedViews: CLIENT_PRESET_VIEWS, features: [] };
   } else {
@@ -485,8 +514,10 @@ async function getMemberAccess(accessToken: string | null | undefined): Promise<
     };
     const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
     if (Date.now() - seen > 60 * 60_000) {
+      // LinkedIn photo URLs expire, so the photo is refreshed with last seen (hourly at most).
+      const profile = await fetchMemberProfile(accessToken);
       await supabaseClient.from('member_access')
-        .update({ last_seen_at: new Date().toISOString(), first_name: member.firstName, last_name: member.lastName })
+        .update({ last_seen_at: new Date().toISOString(), first_name: member.firstName, last_name: member.lastName, ...(profile ?? {}) })
         .eq('member_id', member.id);
     }
   }
@@ -1227,7 +1258,7 @@ async function handleRequest(req: Request): Promise<Response> {
         if (action === 'admin_list_member_access') {
           const { data, error } = await supabaseClient
             .from('member_access')
-            .select('member_id, first_name, last_name, status, allowed_views, features, ad_accounts, ad_accounts_synced_at, first_seen_at, last_seen_at, updated_at')
+            .select('member_id, first_name, last_name, picture_url, profile_url, status, allowed_views, features, ad_accounts, ad_accounts_synced_at, first_seen_at, last_seen_at, updated_at')
             .order('last_seen_at', { ascending: false, nullsFirst: false });
           if (error) {
             return new Response(JSON.stringify({ error: error.message }), {
