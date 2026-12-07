@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview audience, third version: reach vs clicks bars
+
+The user didn't like the quadrant map either and asked for something easier to read. Audience-insight tools (LiveRamp, Resonate) show composition first and use an index only to flag outliers, with 80–120 as "no real difference". So the card now has three plain call-outs (decision makers' share of reach and clicks, the group that responds best, the group least responsive for its reach) and three side-by-side lists. Each group gets a grey share-of-impressions bar over an orange share-of-clicks bar: a longer orange bar means the group clicks more than its reach. No log scales or quadrants.
+
 ### Dec 7, 2026 — Budgets for Pipelighters only; Disconnect goes home
 
 Shared account budgets (Budget Pacing, `get_budget_pacing`, `get_budget_pacing_summary`, `save_account_budget`) were open to any full-access member. The user wants them limited to Pipelight employees, never clients. There's a new `pipelighter` feature, ticked per user in Admin, and the budget actions now need it or an admin on the server (`BUDGET_ACTIONS`); they left `FULL_ACCESS_ACTIONS`. The Budget Pacing tab shows locked otherwise. Full-access members who aren't ticked lose budgets, including through Claude. Disconnect now clears the token and goes to `/` instead of leaving the user on `/dashboard`. Edge change, needs a deploy.

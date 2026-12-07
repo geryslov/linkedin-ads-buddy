@@ -1921,242 +1921,151 @@ function CompanyList({
 const SENIORITY_ORDER = ["Unpaid", "Training", "Entry", "Senior", "Manager", "Director", "VP", "CXO", "Partner", "Owner"];
 const DM_FROM = SENIORITY_ORDER.indexOf("Director");
 
-type AudienceDim = "function" | "seniority" | "title";
-
 const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
 const fmtShare = (v: number) => (v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
 
-interface AudiencePoint extends DemoRow { share: number; ctr: number; index: number }
-type Quadrant = "grow" | "keep" | "fix" | "small";
+interface AudienceShare extends DemoRow { reach: number; clickShare: number; index: number | null }
 
-// CTR vs the account average is drawn on a log2 scale, so 2× and 0.5× sit the same distance from 1×.
-const IDX_MIN = 0.25;
-const IDX_MAX = 4;
-const GOOD = 1.2;
-const WEAK = 0.8;
+// Share of clicks ÷ share of impressions. Within 0.8–1.2 is "about average" (the usual audience-index band).
+const OVER = 1.2;
+const UNDER = 0.8;
 
-function useWidth() {
-  const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [el]);
-  return [setEl, w] as const;
+function shares(rows: DemoRow[]): AudienceShare[] {
+  const impr = rows.reduce((s, r) => s + r.impressions, 0);
+  const clicks = rows.reduce((s, r) => s + r.clicks, 0);
+  // A ratio on a few hundred impressions is noise; such groups are listed but never called out.
+  const minImpr = Math.max(500, impr * 0.01);
+  return rows
+    .filter((r) => r.impressions > 0)
+    .map((r) => {
+      const reach = pct(r.impressions, impr);
+      const clickShare = pct(r.clicks, clicks);
+      return { ...r, reach, clickShare, index: clicks > 0 && r.impressions >= minImpr ? clickShare / reach : null };
+    });
 }
 
-/**
- * Reach vs response: each audience group is a dot, across by its share of impressions,
- * up by its CTR against the account average. The corners say what to do with it.
- */
-function QuadrantMap({ points, split }: { points: AudiencePoint[]; split: number }) {
-  const [ref, width] = useWidth();
-  const [hover, setHover] = useState<string | null>(null);
-  const H = 340;
-  const pad = { l: 44, r: 16, t: 28, b: 36 };
-  const W = Math.max(width, 280);
-  const iw = W - pad.l - pad.r;
-  const ih = H - pad.t - pad.b;
-  const maxShare = Math.max(split * 2, ...points.map((p) => p.share)) * 1.08;
-  const x = (share: number) => pad.l + (share / maxShare) * iw;
-  const clampIdx = (i: number) => Math.min(IDX_MAX, Math.max(IDX_MIN, i));
-  const y = (i: number) => pad.t + ih / 2 - (Math.log2(clampIdx(i)) / Math.log2(IDX_MAX)) * (ih / 2);
-  const sx = x(split);
-  const sy = y(1);
-
-  // Labels go right of the dot, or left near the right edge; a label that would overlap one
-  // already placed moves to the other side, and drops if both sides are taken (hover still shows it).
-  const placed: { x0: number; x1: number; y: number }[] = [];
-  const labels = [...points]
-    .sort((a, b) => b.share - a.share)
-    .map((p) => {
-      const px = x(p.share);
-      const py = y(p.index);
-      const w = Math.min(p.name.length, 22) * 6.4;
-      const sides = px + 10 + w > W - pad.r ? ["left", "right"] : ["right", "left"];
-      for (const side of sides) {
-        const x0 = side === "right" ? px + 9 : px - 9 - w;
-        const box = { x0, x1: x0 + w, y: py };
-        if (x0 < 0 || box.x1 > W) continue;
-        if (placed.some((b) => Math.abs(b.y - py) < 14 && b.x0 < box.x1 && box.x0 < b.x1)) continue;
-        placed.push(box);
-        return { p, side, show: true };
-      }
-      return { p, side: "right", show: false };
-    });
-
-  const corner = "fill-muted-foreground text-[11px]";
-  const ticks = [0.5, 1, 2];
-
+/** One audience dimension: per group, share of impressions (grey) against share of clicks (orange). */
+function ReachClickList({ title, rows, order }: { title: string; rows: AudienceShare[] | null; order?: string[] }) {
+  const [all, setAll] = useState(false);
+  if (rows === null)
+    return (
+      <div>
+        <p className="text-sm font-medium mb-3">{title}</p>
+        <ListSkeleton />
+      </div>
+    );
+  const sorted = order
+    ? [...rows].sort((a, b) => order.indexOf(b.name) - order.indexOf(a.name))
+    : [...rows].sort((a, b) => b.reach - a.reach);
+  const shown = all ? sorted : sorted.slice(0, 6);
+  const max = Math.max(...rows.map((r) => Math.max(r.reach, r.clickShare)), 1);
   return (
-    <div ref={ref} className="relative w-full">
-      {width > 0 && (
-        <svg width={W} height={H} role="img" aria-label="Audience groups by share of impressions and CTR against the account average">
-          {/* quadrant tints */}
-          <rect x={sx} y={pad.t} width={W - pad.r - sx} height={sy - pad.t} className="fill-success/[0.06]" />
-          <rect x={sx} y={sy} width={W - pad.r - sx} height={pad.t + ih - sy} className="fill-brand/[0.06]" />
-          {ticks.map((t) => (
-            <g key={t}>
-              <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className={t === 1 ? "stroke-foreground/30" : "stroke-border"} strokeDasharray={t === 1 ? undefined : "2 4"} />
-              <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="fill-muted-foreground text-[11px] tabular-nums">
-                {t}×
-              </text>
-            </g>
+    <div className="min-w-0">
+      <p className="text-sm font-medium mb-3">{title}</p>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>
+      ) : (
+        <ul className="space-y-3">
+          {shown.map((r) => (
+            <li key={r.name} title={`${r.name}: ${fmtShare(r.reach)} of impressions, ${fmtShare(r.clickShare)} of clicks`}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="truncate">{r.name}</span>
+                <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
+                  {fmtShare(r.reach)} → <span className={cn(r.index !== null && r.index >= OVER ? "text-success font-medium" : r.index !== null && r.index <= UNDER ? "text-primary font-medium" : "text-foreground")}>{fmtShare(r.clickShare)}</span>
+                </span>
+              </div>
+              <div className="mt-1 space-y-0.5">
+                <div className="h-1.5 rounded-full bg-compare" style={{ width: `${(r.reach / max) * 100}%` }} />
+                <div className="h-1.5 rounded-full bg-brand" style={{ width: `${Math.max((r.clickShare / max) * 100, r.clickShare > 0 ? 1 : 0)}%` }} />
+              </div>
+            </li>
           ))}
-          <line x1={sx} x2={sx} y1={pad.t} y2={pad.t + ih} className="stroke-foreground/30" />
-          <text x={W - pad.r - 4} y={pad.t - 10} textAnchor="end" className={corner}>Big reach, responds · keep</text>
-          <text x={pad.l + 4} y={pad.t - 10} className={corner}>Small reach, responds · grow</text>
-          <text x={W - pad.r - 4} y={H - 8} textAnchor="end" className={corner}>Big reach, weak · fix or cut</text>
-          <text x={pad.l + 4} y={H - 8} className={corner}>Share of impressions →</text>
-          <text x={12} y={pad.t + ih / 2} transform={`rotate(-90 12 ${pad.t + ih / 2})`} textAnchor="middle" className={corner}>
-            CTR vs account average
-          </text>
-          {labels.map(({ p, side, show }) => {
-            const px = x(p.share);
-            const py = y(p.index);
-            const tone = p.index >= GOOD ? "fill-success" : p.index <= WEAK ? "fill-brand" : "fill-compare";
-            const on = hover === p.name;
-            return (
-              <g key={p.name} onMouseEnter={() => setHover(p.name)} onMouseLeave={() => setHover(null)} className="cursor-default">
-                <circle cx={px} cy={py} r={14} fill="transparent" />
-                <circle cx={px} cy={py} r={on ? 7 : 5.5} className={cn(tone, "stroke-card")} strokeWidth={2} />
-                {(show || on) && (
-                  <text
-                    x={side === "right" ? px + 9 : px - 9}
-                    y={py + 4}
-                    textAnchor={side === "right" ? "start" : "end"}
-                    className={cn("text-[11.5px]", on ? "fill-foreground font-medium" : "fill-foreground/80")}
-                  >
-                    {p.name.length > 24 ? p.name.slice(0, 23) + "…" : p.name}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
+        </ul>
       )}
-      {hover && (() => {
-        const p = points.find((q) => q.name === hover)!;
-        const left = Math.min(Math.max(x(p.share) - 90, 0), W - 180);
-        const top = y(p.index) > H / 2 ? y(p.index) - 92 : y(p.index) + 14;
-        return (
-          <div className="pointer-events-none absolute w-[180px] rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-sm" style={{ left, top }}>
-            <p className="font-medium text-sm truncate">{p.name}</p>
-            <p className="text-muted-foreground tabular-nums">{fmtShare(p.share)} of impressions · {fmtInt(p.impressions)}</p>
-            <p className="text-muted-foreground tabular-nums">CTR {(p.ctr * 100).toFixed(2)}% · {p.index.toFixed(1)}× average</p>
-            {p.results > 0 && <p className="text-muted-foreground tabular-nums">{plural(p.results, "result")}</p>}
-          </div>
-        );
-      })()}
+      {sorted.length > 6 && (
+        <button onClick={() => setAll(!all)} className="mt-3 text-xs text-primary hover:underline">
+          {all ? "Show top 6" : `Show all ${sorted.length}`}
+        </button>
+      )}
     </div>
   );
 }
 
-/** Who the ads reached and who responded, as a quadrant map per audience dimension. */
+function InsightTile({ label, value, detail, tone }: { label: string; value: string; detail: string; tone?: "good" | "bad" }) {
+  return (
+    <div className={cn("rounded-xl px-4 py-3", tone === "good" ? "bg-lime-tint" : tone === "bad" ? "bg-peach/70" : "bg-muted")}>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="font-display text-lg font-semibold mt-0.5 truncate" title={value}>{value}</p>
+      <p className="text-sm text-muted-foreground mt-0.5">{detail}</p>
+    </div>
+  );
+}
+
+/**
+ * Who the ads reached, and who clicked. Three plain-language call-outs, then one list per
+ * dimension comparing each group's share of impressions with its share of clicks.
+ */
 function AudienceCard({ seniority, jobFunction, titles }: { seniority: DemoRow[] | null; jobFunction: DemoRow[] | null; titles: DemoRow[] | null }) {
-  const [dim, setDim] = useState<AudienceDim>("function");
-  const source = dim === "function" ? jobFunction : dim === "title" ? titles : seniority;
+  const sen = useMemo(() => (seniority ? shares(seniority) : null), [seniority]);
+  const fn = useMemo(() => (jobFunction ? shares(jobFunction) : null), [jobFunction]);
+  const ti = useMemo(() => (titles ? shares(titles) : null), [titles]);
 
-  const dm = useMemo(() => {
-    if (!seniority?.length) return null;
-    const impr = seniority.reduce((s, r) => s + r.impressions, 0);
-    const clicks = seniority.reduce((s, r) => s + r.clicks, 0);
-    const isDm = (r: DemoRow) => SENIORITY_ORDER.indexOf(r.name) >= DM_FROM;
-    if (!impr) return null;
+  const insights = useMemo(() => {
+    const dmRows = sen?.filter((r) => SENIORITY_ORDER.indexOf(r.name) >= DM_FROM) ?? [];
+    const dm = sen?.length
+      ? { reach: dmRows.reduce((s, r) => s + r.reach, 0), clicks: dmRows.reduce((s, r) => s + r.clickShare, 0) }
+      : null;
+    // Best and weakest responders across job functions and titles, ignoring tiny groups.
+    const pool = [...(fn ?? []), ...(ti ?? [])].filter((r) => r.index !== null && r.reach >= 3);
+    const best = [...pool].sort((a, b) => b.index! - a.index!)[0];
+    // "Weakest" only counts when the group takes a real slice of the budget.
+    const worst = [...pool].filter((r) => r.reach >= 8).sort((a, b) => a.index! - b.index!)[0];
     return {
-      impr: pct(seniority.filter(isDm).reduce((s, r) => s + r.impressions, 0), impr),
-      clicks: clicks ? pct(seniority.filter(isDm).reduce((s, r) => s + r.clicks, 0), clicks) : null,
+      dm,
+      best: best && best.index! >= OVER ? best : null,
+      worst: worst && worst.index! <= UNDER ? worst : null,
     };
-  }, [seniority]);
-
-  const view = useMemo(() => {
-    if (!source) return null;
-    const impr = source.reduce((s, r) => s + r.impressions, 0);
-    const clicks = source.reduce((s, r) => s + r.clicks, 0);
-    if (!impr || !clicks) return { points: [], hidden: 0, split: 0, groups: { grow: [], keep: [], fix: [], small: [] } as Record<Quadrant, AudiencePoint[]> };
-    const avg = clicks / impr;
-    // A rate on a few hundred impressions is noise; those groups stay off the map.
-    const minImpr = Math.max(500, impr * 0.01);
-    const rated = source.filter((r) => r.impressions >= minImpr);
-    const points: AudiencePoint[] = rated
-      .map((r) => ({ ...r, share: pct(r.impressions, impr), ctr: r.clicks / r.impressions, index: r.clicks / r.impressions / avg }))
-      .sort((a, b) => b.share - a.share)
-      .slice(0, dim === "title" ? 12 : 15);
-    // "Big reach" = more than an even split across the groups LinkedIn reported.
-    const split = 100 / Math.max(source.filter((r) => r.impressions > 0).length, 1);
-    const groups: Record<Quadrant, AudiencePoint[]> = { grow: [], keep: [], fix: [], small: [] };
-    for (const p of points) {
-      const big = p.share >= split;
-      groups[p.index >= GOOD ? (big ? "keep" : "grow") : p.index <= WEAK ? (big ? "fix" : "small") : "small"].push(p);
-    }
-    return { points, hidden: source.filter((r) => r.impressions > 0).length - points.length, split, groups };
-  }, [source, dim]);
-
-  const names = (ps: AudiencePoint[]) => ps.slice(0, 3).map((p) => p.name).join(", ");
+  }, [sen, fn, ti]);
 
   return (
     <WidgetCard
       title="Who the ads reached"
-      subtitle="Each dot is an audience group: how much of the reach it took, and how well it clicked"
-      toolbar={
-        <SegmentedControl<AudienceDim>
-          size="sm"
-          value={dim}
-          onChange={setDim}
-          options={[
-            { label: "Job function", value: "function" },
-            { label: "Seniority", value: "seniority" },
-            { label: "Job title", value: "title" },
-          ]}
-        />
-      }
+      subtitle="Share of impressions against share of clicks, per audience group · LinkedIn hides groups under its privacy threshold"
+      toolbar={<ChartLegend items={[{ label: "Impressions", color: "hsl(var(--compare))" }, { label: "Clicks", color: "hsl(var(--brand))" }]} />}
     >
-      {dm && (
-        <p className="text-sm text-muted-foreground mb-4">
-          <span className="font-display text-2xl font-semibold text-foreground tabular-nums mr-2">{fmtShare(dm.impr)}</span>
-          of impressions reached Director and above
-          {dm.clicks !== null && (
-            <>
-              {" · "}
-              <span className="text-foreground font-medium tabular-nums">{fmtShare(dm.clicks)}</span> of clicks
-            </>
+      {(insights.dm || insights.best || insights.worst) && (
+        <div className="grid gap-3 sm:grid-cols-3 mb-6">
+          {insights.dm && (
+            <InsightTile
+              label="Decision makers (Director and above)"
+              value={`${fmtShare(insights.dm.reach)} of reach`}
+              detail={`and ${fmtShare(insights.dm.clicks)} of clicks`}
+              tone={insights.dm.clicks >= insights.dm.reach * OVER ? "good" : undefined}
+            />
           )}
-        </p>
+          {insights.best && (
+            <InsightTile
+              label="Responds best"
+              value={insights.best.name}
+              detail={`${fmtShare(insights.best.reach)} of reach, ${fmtShare(insights.best.clickShare)} of clicks`}
+              tone="good"
+            />
+          )}
+          {insights.worst && (
+            <InsightTile
+              label="Least responsive for its reach"
+              value={insights.worst.name}
+              detail={`${fmtShare(insights.worst.reach)} of reach, ${fmtShare(insights.worst.clickShare)} of clicks`}
+              tone="bad"
+            />
+          )}
+        </div>
       )}
-      {view === null ? (
-        <ListSkeleton />
-      ) : view.points.length < 2 ? (
-        <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>
-      ) : (
-        <>
-          <QuadrantMap points={view.points} split={view.split} />
-          {(view.groups.fix.length > 0 || view.groups.grow.length > 0) && (
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2 text-sm">
-              {view.groups.fix.length > 0 && (
-                <li className="rounded-xl bg-peach/60 px-3 py-2">
-                  <span className="font-medium">Fix or cut:</span> {names(view.groups.fix)}
-                  <span className="text-muted-foreground">
-                    {" "}· {fmtShare(view.groups.fix.reduce((s, p) => s + p.share, 0))} of impressions at under {WEAK}× the average CTR
-                  </span>
-                </li>
-              )}
-              {view.groups.grow.length > 0 && (
-                <li className="rounded-xl bg-lime-tint px-3 py-2">
-                  <span className="font-medium">Room to grow:</span> {names(view.groups.grow)}
-                  <span className="text-muted-foreground"> · respond above {GOOD}× the average on a small share</span>
-                </li>
-              )}
-            </ul>
-          )}
-          {view.hidden > 0 && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              {plural(view.hidden, "smaller group")} not shown: too few impressions to rate, or outside the top {dim === "title" ? 12 : 15}
-            </p>
-          )}
-        </>
-      )}
+      <div className="grid gap-8 md:grid-cols-3">
+        <ReachClickList title="Seniority" rows={sen} order={SENIORITY_ORDER} />
+        <ReachClickList title="Job function" rows={fn} />
+        <ReachClickList title="Job title" rows={ti} />
+      </div>
     </WidgetCard>
   );
 }
