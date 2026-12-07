@@ -382,7 +382,7 @@ Rules learned the hard way:
 - **Direct sponsored content creatives often have no `name`**, and the single-creative read often lacks `content.reference`. Name = name → headline → first 80 chars of intro text; reference from `/v2/adCreativesV2`.
 - **`changeAuditStamps.lastModified` says when, not what**, and LinkedIn bumps it on drafts in bulk. "Edited" uses it only for ACTIVE campaigns.
 - **Account momentum is heavy** (three Account Intel calls, ~11 s and ~1.2 MB each, truncated around 2,000 companies). It loads in the background, cached per account; keep it off the critical path.
-- Overview is **not** in `CLIENT_PRESET_VIEWS`; clients see it only when ticked in Admin.
+- Overview **is** in `CLIENT_PRESET_VIEWS` since Dec 7, 2026, so every new sign-up sees it.
 
 ## Known constraints
 

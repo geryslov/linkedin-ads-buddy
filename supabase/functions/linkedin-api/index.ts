@@ -380,7 +380,13 @@ async function canAccessAdAccount(accessToken: string | null | undefined, accoun
 // they are blocked, whether they may call FULL_ACCESS_ACTIONS, and per-user
 // features (enforced). allowed_views null = full access (all tabs). Features are
 // explicit even for full access; admins get every feature.
-const CLIENT_PRESET_VIEWS = ['activity_overlap', 'company_timeline', 'company_journey', 'forms_leads', 'lead_records'];
+// New sign-ups start here; every other tab shows as locked. Prospect Finder is in the
+// Prospecting group but stays locked: it spends MoltSets credits (FULL_ACCESS_ACTIONS).
+const CLIENT_PRESET_VIEWS = [
+  'overview', 'campaign_reports', 'creative_reports',
+  'competitor_ads', 'account_intel', 'company_journey',
+  'forms_leads', 'lead_records',
+];
 
 // Per-user features, ticked on the Admin page.
 const MEMBER_FEATURES = ['connect_claude', 'google_ads'];

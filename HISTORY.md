@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — New users: smaller default access, the rest shown locked
+
+New sign-ups now start with Overview, Campaign Reports, Creative Reports, the Prospecting group (Competitor Ads, Account Intel, Company Journey) and Leads (Forms & Leads, Lead Records). Prospect Finder stays locked even though it sits in Prospecting: it spends the owner's MoltSets credits, and `find_prospects` is full-access only on the server. Tabs a user can't open are no longer hidden. They show greyed with a lock and a "Ask your Pipelight contact" toast, and groups with nothing open start collapsed. Social Listener shows locked for non-full-access users too. Existing users keep their access; the Admin "client preset" button now applies the new list. Tabs remain a UI gate; server-side gates (blocked, full-access actions, Google Ads, ad-account checks) are unchanged. Edge change, needs a deploy.
+
 ### Dec 7, 2026 — Overview: audience as a reach vs response map
 
 The three "share of impressions" bar lists (job titles, seniority, job function) only said who saw the ads. A first replacement (seniority ladder + CTR-vs-average table, 98d70ef) was rejected by the user as still a table. Now: one card with a Job function / Seniority / Job title switch over a quadrant map, share of impressions across, CTR vs the account average up (log scale), with corners for keep, grow and fix or cut, plus callouts naming the groups to fix and to grow. The decision-maker share stays as one line. Rates under max(500, 1% of impressions) aren't plotted, to avoid noise. No edge change. Companies most engaged is full width.

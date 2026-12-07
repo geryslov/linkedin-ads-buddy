@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import pipelightLogo from "@/assets/pipelight-logo.png";
 import {
@@ -36,6 +37,7 @@ import {
   Binoculars,
   Flame,
   Route,
+  Lock,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -184,6 +186,7 @@ function NavRow({
   collapsed,
   onClick,
   className,
+  locked,
 }: {
   icon: React.ElementType;
   label: string;
@@ -191,16 +194,21 @@ function NavRow({
   collapsed?: boolean;
   onClick: () => void;
   className?: string;
+  /** Shown but not available to this user. */
+  locked?: boolean;
 }) {
   return (
     <button
-      title={collapsed ? label : undefined}
+      title={locked ? `${label} is locked` : collapsed ? label : undefined}
       onClick={onClick}
+      aria-disabled={locked || undefined}
       className={cn(
         "relative w-full flex items-center rounded-lg h-8 text-[13px] transition-colors duration-150 outline-none",
         "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
         collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
-        active
+        locked
+          ? "text-sidebar-foreground/45 hover:bg-sidebar-accent/40 cursor-default"
+          : active
           ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
           : "text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/70",
         className
@@ -209,10 +217,11 @@ function NavRow({
       <Icon
         className={cn(
           "h-4 w-4 shrink-0",
-          active ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/70"
+          locked ? "text-sidebar-foreground/35" : active ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/70"
         )}
       />
       {!collapsed && <span className="truncate">{label}</span>}
+      {locked && !collapsed && <Lock aria-label="Locked" className="ml-auto h-3 w-3 shrink-0 text-sidebar-foreground/35" />}
       {active && (
         <span
           aria-hidden
@@ -237,6 +246,8 @@ export function Sidebar({
   brand,
 }: SidebarProps) {
   const navigate = useNavigate();
+  const showLocked = (label: string) =>
+    toast(`${label} is locked`, { description: "Ask your Pipelight contact to open it for you" });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   // Auto-expand the group containing the active tab
@@ -292,12 +303,13 @@ export function Sidebar({
       {/* ── Nav ───────────────────────────────────────────────── */}
       <nav className={cn("flex-1 overflow-y-auto py-3", collapsed ? "px-2" : "px-3")}>
         {navGroups.map((group, groupIdx) => {
-          const isGroupCollapsed = collapsedGroups[group.id] ?? false;
           const hasLabel = !!group.label;
-          const visibleItems = group.items.filter((item) => !item.hidden && canView(item.id));
-
-          // Whole group is frozen — render nothing (no orphan header)
+          // Tabs this user can't open stay in the list, locked, so they can see what exists.
+          const visibleItems = group.items.filter((item) => !item.hidden);
           if (visibleItems.length === 0) return null;
+          // Groups with nothing open start collapsed, so the open tabs stay near the top.
+          const allLocked = visibleItems.every((item) => !canView(item.id));
+          const isGroupCollapsed = collapsedGroups[group.id] ?? (hasLabel && allLocked);
 
           return (
             <div key={group.id} className={groupIdx > 0 ? "mt-5" : ""}>
@@ -325,7 +337,8 @@ export function Sidebar({
                       label={item.label}
                       active={activeTab === item.id}
                       collapsed={collapsed}
-                      onClick={() => onTabChange(item.id)}
+                      locked={!canView(item.id)}
+                      onClick={() => (canView(item.id) ? onTabChange(item.id) : showLocked(item.label))}
                     />
                   ))}
                 </div>
@@ -335,16 +348,15 @@ export function Sidebar({
         })}
 
         {/* Social Listener */}
-        {fullAccess && (
-          <div className="mt-5 pt-3 border-t border-sidebar-border">
-            <NavRow
-              icon={Radio}
-              label="Social Listener"
-              collapsed={collapsed}
-              onClick={() => navigate("/social-listener")}
-            />
-          </div>
-        )}
+        <div className="mt-5 pt-3 border-t border-sidebar-border">
+          <NavRow
+            icon={Radio}
+            label="Social Listener"
+            collapsed={collapsed}
+            locked={!fullAccess}
+            onClick={() => (fullAccess ? navigate("/social-listener") : showLocked("Social Listener"))}
+          />
+        </div>
 
         {/* Admin */}
         {isAdmin && (
