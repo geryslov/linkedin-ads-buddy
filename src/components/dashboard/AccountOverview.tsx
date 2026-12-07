@@ -67,7 +67,7 @@ interface CreativeRow {
   results: number;
 }
 
-interface DemoRow { name: string; impressions: number; clicks: number }
+interface DemoRow { name: string; impressions: number; clicks: number; results: number }
 
 interface LeadRow {
   leadUrn: string;
@@ -369,6 +369,7 @@ export function AccountOverview({
               name: el.entityName || "Unknown",
               impressions: Number(el.impressions || 0),
               clicks: Number(el.clicks || 0),
+              results: Number(el.leads || 0) + Number(el.conversions || 0),
             })) as DemoRow[],
         ),
       ).catch(() => [] as DemoRow[]);
@@ -792,14 +793,9 @@ export function AccountOverview({
 
       <MomentumCard data={momentum} source={momentumSource} onSource={setMomentumSource} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <WidgetCard title="Companies most engaged, paid" subtitle="Paid ads only · by leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
-          {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} onOpen={showCampaign} />}
-        </WidgetCard>
-        <WidgetCard title="Job titles" subtitle="Share of impressions">
-          {titles === null ? <ListSkeleton /> : <BarList rows={titles} metric="impressions" share />}
-        </WidgetCard>
-      </div>
+      <WidgetCard title="Companies most engaged, paid" subtitle="Paid ads only · by leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
+        {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} onOpen={showCampaign} />}
+      </WidgetCard>
 
       <CrmInfluence
         accessToken={accessToken}
@@ -814,14 +810,7 @@ export function AccountOverview({
         }}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <WidgetCard title="Seniority" subtitle="Share of impressions">
-          {seniority === null ? <ListSkeleton /> : <BarList rows={seniority} metric="impressions" share />}
-        </WidgetCard>
-        <WidgetCard title="Job function" subtitle="Share of impressions">
-          {jobFunction === null ? <ListSkeleton /> : <BarList rows={jobFunction} metric="impressions" share />}
-        </WidgetCard>
-      </div>
+      <AudienceCard seniority={seniority} jobFunction={jobFunction} titles={titles} />
 
       <CampaignList
         camps={model.active}
@@ -1928,29 +1917,224 @@ function CompanyList({
   );
 }
 
-function BarList({ rows, metric, share }: { rows: DemoRow[]; metric: "impressions" | "clicks"; share?: boolean }) {
-  const sorted = [...rows].sort((a, b) => b[metric] - a[metric]).slice(0, 8);
-  const total = rows.reduce((s, r) => s + r[metric], 0);
-  const max = sorted[0]?.[metric] ?? 0;
-  if (sorted.length === 0 || max === 0)
-    return <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>;
+// LinkedIn's seniority levels, lowest to highest. Director and above are the decision makers.
+const SENIORITY_ORDER = ["Unpaid", "Training", "Entry", "Senior", "Manager", "Director", "VP", "CXO", "Partner", "Owner"];
+const DM_FROM = SENIORITY_ORDER.indexOf("Director");
+
+type AudienceDim = "function" | "title" | "seniority";
+
+const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
+const fmtShare = (v: number) => (v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
+
+/** Seniority as one ladder: share of impressions per level, decision makers in brand colour. */
+function SeniorityLadder({ rows }: { rows: DemoRow[] }) {
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const levels = SENIORITY_ORDER.map((name, i) => ({ name, i, row: byName.get(name) })).filter((l) => l.row && l.row.impressions > 0);
+  const impr = rows.reduce((s, r) => s + r.impressions, 0);
+  const clicks = rows.reduce((s, r) => s + r.clicks, 0);
+  if (!levels.length || impr === 0) return null;
+  const dm = levels.filter((l) => l.i >= DM_FROM);
+  const dmImpr = pct(dm.reduce((s, l) => s + l.row!.impressions, 0), impr);
+  const dmClicks = pct(dm.reduce((s, l) => s + l.row!.clicks, 0), clicks);
+  // Decision makers step up from a light to the full brand orange; everyone else in neutral steps.
+  const fill = (i: number) =>
+    i >= DM_FROM
+      ? `hsl(var(--brand) / ${0.55 + ((i - DM_FROM) / (SENIORITY_ORDER.length - 1 - DM_FROM)) * 0.45})`
+      : `hsl(var(--compare) / ${0.45 + (i / (DM_FROM - 1)) * 0.55})`;
+
   return (
-    <ul className="space-y-2.5">
-      {sorted.map((r) => (
-        <li key={r.name} className="text-sm">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="truncate">{r.name}</span>
-            <span className="shrink-0 tabular-nums text-muted-foreground">
-              {share ? `${((r[metric] / total) * 100).toFixed(0)}%` : fmtInt(r[metric])}
-              {!share && <span className="ml-2 text-xs">{fmtInt(r.impressions)} impr.</span>}
-            </span>
+    <div>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <p className="font-display text-3xl font-semibold tabular-nums">{fmtShare(dmImpr)}</p>
+        <p className="text-sm text-muted-foreground">
+          of impressions reached Director and above
+          {clicks > 0 && (
+            <>
+              {" · "}
+              <span className="text-foreground font-medium tabular-nums">{fmtShare(dmClicks)}</span> of clicks
+            </>
+          )}
+        </p>
+      </div>
+      <div className="mt-4 flex h-9 w-full gap-0.5 overflow-hidden rounded-lg" role="img" aria-label={`Seniority share of impressions: ${levels.map((l) => `${l.name} ${fmtShare(pct(l.row!.impressions, impr))}`).join(", ")}`}>
+        {levels.map((l) => {
+          const share = pct(l.row!.impressions, impr);
+          return (
+            <div
+              key={l.name}
+              className="flex items-center justify-center min-w-[3px] text-[11px] font-medium tabular-nums"
+              style={{ width: `${share}%`, background: fill(l.i), color: l.i >= DM_FROM + 2 ? "white" : "hsl(var(--ink))" }}
+              title={`${l.name}: ${fmtShare(share)} of impressions, ${fmtInt(l.row!.clicks)} clicks`}
+            >
+              {share >= 7 ? fmtShare(share) : ""}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {levels.map((l) => (
+          <span key={l.name} className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm" style={{ background: fill(l.i) }} />
+            <span className={l.i >= DM_FROM ? "text-foreground" : undefined}>{l.name}</span>
+            <span className="tabular-nums">{fmtShare(pct(l.row!.impressions, impr))}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Who saw the ads and who acted. Each row compares its click-through rate with the
+ * account average, so the list shows where the audience responds, not only its size.
+ */
+function AudienceCard({ seniority, jobFunction, titles }: { seniority: DemoRow[] | null; jobFunction: DemoRow[] | null; titles: DemoRow[] | null }) {
+  const [dim, setDim] = useState<AudienceDim>("function");
+  const [all, setAll] = useState(false);
+  useEffect(() => setAll(false), [dim]);
+  const source = dim === "function" ? jobFunction : dim === "title" ? titles : seniority;
+
+  const view = useMemo(() => {
+    if (!source) return null;
+    const impr = source.reduce((s, r) => s + r.impressions, 0);
+    const clicks = source.reduce((s, r) => s + r.clicks, 0);
+    const avgCtr = impr > 0 ? clicks / impr : 0;
+    // A rate on a few hundred impressions is noise; only rate rows with a real sample.
+    const minImpr = Math.max(500, impr * 0.01);
+    const rows = [...source]
+      .filter((r) => r.impressions > 0)
+      .sort((a, b) =>
+        dim === "seniority" ? SENIORITY_ORDER.indexOf(b.name) - SENIORITY_ORDER.indexOf(a.name) : b.impressions - a.impressions,
+      )
+      .map((r) => {
+        const ctr = r.clicks / r.impressions;
+        const rated = r.impressions >= minImpr && avgCtr > 0;
+        return { ...r, share: pct(r.impressions, impr), ctr, index: rated ? ctr / avgCtr : null };
+      });
+    const rated = rows.filter((r) => r.index !== null);
+    const best = [...rated].sort((a, b) => b.index! - a.index!)[0];
+    const worst = [...rated].sort((a, b) => a.index! - b.index!)[0];
+    return { rows, impr, avgCtr, best, worst, anyResults: rows.some((r) => r.results > 0), maxShare: Math.max(...rows.map((r) => r.share), 0) };
+  }, [source, dim]);
+
+  const shown = view ? (all ? view.rows : view.rows.slice(0, 8)) : [];
+  const noun = dim === "function" ? "job function" : dim === "title" ? "job title" : "seniority level";
+
+  return (
+    <WidgetCard
+      title="Who the ads reached"
+      subtitle="Paid impressions by audience, and how each group responded · LinkedIn hides groups under its privacy threshold"
+      toolbar={
+        <SegmentedControl<AudienceDim>
+          size="sm"
+          value={dim}
+          onChange={setDim}
+          options={[
+            { label: "Job function", value: "function" },
+            { label: "Job title", value: "title" },
+            { label: "Seniority", value: "seniority" },
+          ]}
+        />
+      }
+    >
+      {seniority === null ? (
+        <ListSkeleton />
+      ) : (
+        seniority.length > 0 && (
+          <div className="pb-6 mb-6 border-b border-border/60">
+            <SeniorityLadder rows={seniority} />
           </div>
-          <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
-            <div className="h-full rounded-full bg-brand/85" style={{ width: `${(r[metric] / max) * 100}%` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+        )
+      )}
+
+      {view === null ? (
+        <ListSkeleton />
+      ) : view.rows.length === 0 || view.impr === 0 ? (
+        <p className="text-sm text-muted-foreground">Not enough impressions for LinkedIn to report this yet</p>
+      ) : (
+        <>
+          {view.best && view.worst && view.best !== view.worst && (view.best.index! >= 1.2 || view.worst.index! <= 0.8) && (
+            <p className="text-sm text-muted-foreground mb-4">
+              Best response: <span className="text-foreground font-medium">{view.best.name}</span>,{" "}
+              <span className="tabular-nums text-success font-medium">{view.best.index!.toFixed(1)}×</span> the account CTR. Weakest:{" "}
+              <span className="text-foreground font-medium">{view.worst.name}</span>,{" "}
+              <span className="tabular-nums text-primary font-medium">{view.worst.index!.toFixed(1)}×</span>
+              {view.worst.share >= 5 && <>, on {fmtShare(view.worst.share)} of impressions</>}
+            </p>
+          )}
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted-foreground text-left">
+                <th className="font-normal pb-2 pr-3">{noun[0].toUpperCase() + noun.slice(1)}</th>
+                <th className="font-normal pb-2 pr-3 w-[38%]">Share of impressions</th>
+                <th className="font-normal pb-2 pr-3 text-right hidden sm:table-cell">CTR</th>
+                <th className="font-normal pb-2 text-right" title={`Click-through rate against the account average of ${(view.avgCtr * 100).toFixed(2)}%`}>
+                  vs avg CTR
+                </th>
+                {view.anyResults && <th className="font-normal pb-2 pl-3 text-right hidden sm:table-cell">Results</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {shown.map((r) => (
+                <tr key={r.name}>
+                  <td className="py-2 pr-3 max-w-0 w-[34%]">
+                    <span className="block truncate" title={r.name}>{r.name}</span>
+                  </td>
+                  <td className="py-2 pr-3">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full bg-compare" style={{ width: `${(r.share / view.maxShare) * 100}%` }} />
+                      </div>
+                      <span className="w-9 text-right tabular-nums text-muted-foreground">{fmtShare(r.share)}</span>
+                    </div>
+                  </td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground hidden sm:table-cell">{(r.ctr * 100).toFixed(2)}%</td>
+                  <td className="py-2 text-right">
+                    <IndexChip index={r.index} />
+                  </td>
+                  {view.anyResults && (
+                    <td className="py-2 pl-3 text-right tabular-nums hidden sm:table-cell">{r.results > 0 ? fmtInt(r.results) : <span className="text-muted-foreground">0</span>}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {view.rows.length > 8 && (
+            <button onClick={() => setAll(!all)} className="mt-3 text-sm text-primary hover:underline">
+              {all ? "Show top 8" : `Show all ${view.rows.length}`}
+            </button>
+          )}
+        </>
+      )}
+    </WidgetCard>
+  );
+}
+
+/** CTR against the account average: a centred bar that grows right when better, left when worse. */
+function IndexChip({ index }: { index: number | null }) {
+  if (index === null)
+    return (
+      <span className="text-xs text-muted-foreground" title="Too few impressions to compare">
+        —
+      </span>
+    );
+  const good = index >= 1.2;
+  const bad = index <= 0.8;
+  // log2 scale so 2× and 0.5× are the same distance from the middle; capped at 4× / 0.25×.
+  const offset = Math.max(-1, Math.min(1, Math.log2(index) / 2)) * 50;
+  return (
+    <span className="inline-flex items-center gap-2 justify-end">
+      <span className="relative hidden md:block h-1.5 w-16 rounded-full bg-muted" aria-hidden>
+        <span className="absolute left-1/2 top-[-2px] h-[10px] w-px bg-border" />
+        <span
+          className={`absolute top-0 h-full rounded-full ${good ? "bg-success" : bad ? "bg-brand" : "bg-compare"}`}
+          style={offset >= 0 ? { left: "50%", width: `${offset}%` } : { right: "50%", width: `${-offset}%` }}
+        />
+      </span>
+      <span className={`w-10 text-right tabular-nums font-medium ${good ? "text-success" : bad ? "text-primary" : "text-muted-foreground"}`}>
+        {index.toFixed(1)}×
+      </span>
+    </span>
   );
 }
 

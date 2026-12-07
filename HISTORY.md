@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview: audience as reach vs response
+
+The three "share of impressions" bar lists (job titles, seniority, job function) only said who saw the ads. They are now one card: a seniority ladder ordered by level with the decision-maker share up top (impressions and clicks), and a switchable table where each group's CTR is compared with the account average, so groups that take impressions without responding stand out. Rates under max(500, 1% of impressions) aren't rated, to avoid noise. Results per group come from the same call (leads + conversions); no edge change. Companies most engaged is now full width.
+
 ### Dec 6, 2026 — Competitor monitor: logos, bulk add, digest
 
 Feedback after the first version: show competitor logos, allow adding many at once, and the ads table was "a list of massive data". `get_competitor_watch` now returns each competitor's logo and website (one batched organizationsLookup, cached 12 h); the row falls back to the website icon, then initials. Bulk add takes commas or a pasted list, looks names up sequentially ~7 s apart to respect the Ad Library's ~10 calls/min, queues ambiguous names for a pick, and baselines the batch once at the end (per-add baselining would have been skipped by the one-loop-per-account guard). Each competitor now reads as a digest: new ads as cards, a 30-day summary (formats, markets, running, launched this week vs last, impressions floor), and the remaining ads collapsed and paged. Edge change, needs a deploy.
