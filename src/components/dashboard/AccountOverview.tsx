@@ -775,11 +775,19 @@ export function AccountOverview({
       </div>
 
       {/* KPI strip: the main activity's result is the one ink tile */}
-      <div className={cn("grid grid-cols-2 md:grid-cols-4 xl:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3", loading && "opacity-60 transition-opacity")}>
+      {/* Columns follow the count (4–6 across on wide screens) and a short last row stretches, so no row is half empty */}
+      <div className={cn("flex flex-wrap gap-3", loading && "opacity-60 transition-opacity")}>
           {kpis.map((k, i) => {
             const ink = i === heroKpi;
             return (
-              <div key={k.label} className={cn("rounded-2xl px-5 py-4 space-y-1.5", ink ? "ink-tile" : "bg-card border border-border shadow-sm")}>
+              <div
+                key={k.label}
+                className={cn(
+                  "grow basis-[calc(50%-0.375rem)] md:basis-[calc(25%-0.5625rem)] rounded-2xl px-5 py-4 space-y-1.5",
+                  KPI_BASIS[kpiCols(kpis.length)],
+                  ink ? "ink-tile" : "bg-card border border-border shadow-sm",
+                )}
+              >
                 <p className={cn("text-xs font-medium", ink ? "text-white/70" : "text-muted-foreground")}>{k.label}</p>
                 <p className={cn("font-display text-[26px] font-semibold tracking-[-0.02em] leading-none tabular-nums", ink && "text-lime")}>{k.value}</p>
                 {k.sub && <div className={cn(ink && "[&_*]:!text-white/70")}>{k.sub}</div>}
@@ -918,6 +926,18 @@ function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: str
     </WidgetCard>
   );
 }
+
+// KPI tiles on wide screens: the column count (4–6) that leaves the fewest gaps, wider on ties.
+const kpiCols = (n: number) =>
+  n <= 6 ? Math.max(n, 1) : [6, 5, 4].reduce((best, c) => ((c - (n % c)) % c < (best - (n % best)) % best ? c : best), 6);
+const KPI_BASIS: Record<number, string> = {
+  1: "xl:basis-full",
+  2: "xl:basis-[calc(50%-0.375rem)]",
+  3: "xl:basis-[calc(33.333%-0.5rem)]",
+  4: "xl:basis-[calc(25%-0.5625rem)]",
+  5: "xl:basis-[calc(20%-0.6rem)]",
+  6: "xl:basis-[calc(16.666%-0.625rem)]",
+};
 
 const ACTIVITY_BASIS: Record<number, string> = {
   1: "xl:basis-full",

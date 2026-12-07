@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview KPI tiles fill their rows
+
+The KPI strip used an auto-fill grid that fit 8 tiles across, so a 9th tile sat alone on a half-empty row. Wide screens now get 4–6 columns chosen from the tile count to leave the fewest gaps (9 → 5, 10 → 5 + 5, 8 → 4 + 4), and a short last row stretches to the full width.
+
 ### Dec 7, 2026 — Overview: headline highlight, companies up, activity grid, ad previews fit
 
 - The headline now rounds its figures ($123 CPL, not $123.24; cents only under 10), adds the result change when it's 10% or more, and highlights the strongest point in lime: a falling cost per result, else growing results, else the result itself.
