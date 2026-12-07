@@ -194,8 +194,7 @@ export function MemberAccessManager() {
             Everyone who has logged in with LinkedIn. LinkedIn decides which ad
             accounts each person sees (listed as of their last visit); here you
             choose their tabs and features. New users start with the client
-            preset and no features. The AI chat and Social Listener come with
-            full access. Unticking Connect Claude or switching access off also
+            preset and no features. Social Listener comes with full access. Unticking Connect Claude or switching access off also
             disconnects their Claude. Changes apply within a minute.
           </CardDescription>
         </div>

@@ -36,7 +36,6 @@ import { ActivityOverlap } from "@/components/dashboard/ActivityOverlap";
 import { AnalyticsDashboard } from "@/components/dashboard/AnalyticsDashboard";
 import { CreativeAnalyzer } from "@/components/dashboard/CreativeAnalyzer";
 import { LeadGenAnalyzer } from "@/components/dashboard/LeadGenAnalyzer";
-import { AgenticChatDrawer } from "@/components/dashboard/AgenticChatDrawer";
 import { AccountHealthCheck } from "@/components/dashboard/AccountHealthCheck";
 import { PerformanceSegmentation } from "@/components/dashboard/PerformanceSegmentation";
 import { ConnectClaude } from "@/components/dashboard/ConnectClaude";
@@ -576,8 +575,6 @@ export default function Dashboard() {
         </div>{/* end p-6 content wrapper */}
       </main>
 
-      {/* Global AI Advisor — floating chat available on every tab */}
-      {fullAccess && <AgenticChatDrawer accessToken={accessToken} selectedAccount={selectedAccount} />}
     </div>
   );
 }

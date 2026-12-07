@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — AI Advisor removed
+
+The floating AI Advisor chat (bottom-right button, ⌘J, full-access users only) is gone at the user's request: `AgenticChatDrawer` deleted and unmounted from the dashboard. The per-tab AI features (Creative Analyzer, Lead Gen Analyzer, Account Health) and the `analyze-data` function are unchanged.
+
 ### Dec 7, 2026 — Admin: user photo, profile link, joined date
 
 The Dashboard access list now shows each user's LinkedIn photo, their name as a link to their LinkedIn profile, and the date they joined. Email was considered and dropped: the dashboard login has only `r_liteprofile`, and the OIDC `email` scope can't be requested alongside it. `member_access` gained `picture_url` and `profile_url` (migration 0004, through Lovable). They're filled by a separate best-effort `/v2/me` call on first sight and with the hourly last-seen refresh, so the identity lookup never depends on them. `r_liteprofile` usually withholds `vanityName`; then the link is a LinkedIn people search by name. Existing users get a photo on their next visit. Edge change, needs a deploy.
