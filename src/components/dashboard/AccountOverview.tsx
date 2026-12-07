@@ -9,7 +9,7 @@ import { CreativeThumbnail } from "./CreativeThumbnail";
 import { BarChart3, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { invoke as intelInvoke, DECISION_MAKER_SENIORITIES } from "@/hooks/useCompanyIntelligence";
-import { buildMovers, rankMovers, MOMENTUM_RULE, type EngagementSource, type Momentum, type MoversResult } from "@/lib/accountMovers";
+import { buildMovers, rankMovers, MOMENTUM_RULE, type EngagementSource, type Momentum, type Mover, type MoversResult } from "@/lib/accountMovers";
 import type { CompanyIntelligence } from "@/hooks/useCompanyIntelligence";
 import { adTypeOf } from "@/lib/campaignActivity";
 import { CrmInfluence } from "./CrmInfluence";
@@ -768,10 +768,9 @@ export function AccountOverview({
           })}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
-        <WhatMoved moves={moves} prevLabel={prevLabel} onOpen={showCampaign} />
-      </div>
+      <WhatMoved moves={moves} prevLabel={prevLabel} onOpen={showCampaign} />
+
+      <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
 
       {/* Summary by activity — one card per kind of spend, with the results it is bought for */}
       {programs.length > 0 && (
@@ -836,48 +835,55 @@ export function AccountOverview({
 const METRIC_TONE: Partial<Record<MoveTag, string>> = { better: "text-success", worse: "text-destructive", watch: "text-warning" };
 
 function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: string; onOpen: (id: string) => void }) {
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const PER_GROUP = 3;
   const groups = MOVE_GROUPS.map((grp) => ({ ...grp, items: moves.filter((m) => grp.tags.includes(m.tag)) })).filter((grp) => grp.items.length > 0);
-  const hidden = groups.reduce((n, grp) => n + Math.max(grp.items.length - PER_GROUP, 0), 0);
+  // Full width, one column per group, so a long list never stretches the chart next to it.
+  const cols = groups.length >= 3 ? "lg:grid-cols-3" : groups.length === 2 ? "lg:grid-cols-2" : "";
   return (
-    <WidgetCard title="What moved" subtitle={moves.length > 0 ? `Against the ${prevLabel}` : undefined}>
+    <WidgetCard title="What moved" subtitle={`Against the ${prevLabel}`}>
       {moves.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Steady period, no big shifts against the {prevLabel}</p>
+        <p className="text-sm text-muted-foreground">Steady period, no big shifts</p>
       ) : (
-        <div className="space-y-5">
-          {groups.map((grp) => (
-            <section key={grp.key}>
-              <h4 className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span className={cn("h-1.5 w-1.5 rounded-full", grp.dot)} />
-                {grp.label}
-                <span className="tabular-nums">{grp.items.length}</span>
-              </h4>
-              <ul className="divide-y divide-border/60">
-                {(all ? grp.items : grp.items.slice(0, PER_GROUP)).map((m, i) => (
-                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 py-2">
-                    <div className="min-w-0">
-                      {typeof m.subject === "string" ? (
-                        <p className="h-6 text-sm font-medium leading-6">{m.subject}</p>
-                      ) : (
-                        <CampaignTag c={m.subject} onOpen={onOpen} />
-                      )}
-                      <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{m.detail}</p>
-                      {m.hint && <p className="text-xs leading-5 text-muted-foreground/80">{m.hint}</p>}
-                    </div>
-                    <span className={cn("text-sm font-semibold leading-6 tabular-nums whitespace-nowrap", METRIC_TONE[m.tag] ?? "text-foreground")}>
-                      {m.metric}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {hidden > 0 && (
-            <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show ${hidden} more`}
-            </Button>
-          )}
+        <div className={cn("grid gap-x-8 gap-y-6", cols)}>
+          {groups.map((grp) => {
+            const all = open[grp.key];
+            const extra = grp.items.length - PER_GROUP;
+            return (
+              <section key={grp.key} className="min-w-0">
+                <h4 className="mb-1 flex items-center gap-2 text-sm font-medium">
+                  <span className={cn("h-2 w-2 rounded-full", grp.dot)} />
+                  {grp.label}
+                  <span className="tabular-nums text-muted-foreground font-normal">{grp.items.length}</span>
+                </h4>
+                <ul className="divide-y divide-border/60">
+                  {(all ? grp.items : grp.items.slice(0, PER_GROUP)).map((m, i) => (
+                    <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 py-2">
+                      <div className="min-w-0">
+                        {typeof m.subject === "string" ? (
+                          <p className="h-6 truncate text-sm font-medium leading-6">{m.subject}</p>
+                        ) : (
+                          <CampaignTag c={m.subject} onOpen={onOpen} />
+                        )}
+                        <p className="mt-0.5 text-xs leading-5 text-muted-foreground line-clamp-2" title={m.hint ? `${m.detail}. ${m.hint}` : m.detail}>
+                          {m.detail}
+                          {m.hint && <span className="text-muted-foreground/80"> · {m.hint}</span>}
+                        </p>
+                      </div>
+                      <span className={cn("text-sm font-semibold leading-6 tabular-nums whitespace-nowrap", METRIC_TONE[m.tag] ?? "text-foreground")}>
+                        {m.metric}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {extra > 0 && (
+                  <button onClick={() => setOpen((o) => ({ ...o, [grp.key]: !all }))} className="mt-1 text-xs text-primary hover:underline">
+                    {all ? "Show fewer" : `Show ${extra} more`}
+                  </button>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </WidgetCard>
@@ -1575,7 +1581,8 @@ function LeadList({ data }: { data: { rows: LeadRow[]; total: number } | null })
   );
 }
 
-function CompanyLogo({ row }: { row: { name: string; website: string | null; logoUrl: string | null } }) {
+function CompanyLogo({ row, size = "md" }: { row: { name: string; website: string | null; logoUrl: string | null }; size?: "sm" | "md" }) {
+  const box = size === "sm" ? "h-7 w-7" : "h-9 w-9";
   const domain = (() => {
     try {
       return row.website ? new URL(row.website.startsWith("http") ? row.website : `https://${row.website}`).hostname : null;
@@ -1587,7 +1594,7 @@ function CompanyLogo({ row }: { row: { name: string; website: string | null; log
   const [i, setI] = useState(0);
   if (i >= sources.length)
     return (
-      <span className="h-9 w-9 rounded-md bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
+      <span className={cn(box, "rounded-md bg-muted flex items-center justify-center text-[11px] font-medium text-muted-foreground shrink-0")}>
         {row.name.slice(0, 2).toUpperCase()}
       </span>
     );
@@ -1597,7 +1604,7 @@ function CompanyLogo({ row }: { row: { name: string; website: string | null; log
       alt=""
       loading="lazy"
       onError={() => setI((n) => n + 1)}
-      className="h-9 w-9 rounded-md border border-border/60 bg-card object-contain shrink-0"
+      className={cn(box, "rounded-md border border-border/60 bg-card object-contain shrink-0")}
     />
   );
 }
@@ -1640,41 +1647,46 @@ function MomentumCard({
   source: EngagementSource;
   onSource: (s: EngagementSource) => void;
 }) {
-  const [tab, setTab] = useState<Momentum>("warming");
   const [dmOnly, setDmOnly] = useState(false);
-  const [all, setAll] = useState(false);
   const [showRule, setShowRule] = useState(false);
 
-  // Open on the most useful non-empty list: warming, then new, then cooling.
-  useEffect(() => {
-    if (data && data !== "error" && data.counts[tab] === 0) {
-      const next = (["warming", "new", "cooling"] as Momentum[]).find((m) => data.counts[m] > 0);
-      if (next) setTab(next);
-    }
-  }, [data, tab]);
-  useEffect(() => setAll(false), [tab, dmOnly, source]);
-
-  const header = (
-    <SegmentedControl<EngagementSource>
-      size="sm"
-      value={source}
-      onChange={onSource}
-      options={[
-        { label: "Both", value: "both" },
-        { label: "Paid", value: "paid" },
-        { label: "Organic", value: "organic" },
-      ]}
-    />
+  const toolbar = (
+    <div className="flex flex-wrap items-center gap-2">
+      {data && data !== "error" && data.dmCompanies > 0 && (
+        <button
+          onClick={() => setDmOnly(!dmOnly)}
+          aria-pressed={dmOnly}
+          className={cn(
+            "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+            dmOnly ? "border-transparent bg-ink text-white" : "border-border text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Decision makers only
+        </button>
+      )}
+      <SegmentedControl<EngagementSource>
+        size="sm"
+        value={source}
+        onChange={onSource}
+        options={[
+          { label: "Both", value: "both" },
+          { label: "Paid", value: "paid" },
+          { label: "Organic", value: "organic" },
+        ]}
+      />
+    </div>
   );
+  const subtitle = `Companies leaning in or drifting away · last 30 days against the 60 before · ${SOURCE_LABEL[source]}`;
 
   if (data === null || data === "error")
     return (
-      <WidgetCard title="Account momentum" subtitle="Which companies are leaning in, last 30 days against the 60 days before" toolbar={header}>
+      <WidgetCard title="Account momentum" subtitle={subtitle} toolbar={toolbar}>
         {data === null ? (
-          <div className="space-y-4">
-            <Skeleton className="h-3 w-full rounded-full" />
+          <div className="space-y-3">
             <p className="text-xs text-muted-foreground">Reading company engagement from LinkedIn, usually 10 to 20 seconds</p>
-            <ListSkeleton />
+            <div className="grid gap-6 md:grid-cols-3">
+              {[0, 1, 2].map((i) => <ListSkeleton key={i} />)}
+            </div>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">Account momentum did not load. LinkedIn's company engagement data may not be available for this account.</p>
@@ -1682,160 +1694,96 @@ function MomentumCard({
       </WidgetCard>
     );
 
-  const tracked = MOMENTUM_ORDER.reduce((n, m) => n + data.counts[m], 0);
-  const rows = rankMovers(data, tab).filter((m) => !dmOnly || m.dm);
-  const visible = all ? rows : rows.slice(0, 10);
-  const meta = MOMENTUM_META[tab];
-
   return (
-    <WidgetCard
-      title="Account momentum"
-      subtitle={`Which companies are leaning in · last 30 days against the 60 days before · ${SOURCE_LABEL[source]}`}
-      toolbar={header}
-    >
-      <div className="space-y-5">
-        {/* Headline + distribution: one bar of every company with activity in the 90 days */}
-        <div className="space-y-3">
-          <p className="text-sm">
-            <span className="font-display text-2xl font-semibold tabular-nums">{fmtInt(data.engaged30)}</span>{" "}
-            <span className="text-muted-foreground">companies engaged in the last 30 days</span>
-            {data.dmCompanies > 0 && (
-              <span className="text-muted-foreground"> · {fmtInt(data.dmCompanies)} with decision makers in the last 90</span>
-            )}
+    <WidgetCard title="Account momentum" subtitle={subtitle} toolbar={toolbar}>
+      <p className="text-sm text-muted-foreground mb-5">
+        <span className="font-display text-2xl font-semibold text-foreground tabular-nums mr-1.5">{fmtInt(data.engaged30)}</span>
+        companies engaged in the last 30 days
+        {data.dmCompanies > 0 && <> · {fmtInt(data.dmCompanies)} with decision makers in the last 90</>}
+        {data.counts.steady > 0 && <> · {fmtInt(data.counts.steady)} steady</>}
+      </p>
+      <div className="grid gap-x-8 gap-y-6 md:grid-cols-3">
+        {(["warming", "new", "cooling"] as Momentum[]).map((m) => (
+          <MomentumColumn key={m} state={m} rows={rankMovers(data, m).filter((r) => !dmOnly || r.dm)} total={data.counts[m]} dmOnly={dmOnly} />
+        ))}
+      </div>
+      <div className="mt-5">
+        <button
+          onClick={() => setShowRule(!showRule)}
+          aria-expanded={showRule}
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {showRule ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          How companies are classified
+        </button>
+        {showRule && (
+          <p className="mt-2 max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
+            {MOMENTUM_RULE} Decision makers are Director and above, from LinkedIn's 90-day audience data. Engagement level is LinkedIn's own rating.
           </p>
-          {tracked > 0 && (
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label="Share of companies by momentum">
-              {MOMENTUM_ORDER.map((m) =>
-                data.counts[m] > 0 ? (
-                  <span
-                    key={m}
-                    className="h-full first:rounded-l-full last:rounded-r-full"
-                    style={{ width: `${(data.counts[m] / tracked) * 100}%`, background: MOMENTUM_META[m].color, opacity: m === tab || m === "steady" ? 1 : 0.55 }}
-                    title={`${MOMENTUM_META[m].label}: ${fmtInt(data.counts[m])}`}
-                  />
-                ) : null,
-              )}
-            </div>
-          )}
-          {/* The legend is the tab bar: pick a state to list its companies */}
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-2" role="tablist" aria-label="Momentum">
-            {(["warming", "new", "cooling"] as Momentum[]).map((m) => {
-              const on = tab === m;
-              return (
-                <button
-                  key={m}
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => setTab(m)}
-                  title={MOMENTUM_META[m].hint}
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                    on ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ background: MOMENTUM_META[m].color }} />
-                  {MOMENTUM_META[m].label}
-                  <span className={cn("tabular-nums font-semibold", on ? MOMENTUM_META[m].text : "")}>{fmtInt(data.counts[m])}</span>
-                </button>
-              );
-            })}
-            <span className="px-2.5 text-sm text-muted-foreground" title={MOMENTUM_META.steady.hint}>
-              Steady <span className="tabular-nums">{fmtInt(data.counts.steady)}</span>
-            </span>
-            {data.dmCompanies > 0 && (
-              <button
-                onClick={() => setDmOnly(!dmOnly)}
-                aria-pressed={dmOnly}
-                className={cn(
-                  "ml-auto rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-                  dmOnly ? "border-primary/40 bg-primary/[0.08] text-primary" : "border-border/70 text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Decision makers only
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* The list for the chosen state */}
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4">
-            {dmOnly ? `No ${meta.label.toLowerCase()} companies with decision makers engaged` : `No companies are ${meta.label.toLowerCase()} right now`}
-          </p>
-        ) : (
-          <>
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1">
-              <span>{meta.hint}</span>
-              <span className="hidden sm:inline">Engagements per 30 days, before → now</span>
-            </div>
-            <ul className="grid gap-x-8 lg:grid-cols-2 border-t border-border/60">
-              {visible.map((m) => {
-                const c = m.company;
-                const before = m.prior / 2; // prior covers 60 days
-                const up = m.recent >= before;
-                return (
-                  <li key={c.companyPageUrl || c.companyName} className="flex items-center gap-3 border-b border-border/60 py-2.5">
-                    <CompanyLogo row={{ name: c.companyName, website: c.companyWebsite || null, logoUrl: null }} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {c.companyPageUrl ? (
-                          <a href={c.companyPageUrl} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-medium hover:text-primary hover:underline">
-                            {c.companyName}
-                          </a>
-                        ) : (
-                          <span className="truncate text-sm font-medium">{c.companyName}</span>
-                        )}
-                        {m.dm && (
-                          <span
-                            className="shrink-0 rounded px-1.5 py-px text-[10px] font-medium bg-primary/[0.08] text-primary"
-                            title="Director and above engaged in the last 90 days"
-                          >
-                            Decision makers
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-                        <LevelMeter level={tab === "cooling" ? m.level90 : m.level30} />
-                        <span className="truncate">{[c.industry && !c.industry.startsWith("urn:") ? c.industry : null, c.countryCode].filter(Boolean).join(" · ")}</span>
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums" title={`${fmtInt(m.prior)} engagements in the 60 days before, ${fmtInt(m.recent)} in the last 30`}>
-                      <span className="text-xs text-muted-foreground">{tab === "new" ? "—" : fmtInt(before)}</span>
-                      <span className={cn("mx-1.5 text-xs", up ? "text-success" : "text-warning")}>{up ? "↗" : "↘"}</span>
-                      <span className="text-sm font-semibold">{fmtInt(m.recent)}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {rows.length > 10 && (
-              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAll(!all)}>
-                {all ? "Show top 10" : `Show all ${fmtInt(rows.length)}`}
-              </Button>
-            )}
-          </>
         )}
-
-        <div>
-          <button
-            onClick={() => setShowRule(!showRule)}
-            aria-expanded={showRule}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {showRule ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            How companies are classified
-          </button>
-          {showRule && (
-            <p className="mt-2 max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-              {MOMENTUM_RULE} Decision makers are Director and above, from LinkedIn's 90-day audience data. Engagement level is LinkedIn's own rating.
-            </p>
-          )}
-        </div>
       </div>
     </WidgetCard>
   );
 }
 
+/** One momentum state: its count, what it means, and its top companies with engagements before → now. */
+function MomentumColumn({ state, rows, total, dmOnly }: { state: Momentum; rows: Mover[]; total: number; dmOnly: boolean }) {
+  const [all, setAll] = useState(false);
+  const meta = MOMENTUM_META[state];
+  const shown = all ? rows.slice(0, 25) : rows.slice(0, 5);
+  return (
+    <section className="min-w-0">
+      <div className="flex items-baseline gap-2">
+        <span className="h-2 w-2 rounded-full self-center" style={{ background: meta.color }} />
+        <span className="text-sm font-medium">{meta.label}</span>
+        <span className={cn("ml-auto font-display text-2xl font-semibold tabular-nums", meta.text)}>{fmtInt(dmOnly ? rows.length : total)}</span>
+      </div>
+      <p className="text-xs text-muted-foreground mt-0.5 mb-2">{meta.hint}</p>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-3 border-t border-border/60">None right now</p>
+      ) : (
+        <ul className="border-t border-border/60 divide-y divide-border/60">
+          {shown.map((m) => {
+            const c = m.company;
+            const before = Math.round(m.prior / 2); // prior covers 60 days
+            return (
+              <li key={c.companyPageUrl || c.companyName} className="flex items-center gap-2.5 py-2">
+                <CompanyLogo row={{ name: c.companyName, website: c.companyWebsite || null, logoUrl: null }} size="sm" />
+                <div className="min-w-0 flex-1">
+                  {c.companyPageUrl ? (
+                    <a href={c.companyPageUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-medium hover:text-primary hover:underline">
+                      {c.companyName}
+                    </a>
+                  ) : (
+                    <span className="block truncate text-sm font-medium">{c.companyName}</span>
+                  )}
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <LevelMeter level={state === "cooling" ? m.level90 : m.level30} />
+                    {m.dm && <span className="text-primary font-medium" title="Director and above engaged in the last 90 days">Decision makers</span>}
+                  </div>
+                </div>
+                <span
+                  className="shrink-0 text-right tabular-nums text-xs"
+                  title={`${fmtInt(m.prior)} engagements in the 60 days before, ${fmtInt(m.recent)} in the last 30`}
+                >
+                  {state !== "new" && <span className="text-muted-foreground">{fmtInt(before)} → </span>}
+                  <span className="text-sm font-semibold">{fmtInt(m.recent)}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {rows.length > 5 && (
+        <button onClick={() => setAll(!all)} className="mt-1 text-xs text-primary hover:underline">
+          {all ? "Show top 5" : `Show ${Math.min(rows.length, 25) - 5} more`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Paid engagement by company as a ranked table; a row expands to its campaigns. */
 function CompanyList({
   rows,
   campaigns,
@@ -1848,72 +1796,103 @@ function CompanyList({
   const [open, setOpen] = useState<string | null>(null);
   const byId = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">No company engagement LinkedIn can report yet</p>;
+  const anyResults = rows.some((r) => r.leads + r.conversions > 0);
+  const resultWord = rows.reduce((s, r) => s + r.leads, 0) >= rows.reduce((s, r) => s + r.conversions, 0) ? "Leads" : "Conversions";
+  const maxClicks = Math.max(...rows.map((r) => r.clicks), 1);
   return (
-    <ul className="divide-y divide-border/60 -my-2">
-      {rows.map((r) => {
-        const kinds = [...new Set(r.activities.map((a) => byId.get(a.campaignId)?.kind).filter(Boolean))] as Kind[];
-        const isOpen = open === r.id;
-        const results = r.leads + r.conversions;
-        return (
-          <li key={r.id} className="py-2.5">
-            <div className="flex items-center gap-3">
-              <CompanyLogo row={r} />
-              <div className="min-w-0 flex-1">
-                <a
-                  href={r.linkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium truncate block hover:text-primary hover:underline"
-                  title={`${r.name} on LinkedIn`}
-                >
-                  {r.name}
-                </a>
-                <button
-                  onClick={() => setOpen(isOpen ? null : r.id)}
-                  className="flex flex-wrap items-center gap-1 mt-0.5 text-left"
-                  aria-expanded={isOpen}
-                >
-                  {kinds.map((k) => (
-                    <span key={k} className="px-1.5 py-px rounded bg-muted text-[11px] text-muted-foreground">
-                      {KIND_LABEL[k]}
-                    </span>
-                  ))}
-                  <span className="text-[11px] text-muted-foreground hover:text-foreground">
-                    {plural(r.activities.length, "campaign")} {isOpen ? "▴" : "▾"}
-                  </span>
-                </button>
-              </div>
-              <div className="text-right shrink-0 tabular-nums">
-                <p className="text-sm font-medium">{plural(r.clicks, "paid click")}</p>
-                <p className="text-xs text-muted-foreground">
-                  {results > 0 ? `${plural(results, r.leads >= r.conversions ? "lead" : "conversion")} · ` : ""}
-                  {fmtInt(r.impressions)} paid impr.
-                </p>
-              </div>
-            </div>
-            {isOpen && (
-              <ul className="mt-2 ml-12 space-y-1">
-                {r.activities.map((a) => {
-                  const c = byId.get(a.campaignId);
-                  return (
-                    <li key={a.campaignId} className="flex items-center justify-between gap-3 text-xs">
-                      <span className="min-w-0">
-                        {c ? <CampaignTag c={c} onOpen={onOpen} /> : `Campaign ${a.campaignId}`}
-                      </span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {fmtInt(a.impressions)} impr. · {plural(a.clicks, "click")}
-                        {a.leads > 0 && ` · ${plural(a.leads, "lead")}`}
-                        {a.conversions > 0 && ` · ${plural(a.conversions, "conversion")}`}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="-mx-1 overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted-foreground text-left">
+            <th className="font-normal pb-2 pl-1 w-8">#</th>
+            <th className="font-normal pb-2">Company</th>
+            <th className="font-normal pb-2 hidden lg:table-cell">Reached by</th>
+            <th className="font-normal pb-2 text-right">Impressions</th>
+            <th className="font-normal pb-2 text-right pl-4 w-[18%]">Clicks</th>
+            <th className="font-normal pb-2 text-right pl-4 hidden sm:table-cell">CTR</th>
+            {anyResults && <th className="font-normal pb-2 text-right pl-4">{resultWord}</th>}
+            <th className="w-8" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60 border-t border-border/60">
+          {rows.map((r, idx) => {
+            const kinds = [...new Set(r.activities.map((a) => byId.get(a.campaignId)?.kind).filter(Boolean))] as Kind[];
+            const isOpen = open === r.id;
+            const results = r.leads + r.conversions;
+            return (
+              <Fragment key={r.id}>
+                <tr className="cursor-pointer hover:bg-muted/40" onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen}>
+                  <td className="py-2 pl-1 text-xs text-muted-foreground tabular-nums">{idx + 1}</td>
+                  <td className="py-2 pr-3 max-w-0 w-[30%]">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CompanyLogo row={r} size="sm" />
+                      <a
+                        href={r.linkedinUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="truncate font-medium hover:text-primary hover:underline"
+                        title={`${r.name} on LinkedIn`}
+                      >
+                        {r.name}
+                      </a>
+                    </div>
+                  </td>
+                  <td className="py-2 pr-3 hidden lg:table-cell">
+                    <div className="flex flex-wrap gap-1">
+                      {kinds.map((k) => (
+                        <span key={k} className="px-1.5 py-px rounded bg-muted text-[11px] text-muted-foreground">{KIND_LABEL[k]}</span>
+                      ))}
+                      <span className="text-[11px] text-muted-foreground">{plural(r.activities.length, "campaign")}</span>
+                    </div>
+                  </td>
+                  <td className="py-2 text-right tabular-nums text-muted-foreground">{fmtInt(r.impressions)}</td>
+                  <td className="py-2 pl-4">
+                    <div className="flex items-center justify-end gap-2">
+                      <div className="hidden md:block h-1.5 w-16 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full bg-brand" style={{ width: `${(r.clicks / maxClicks) * 100}%` }} />
+                      </div>
+                      <span className="tabular-nums font-medium w-10 text-right">{fmtInt(r.clicks)}</span>
+                    </div>
+                  </td>
+                  <td className="py-2 pl-4 text-right tabular-nums text-muted-foreground hidden sm:table-cell">
+                    {r.impressions > 0 ? `${((r.clicks / r.impressions) * 100).toFixed(2)}%` : "—"}
+                  </td>
+                  {anyResults && (
+                    <td className="py-2 pl-4 text-right tabular-nums font-medium">{results > 0 ? fmtInt(results) : <span className="text-muted-foreground font-normal">0</span>}</td>
+                  )}
+                  <td className="py-2 text-right text-muted-foreground">
+                    <ChevronDown className={cn("inline h-3.5 w-3.5 transition-transform", isOpen && "rotate-180")} />
+                  </td>
+                </tr>
+                {isOpen && (
+                  <tr>
+                    <td />
+                    <td colSpan={anyResults ? 7 : 6} className="pb-3">
+                      <ul className="space-y-1 rounded-lg bg-muted/50 px-3 py-2">
+                        {r.activities.map((a) => {
+                          const c = byId.get(a.campaignId);
+                          return (
+                            <li key={a.campaignId} className="flex items-center justify-between gap-3 text-xs">
+                              <span className="min-w-0">{c ? <CampaignTag c={c} onOpen={onOpen} /> : `Campaign ${a.campaignId}`}</span>
+                              <span className="shrink-0 tabular-nums text-muted-foreground">
+                                {fmtInt(a.impressions)} impr. · {plural(a.clicks, "click")}
+                                {a.leads > 0 && ` · ${plural(a.leads, "lead")}`}
+                                {a.conversions > 0 && ` · ${plural(a.conversions, "conversion")}`}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview: What moved, Account momentum, Companies reworked
+
+What moved sat in a narrow column next to the trend chart; a long list stretched the chart card and left white space. It's now a full-width card under the KPIs with one column per group (Needs attention / Working / Changes, top 3 each), and the chart takes the full width below it. Account momentum dropped the distribution bar and tabs for three side-by-side columns (warming, new, cooling), each with its count and top 5 companies, so all three states read at once. Companies most engaged became a ranked table with impressions, clicks (with a relative bar), CTR and results; rows still expand to their campaigns.
+
 ### Dec 7, 2026 — Overview audience, third version: reach vs clicks bars
 
 The user didn't like the quadrant map either and asked for something easier to read. Audience-insight tools (LiveRamp, Resonate) show composition first and use an index only to flag outliers, with 80–120 as "no real difference". So the card now has three plain call-outs (decision makers' share of reach and clicks, the group that responds best, the group least responsive for its reach) and three side-by-side lists. Each group gets a grey share-of-impressions bar over an orange share-of-clicks bar: a longer orange bar means the group clicks more than its reach. No log scales or quadrants.
