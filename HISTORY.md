@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview KPI tiles made compact
+
+The user found the KPI tiles too loud. Figures went from 26px to 20px, labels and change lines to 11px, padding and corner radius are smaller, the shadow is gone, and the change line reads "vs prior" since the header already names the period.
+
 ### Dec 7, 2026 — Overview KPI tiles fill their rows
 
 The KPI strip used an auto-fill grid that fit 8 tiles across, so a 9th tile sat alone on a half-empty row. Wide screens now get 4–6 columns chosen from the tile count to leave the fewest gaps (9 → 5, 10 → 5 + 5, 8 → 4 + 4), and a short last row stretches to the full width.

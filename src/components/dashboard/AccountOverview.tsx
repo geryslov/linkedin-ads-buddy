@@ -783,16 +783,17 @@ export function AccountOverview({
               <div
                 key={k.label}
                 className={cn(
-                  "grow basis-[calc(50%-0.375rem)] md:basis-[calc(25%-0.5625rem)] rounded-2xl px-5 py-4 space-y-1.5",
+                  "grow basis-[calc(50%-0.375rem)] md:basis-[calc(25%-0.5625rem)] rounded-xl px-4 py-3 space-y-1",
                   KPI_BASIS[kpiCols(kpis.length)],
-                  ink ? "ink-tile" : "bg-card border border-border shadow-sm",
+                  ink ? "ink-tile" : "bg-card border border-border",
                 )}
               >
-                <p className={cn("text-xs font-medium", ink ? "text-white/70" : "text-muted-foreground")}>{k.label}</p>
-                <p className={cn("font-display text-[26px] font-semibold tracking-[-0.02em] leading-none tabular-nums", ink && "text-lime")}>{k.value}</p>
-                {k.sub && <div className={cn(ink && "[&_*]:!text-white/70")}>{k.sub}</div>}
-                <div>
-                  <Delta value={k.delta} lowerIsBetter={k.lowerIsBetter} label={prevLabel} onInk={ink} />
+                <p className={cn("text-[11px] font-medium", ink ? "text-white/70" : "text-muted-foreground")}>{k.label}</p>
+                <p className={cn("font-display text-xl font-semibold tracking-[-0.01em] leading-tight tabular-nums", ink && "text-lime")}>{k.value}</p>
+                {k.sub && <div className={cn("[&_*]:text-[11px]", ink && "[&_*]:!text-white/70")}>{k.sub}</div>}
+                <div className="[&_*]:text-[11px]">
+                  {/* The period is in the header, so tiles just say "vs prior" */}
+                  <Delta value={k.delta} lowerIsBetter={k.lowerIsBetter} label="prior" onInk={ink} />
                 </div>
               </div>
             );
