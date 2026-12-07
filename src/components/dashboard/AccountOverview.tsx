@@ -595,19 +595,32 @@ export function AccountOverview({
     kpis.push({ label: "Conversions", value: fmtInt(n), delta: pctChange(n, g(prevTotal, "externalWebsiteConversions")) });
   }
 
-  // Headline: the main program's result, cost per result and how it moved.
+  // Headline: the main program's result, cost per result and how they moved, with the
+  // strongest point highlighted. Figures are rounded: cents only under 10.
   const main = programs[0];
-  const headline = (() => {
-    if (!main) return "No delivery in this period";
+  const headMoney = (n: number | null) =>
+    n === null
+      ? "—"
+      : new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: Math.abs(n) < 10 ? 2 : 0, minimumFractionDigits: Math.abs(n) < 10 ? 2 : 0 }).format(n);
+  const headline: { text: string; hl?: boolean }[] = (() => {
+    if (!main) return [{ text: "No delivery in this period" }];
     const [word, costWord] = words(main.kind, vOk);
     const r = resultOf(main.kind, main.now, vOk);
+    if (r === 0) return [{ text: `${headMoney(g(main.now, "spend"))} on ${KIND_LABEL[main.kind].toLowerCase()} with ` }, { text: `no ${word}s yet`, hl: true }];
+    const rCh = pctChange(r, resultOf(main.kind, main.before, vOk));
     const cpr = costPer(main.kind, main.now, vOk);
-    const prevCpr = costPer(main.kind, main.before, vOk);
-    const ch = pctChange(cpr, prevCpr);
-    const move =
-      ch === null ? "" : Math.abs(ch) < 3 ? `, flat on the ${prevLabel}` : `, ${costWord} ${ch < 0 ? "down" : "up"} ${Math.abs(ch).toFixed(0)}% on the ${prevLabel}`;
-    if (r === 0) return `${money(g(main.now, "spend"))} on ${KIND_LABEL[main.kind].toLowerCase()} with no ${word}s yet`;
-    return `${plural(r, word)} at ${money(cpr, true)} ${costWord}${move}`;
+    const ch = pctChange(cpr, costPer(main.kind, main.before, vOk));
+    const resultPart = `${plural(r, word)}${rCh !== null && Math.abs(rCh) >= 10 ? `, ${rCh > 0 ? "up" : "down"} ${Math.round(Math.abs(rCh))}%` : ""}`;
+    const costPart = `${headMoney(cpr)} ${costWord}`;
+    const movePart = ch === null ? "" : Math.abs(ch) < 3 ? `flat on the ${prevLabel}` : `${costWord} ${ch < 0 ? "down" : "up"} ${Math.round(Math.abs(ch))}% on the ${prevLabel}`;
+    // The best point: a falling cost, else growing results, else the result itself.
+    const costWin = ch !== null && ch <= -3;
+    const resultWin = !costWin && rCh !== null && rCh >= 10;
+    return [
+      { text: resultPart, hl: resultWin || (!costWin && !resultWin) },
+      { text: ` at ${costPart}` },
+      ...(movePart ? [{ text: ", " }, { text: movePart, hl: costWin }] : []),
+    ];
   })();
 
   // What moved — rule-based observations, each tagged and weighted; strongest first.
@@ -736,7 +749,17 @@ export function AccountOverview({
           <p className="text-xs text-muted-foreground tabular-nums">
             {data.period.start} → {data.period.end} · compared with {data.previousPeriod.start} → {data.previousPeriod.end}
           </p>
-          <p className="font-display text-[22px] font-semibold tracking-[-0.02em] text-foreground mt-1.5 leading-snug max-w-[60ch]">{headline}</p>
+          <p className="font-display text-[22px] font-semibold tracking-[-0.02em] text-foreground mt-1.5 leading-snug max-w-[60ch]">
+            {headline.map((part, i) =>
+              part.hl ? (
+                <mark key={i} className="bg-lime text-ink rounded px-1 -mx-0.5 box-decoration-clone">
+                  {part.text}
+                </mark>
+              ) : (
+                <Fragment key={i}>{part.text}</Fragment>
+              ),
+            )}
+          </p>
         </div>
         <SegmentedControl<Period>
           size="sm"
@@ -770,15 +793,22 @@ export function AccountOverview({
 
       <WhatMoved moves={moves} prevLabel={prevLabel} onOpen={showCampaign} />
 
+      <WidgetCard title="Companies most engaged, paid" subtitle="Paid ads only · by leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
+        {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} onOpen={showCampaign} />}
+      </WidgetCard>
+
       <TrendChart data={data} money={money} metrics={chartMetrics} metricKey={metricKey} onMetric={setChartMetric} />
 
       {/* Summary by activity — one card per kind of spend, with the results it is bought for */}
       {programs.length > 0 && (
         <section className="space-y-3">
         <h3 className="font-display text-[17px] font-semibold text-foreground">By activity</h3>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {/* Columns follow the count (4 → 2×2), and a short last row stretches, so no gaps */}
+        <div className="flex flex-wrap gap-4">
           {programs.map((p) => (
-            <ProgramCard key={p.kind} p={p} spend={spend} vOk={vOk} money={money} />
+            <div key={p.kind} className={cn("grow basis-full [&>*]:h-full", programs.length > 1 && "md:basis-[calc(50%-0.5rem)]", ACTIVITY_BASIS[programs.length <= 3 ? programs.length : programs.length === 4 ? 2 : 3])}>
+              <ProgramCard p={p} spend={spend} vOk={vOk} money={money} />
+            </div>
           ))}
         </div>
         </section>
@@ -794,9 +824,6 @@ export function AccountOverview({
 
       <MomentumCard data={momentum} source={momentumSource} onSource={setMomentumSource} />
 
-      <WidgetCard title="Companies most engaged, paid" subtitle="Paid ads only · by leads and conversions, then clicks · LinkedIn hides companies under its privacy threshold">
-        {companies === null ? <ListSkeleton /> : <CompanyList rows={companies} campaigns={model.camps} onOpen={showCampaign} />}
-      </WidgetCard>
 
       <CrmInfluence
         accessToken={accessToken}
@@ -891,6 +918,12 @@ function WhatMoved({ moves, prevLabel, onOpen }: { moves: Move[]; prevLabel: str
     </WidgetCard>
   );
 }
+
+const ACTIVITY_BASIS: Record<number, string> = {
+  1: "xl:basis-full",
+  2: "xl:basis-[calc(50%-0.5rem)]",
+  3: "xl:basis-[calc(33.333%-0.7rem)]",
+};
 
 function ProgramCard({
   p,
@@ -1457,10 +1490,36 @@ function AdPreview({
         <p className="text-xs text-muted-foreground">LinkedIn did not return a preview for this ad</p>
       </div>
     );
-  return preview.url ? (
-    <iframe src={preview.url} title={row.creativeName} loading="lazy" className="h-[440px] w-full border-0 bg-card" />
-  ) : (
-    <iframe srcDoc={preview.html} title={row.creativeName} loading="lazy" className="h-[440px] w-full border-0 bg-card" />
+  return <ScaledPreview preview={preview} title={row.creativeName} />;
+}
+
+// LinkedIn renders previews at feed width (~552px). Drawn at that size and scaled down
+// to the card, the whole ad shows without a scrollbar inside the card.
+const PREVIEW_W = 552;
+const PREVIEW_H = 860;
+function ScaledPreview({ preview, title }: { preview: PreviewItem; title: string }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  const scale = w ? Math.min(w / PREVIEW_W, 1) : 0;
+  return (
+    <div ref={setEl} className="relative w-full overflow-hidden bg-card" style={{ height: scale ? PREVIEW_H * scale : 440 }}>
+      {scale > 0 && (
+        <iframe
+          {...(preview.url ? { src: preview.url } : { srcDoc: preview.html })}
+          title={title}
+          loading="lazy"
+          scrolling="no"
+          className="absolute left-0 top-0 border-0 bg-card origin-top-left"
+          style={{ width: PREVIEW_W, height: PREVIEW_H, transform: `scale(${scale})`, left: Math.max((w - PREVIEW_W * scale) / 2, 0) }}
+        />
+      )}
+    </div>
   );
 }
 

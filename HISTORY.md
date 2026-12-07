@@ -1,5 +1,12 @@
 # HISTORY.md
 
+### Dec 7, 2026 — Overview: headline highlight, companies up, activity grid, ad previews fit
+
+- The headline now rounds its figures ($123 CPL, not $123.24; cents only under 10), adds the result change when it's 10% or more, and highlights the strongest point in lime: a falling cost per result, else growing results, else the result itself.
+- Companies most engaged moved up, right under What moved.
+- By activity no longer leaves a lone card on a second row: columns follow the number of cards (4 → 2×2) and a short last row stretches.
+- Top ads previews were 440px iframes that needed scrolling inside each card. They're now drawn at LinkedIn's feed width (552×860) and scaled down to the card, so the whole ad shows. Ads taller than 860px at feed width would still be cut at the bottom.
+
 ### Dec 7, 2026 — Overview Video: breakdown by video name
 
 The Video card's table listed campaigns; the user wants it by video. New edge `get_overview_videos` reads video metrics per ad (one CREATIVE-pivot call), names the video ads (top 60 by views, `readCreative`), and sums ads that share a name, since one video usually runs as several ads across campaigns. Rows show the video name, the campaigns it ran in, views, view rate, reached 50%, completed and cost per view. The funnel above still uses campaign totals. Edge change, needs a deploy.
