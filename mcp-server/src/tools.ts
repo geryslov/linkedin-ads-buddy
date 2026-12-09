@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { registerGoogleAdsTools } from "./google-tools.js";
+import { LOGO_DATA_URI } from "./logo.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://bxoxefmenvlxiubynuay.supabase.co";
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ4b3hlZm1lbnZseGl1YnludWF5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU0NTUzMzQsImV4cCI6MjA4MTAzMTMzNH0.ox7oP80ZqfgC5wuEJbtiMTiB-XxmCzrN2ZlZ9tpo8QI";
@@ -99,7 +100,11 @@ export function createLinkedInAdsServer(
   getToken: () => string,
   opts: ServerOptions = {}
 ): McpServer {
-  const server = new McpServer({ name: "linkedin-ads", version: "2.0.0" });
+  const server = new McpServer({
+    name: "linkedin-ads",
+    version: "2.0.0",
+    icons: [{ src: LOGO_DATA_URI, mimeType: "image/png", sizes: ["256x256"] }],
+  });
   const productMode = opts.mode === "product";
   const allowWrites = productMode ? (opts.allowWrites ?? (() => true)) : (() => true);
   const setupUrl = opts.setupUrl ?? "https://linkedin-ads-buddy.lovable.app/setup";
