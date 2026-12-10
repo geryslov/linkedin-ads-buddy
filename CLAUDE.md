@@ -420,6 +420,17 @@ Design system is **Pipelight light** (rules in [.impeccable.md](.impeccable.md))
 - The MCP server hardcodes Supabase URL + anon key (no env vars) — intentional for simplicity, do not add env setup unless there's a reason.
 - A Radix `<SelectItem>` value can never be `""` — when mapping user-supplied data (e.g. CSV headers) into items, trim + drop empties first or the whole view crashes.
 
+## Workflow (push, deploy, verify)
+
+- **Ask before every `git push`.** The user approves each release by replying "push". Never push as part of another request, even a doc-only change. Pushing to `main` auto-deploys the frontend.
+- **Push:** `git pull --rebase -q && git push -q origin main`. Always rebase first, because Lovable sometimes commits small fixes of its own.
+- **Publish:** after the push, wait until Lovable's `get_project` `latest_commit_sha` equals the pushed commit, then call `deploy_project` (Lovable project `539b46c2-186a-4486-ba83-9e736dbde054`). A pending result is not proof it's live.
+- **Edge function changes** (`supabase/functions/**`): also send Lovable a message along these lines: "DEPLOY ONLY — no code changes. Wait until commit X has synced, then deploy the `linkedin-api` edge function. Do not edit any files, do not touch supabase/config.toml, and do not deploy analyze-data."
+- **Schema changes** go through Lovable's agent as Drizzle migrations, not raw DDL.
+- **Verify** with the Pipelight MCP `call_linkedin_action` on a real account. Good test accounts: JiBe `508942994`, Plaee `534260251`, Classiq `514447235`.
+- **Before calling it done:** `npx tsc -p tsconfig.app.json --noEmit`; for edge changes also `npx esbuild supabase/functions/linkedin-api/index.ts --loader:.ts=ts --format=esm --outfile=/dev/null`. Update FEATURES.md and HISTORY.md in the same change.
+- **Commit trailer:** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
 ## Preferences
 
 - Concise, direct changes

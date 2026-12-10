@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 10, 2026 — Workflow rules moved into CLAUDE.md
+
+The push/deploy/verify routine (ask before every push, Lovable publish and deploy-only messages, test accounts, checks) was only in one machine's local Claude memory. It's now a **Workflow** section in CLAUDE.md, so any Claude working from the repo follows it.
+
 ### Dec 9, 2026 — MCP connector logo is now Pipelight
 
 Both MCP servers served a LinkedIn "in" SVG as `/logo.png` and `/favicon.ico` (the icon Claude shows for the connector). They now serve the Pipelight logo as a real 256×256 PNG, embedded in [mcp-server/src/logo.ts](mcp-server/src/logo.ts) so the Railway build needs no asset files. The MCP `serverInfo` also carries it as an `icons` entry (data URI) for clients that read icons from the protocol. No tool or auth behaviour changed.
