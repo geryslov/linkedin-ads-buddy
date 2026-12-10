@@ -91,6 +91,7 @@ The product's own pieces live in `geryslov/ads-manager-hub-2bd81d31`:
 
 - Production URL: `https://linkedin-ads-buddy-production.up.railway.app/mcp`
 - OAuth Client ID (users type manually in Claude web): `linkedin-ads-buddy`
+- **Connector icon:** the servers serve the Pipelight logo ([logo.ts](mcp-server/src/logo.ts)) at `/logo.png`, `/favicon.ico` and in `serverInfo.icons`, but Claude ignores all three for this connector and shows **Railway's train icon**, taken from the `*.up.railway.app` host. Don't iterate on the served logo to fix it; the fix is a custom domain (`mcp.<domain>`, Railway → Networking → Custom Domain + CNAME) on a domain whose root site has the Pipelight favicon. OAuth URLs come from the request host (`getBaseUrl`), so the move needs no server change, only the URL in [ConnectClaude](src/components/dashboard/ConnectClaude.tsx) and these docs
 - Auth model: user pastes their MCP API key UUID on the OAuth page → server resolves UUID → fresh LinkedIn token from `mcp_api_keys` table on every call
 - `call_linkedin_action` here is **unrestricted** — it reaches all 71 edge actions, as it always has (except the platform-only writes, which 401 from MCP by construction — see Bulk Editing). The allowlist (`PASSTHROUGH_READ` / `PASSTHROUGH_WRITE` in `mcp-server/src/tools.ts`) applies only in `mode: "product"`, so the legacy server is unchanged. When extending the product allowlist, keep it an allowlist — a blocklist silently reopens every time someone adds a `case` to the edge switch.
 
