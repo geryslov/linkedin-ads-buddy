@@ -55,7 +55,7 @@ export function DemographicTable({ data, isLoading, pivot }: DemographicTablePro
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       filtered = data.filter(item =>
-        item.entityName.toLowerCase().includes(query)
+        [item.entityName, item.jobFunction, item.superTitle].some(v => v?.toLowerCase().includes(query))
       );
     }
 
@@ -151,7 +151,14 @@ export function DemographicTable({ data, isLoading, pivot }: DemographicTablePro
                 <TableCell className="font-medium">
                   <div className="flex items-center gap-2">
                     <IconComponent className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <span className="break-words">{item.entityName}</span>
+                    <div className="min-w-0">
+                      <span className="break-words">{item.entityName}</span>
+                      {(item.jobFunction || item.superTitle) && (
+                        <div className="text-[11px] font-normal text-muted-foreground">
+                          {[item.jobFunction, item.superTitle].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">

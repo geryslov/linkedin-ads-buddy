@@ -47,6 +47,7 @@ const PASSTHROUGH_READ = new Set([
   "probe_ad_copy_sources", // read-only diagnostic, scoped to the caller's own token
   "get_title_details", "get_title_suggestions", "get_weekly_report",
   "resolve_titles_to_functions", "search_job_titles", "search_skills", "test_titles_api",
+  "lookup_job_titles", // static LinkedIn taxonomy (title → super title → job function), no user data
 ]);
 
 // Scoped by the caller's own LinkedIn token — no cross-tenant risk, but these
@@ -334,7 +335,13 @@ get_campaign_report, get_weekly_report, get_company_intelligence, get_company_de
 get_creative_company_breakdown, get_company_campaign_breakdown, get_creative_names_report,
 get_campaign_performance_report, get_job_seniority_matrix, get_job_titles_index,
 get_form_creative_analytics, update_campaign_targeting, exclude_companies_from_campaigns,
-get_lead_gen_forms, get_ad_analytics, sync_ad_accounts, and more.`,
+get_lead_gen_forms, get_ad_analytics, sync_ad_accounts, and more.
+
+Job title taxonomy (LinkedIn's own grouping of ~25k titles into super titles and job
+functions): lookup_job_titles. params { titles: string[] } classifies titles; { query,
+jobFunction, superTitle, offset, limit } lists titles; no params gives a summary of all
+functions and their super titles. Job-title rows from get_demographic_analytics
+(MEMBER_JOB_TITLE) and get_job_titles_index already carry superTitle and jobFunction.`,
     {
       action: z.string().describe("Edge function action name (e.g. 'get_account_structure')"),
       params: z.record(z.unknown()).optional().describe("Parameters for the action (accountId, dateRange, etc.)"),

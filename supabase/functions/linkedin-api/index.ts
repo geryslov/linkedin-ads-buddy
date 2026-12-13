@@ -4132,15 +4132,26 @@ async function handleRequest(req: Request): Promise<Response> {
         reportElements.sort((a, b) => b.impressions - a.impressions);
         
         console.log(`[get_demographic_analytics] Complete. Total entities: ${reportElements.length}`);
+
+        // Job titles: add super title + job function from LinkedIn's targeting workbook (additive)
+        let demoElements: any[] = reportElements;
+        let taxonomyMatched: number | undefined;
+        if (selectedPivot === 'MEMBER_JOB_TITLE') {
+          const { enrichWithTaxonomy } = await import('./job-title-taxonomy.ts');
+          const enriched = enrichWithTaxonomy(reportElements, 'entityName');
+          demoElements = enriched.rows;
+          taxonomyMatched = enriched.matched;
+        }
         
         return new Response(JSON.stringify({ 
-          elements: reportElements,
+          elements: demoElements,
           metadata: {
             accountId,
             pivot: selectedPivot,
             dateRange: { start: startDate, end: endDate },
             timeGranularity: granularity,
             totalEntities: reportElements.length,
+            ...(taxonomyMatched !== undefined ? { taxonomyMatched } : {}),
           }
         }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -6901,16 +6912,32 @@ async function handleRequest(req: Request): Promise<Response> {
         // Count how many have resolved names vs fallback
         const resolvedCount = titles.filter(t => !t.title.startsWith('Title ID:')).length;
         console.log(`[get_job_titles_index] Complete. ${titles.length} titles, ${resolvedCount} with resolved names`);
+
+        // Super title + job function from LinkedIn's targeting workbook (additive fields)
+        const { enrichWithTaxonomy } = await import('./job-title-taxonomy.ts');
+        const enrichedTitles = enrichWithTaxonomy(titles, 'title');
         
         return new Response(JSON.stringify({
-          titles,
+          titles: enrichedTitles.rows,
           metadata: {
             accountId,
             dateRange: { start: startDate, end: endDate },
             totalTitles: titles.length,
             resolvedTitles: resolvedCount,
+            taxonomyMatched: enrichedTitles.matched,
           }
         }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+
+      case 'lookup_job_titles': {
+        // LinkedIn's job title taxonomy (title → super title → job function), from LinkedIn's
+        // targeting workbook. Static reference data: no LinkedIn call, no user data.
+        // titles[] → classify each; query / jobFunction / superTitle (+ offset, limit) → list;
+        // no params → summary of functions and their super titles.
+        const { queryTaxonomy } = await import('./job-title-taxonomy.ts');
+        return new Response(JSON.stringify(queryTaxonomy(params || {})), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       }
@@ -6995,6 +7022,7 @@ async function handleRequest(req: Request): Promise<Response> {
         
         // Normalize all titles
         const normalizedTitles = titles.map((t: string) => normalizeTitle(t));
+        const { lookupJobTitle } = await import('./job-title-taxonomy.ts');
         
         // Check DB cache for existing mappings (use service role for insert/select)
         const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -7028,7 +7056,18 @@ async function handleRequest(req: Request): Promise<Response> {
           const normalized = normalizedTitles[i];
           
           const cached = cachedMap.get(normalized);
-          if (cached) {
+          // Precedence: user override → LinkedIn's taxonomy → cached rules guess → rules.
+          // Taxonomy hits are not written back; the table keeps only guesses and overrides.
+          const taxonomy = cached?.method === 'user_override' ? null : lookupJobTitle(originalTitle);
+          if (taxonomy) {
+            mappings[originalTitle] = {
+              job_function_id: taxonomy.jobFunctionId ?? '0',
+              job_function_label: taxonomy.jobFunction ?? 'Unknown',
+              super_title: taxonomy.superTitle,
+              confidence: taxonomy.jobFunctionId ? 1 : 0,
+              method: 'linkedin_taxonomy',
+            };
+          } else if (cached) {
             mappings[originalTitle] = {
               job_function_id: cached.job_function_id,
               job_function_label: cached.job_function_label,
@@ -8751,8 +8790,15 @@ async function handleRequest(req: Request): Promise<Response> {
           .join(', ');
         console.log(`[search_job_titles] FINAL MAPPINGS: ${mappingSummary || 'none'}`);
 
+        // LinkedIn's targeting-workbook grouping, alongside the API's own fields
+        const { lookupJobTitle: stLookup } = await import('./job-title-taxonomy.ts');
+        const titlesWithTaxonomy = titles.map((t: any) => {
+          const tx = stLookup(t.name);
+          return { ...t, taxonomy: tx ? { superTitle: tx.superTitle, jobFunction: tx.jobFunction, jobFunctionId: tx.jobFunctionId } : null };
+        });
+
         return new Response(JSON.stringify({
-          titles,
+          titles: titlesWithTaxonomy,
           source: 'adTargetingEntities',
           count: titles.length
         }), {

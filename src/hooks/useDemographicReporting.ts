@@ -12,6 +12,9 @@ export interface DemographicItem {
   ctr: number;
   cpc: number;
   cpm: number;
+  /** Job title pivot only: LinkedIn's taxonomy grouping (null when the title isn't in it). */
+  superTitle?: string | null;
+  jobFunction?: string | null;
 }
 
 export type TimeGranularity = 'DAILY' | 'MONTHLY' | 'ALL';
@@ -141,6 +144,8 @@ export function useDemographicReporting(accessToken: string | null) {
         ctr: parseFloat(el.ctr || '0'),
         cpc: parseFloat(el.cpc || '0'),
         cpm: parseFloat(el.cpm || '0'),
+        superTitle: el.superTitle ?? null,
+        jobFunction: el.jobFunction ?? null,
       }));
       
       setDemographicData(demographicsData);
