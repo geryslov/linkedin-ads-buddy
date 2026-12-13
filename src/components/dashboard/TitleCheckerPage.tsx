@@ -6,17 +6,54 @@ import { Loader2, Search, Crown, Tag, Info, ArrowRight } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
+// Classification comes from LinkedIn's targeting workbook (`taxonomy` on each row, added by
+// the edge function). LinkedIn's API never fills isSuperTitle / parentSuperTitle for titles.
+type TitleKind = 'super' | 'standard' | 'generic' | 'unmapped';
+
 interface TitleResult {
   id: string;
   urn: string;
   name: string;
-  isSuperTitle: boolean;
   targetable: boolean;
-  parentSuperTitle?: {
-    urn: string;
-    name: string;
-  } | null;
+  kind: TitleKind;
+  superTitle: string | null;
+  jobFunction: string | null;
+  /** True when the function came from LinkedIn's API because the workbook has none. */
+  jobFunctionFromApi: boolean;
 }
+
+const norm = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9+#]+/g, ' ').trim();
+
+function classify(title: any): TitleResult {
+  const tx = title.taxonomy as { superTitle: string; jobFunction: string | null } | null;
+  const rawSuper = tx?.superTitle ?? null;
+  let kind: TitleKind;
+  let superTitle: string | null = null;
+  if (!rawSuper || rawSuper === '#N/A') kind = 'unmapped';
+  else if (rawSuper === 'Flagged-Title') kind = 'generic';
+  else {
+    superTitle = rawSuper;
+    kind = norm(rawSuper) === norm(title.name || '') ? 'super' : 'standard';
+  }
+  const apiFunction: string | null = title.jobFunction?.name ?? null;
+  return {
+    id: title.id || '',
+    urn: title.urn || '',
+    name: title.name || '',
+    targetable: title.targetable !== false,
+    kind,
+    superTitle,
+    jobFunction: tx?.jobFunction ?? apiFunction,
+    jobFunctionFromApi: !tx?.jobFunction && !!apiFunction,
+  };
+}
+
+const KIND_PILL: Record<TitleKind, { tone: 'info' | 'neutral' | 'warning'; label: string; note: string }> = {
+  super: { tone: 'info', label: 'Super Title', note: 'A super title itself — targets everyone grouped under it.' },
+  standard: { tone: 'neutral', label: 'Standard Title', note: 'Specific role — more precise targeting.' },
+  generic: { tone: 'warning', label: 'Generic Title', note: 'LinkedIn flags this as too generic: no super title or function grouping.' },
+  unmapped: { tone: 'neutral', label: 'No Super Title', note: "LinkedIn's workbook gives this title no super title." },
+};
 
 interface TitleCheckerPageProps {
   accessToken: string | null;
@@ -75,15 +112,7 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
         setError(data.error);
         setResults([]);
       } else {
-        // Use isSuperTitle from API (determined by standardizedTitles lookup)
-        const processedResults: TitleResult[] = (data.titles || []).map((title: any) => ({
-          id: title.id || '',
-          urn: title.urn || '',
-          name: title.name || '',
-          isSuperTitle: title.isSuperTitle || false,
-          targetable: title.targetable !== false,
-          parentSuperTitle: title.parentSuperTitle || null,
-        }));
+        const processedResults: TitleResult[] = (data.titles || []).map(classify);
 
         setResults(processedResults);
 
@@ -108,19 +137,21 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
     }
   };
 
-  const superTitleCount = results.filter(t => t.isSuperTitle).length;
-  const standardTitleCount = results.filter(t => !t.isSuperTitle).length;
+  const superTitleCount = results.filter(t => t.kind === 'super').length;
+  const standardTitleCount = results.filter(t => t.kind === 'standard').length;
+  const otherCount = results.length - superTitleCount - standardTitleCount;
 
   return (
     <div className="space-y-4">
       <WidgetCard
         title="Title Checker"
-        subtitle="Check whether a LinkedIn job title is a Super Title or a Standard Title"
+        subtitle="See where a LinkedIn job title sits: title → super title → job function"
         toolbar={
           results.length > 0 ? (
             <div className="flex items-center gap-2">
               <StatusPill tone="info" label={`${superTitleCount} Super`} />
               <StatusPill tone="neutral" label={`${standardTitleCount} Standard`} />
+              {otherCount > 0 && <StatusPill tone="warning" label={`${otherCount} Ungrouped`} />}
             </div>
           ) : undefined
         }
@@ -132,13 +163,17 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
             <div className="text-xs text-muted-foreground space-y-1">
               <p>
                 <Crown className="h-3 w-3 text-primary inline mr-1" />
-                <strong className="text-foreground">Super Titles</strong> are broad job categories
-                (e.g. "Engineer", "Manager") — wider audience.
+                <strong className="text-foreground">Super Titles</strong> are LinkedIn's broad groupings
+                (e.g. "Engineer", "Executive Director") — wider audience.
               </p>
               <p>
                 <Tag className="h-3 w-3 text-muted-foreground inline mr-1" />
                 <strong className="text-foreground">Standard Titles</strong> are specific roles
                 (e.g. "Software Engineer", "Marketing Manager") — more precise targeting.
+              </p>
+              <p>
+                Grouping and job function come from LinkedIn's targeting workbook. Generic titles
+                like "Manager" or "Director" are flagged by LinkedIn and sit in no group.
               </p>
             </div>
           </div>
@@ -193,31 +228,33 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
                       {/* Title name and type */}
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="font-semibold text-sm text-foreground">{title.name}</span>
-                        {title.isSuperTitle ? (
-                          <StatusPill tone="info" label="Super Title" />
-                        ) : (
-                          <StatusPill tone="neutral" label="Standard Title" />
-                        )}
+                        <StatusPill tone={KIND_PILL[title.kind].tone} label={KIND_PILL[title.kind].label} />
                       </div>
 
                       {/* Description */}
-                      <p className="mt-1.5 text-xs text-muted-foreground">
-                        {title.isSuperTitle
-                          ? 'Broad job category — targets a wider audience.'
-                          : 'Specific job role — offers more precise targeting.'}
-                      </p>
+                      <p className="mt-1.5 text-xs text-muted-foreground">{KIND_PILL[title.kind].note}</p>
 
-                      {/* Parent Super Title (for standard titles) */}
-                      {!title.isSuperTitle && title.parentSuperTitle?.name && (
-                        <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-                          <span className="text-muted-foreground">Belongs to</span>
-                          <ArrowRight className="h-3 w-3 text-muted-foreground/60" />
-                          <span className="inline-flex items-center gap-1 bg-primary/[0.06] border border-primary/10 px-1.5 py-0.5 rounded font-medium text-primary">
-                            <Crown className="h-3 w-3" />
-                            {title.parentSuperTitle.name}
-                          </span>
-                        </div>
-                      )}
+                      {/* Super title → job function */}
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs flex-wrap">
+                        {title.kind === 'standard' && title.superTitle && (
+                          <>
+                            <span className="text-muted-foreground">Belongs to</span>
+                            <ArrowRight className="h-3 w-3 text-muted-foreground/60" />
+                            <span className="inline-flex items-center gap-1 bg-primary/[0.06] border border-primary/10 px-1.5 py-0.5 rounded font-medium text-primary">
+                              <Crown className="h-3 w-3" />
+                              {title.superTitle}
+                            </span>
+                            <ArrowRight className="h-3 w-3 text-muted-foreground/60" />
+                          </>
+                        )}
+                        <span className="text-muted-foreground">Function</span>
+                        <span className="font-medium text-foreground">
+                          {title.jobFunction ?? 'None in LinkedIn\'s workbook'}
+                        </span>
+                        {title.jobFunctionFromApi && (
+                          <span className="text-muted-foreground">(from LinkedIn API — workbook has none)</span>
+                        )}
+                      </div>
 
                       {/* URN Reference */}
                       <div className="mt-2 text-[11px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded w-fit">

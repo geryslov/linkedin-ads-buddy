@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 13, 2026 — Title Checker reads the workbook
+
+The Title Checker showed every title as "Standard Title" with no parent: it relied on `isSuperTitle` / `parentSuperTitle` from LinkedIn's API, which come back false/null for every title (checked live on "superintendent" and "executive director"). It now uses the workbook `taxonomy` that `search_job_titles` already returned: title → super title → function, with generic (`Flagged-Title`) and ungrouped (`#N/A`) titles shown as such. Frontend only. Match rate measured after deploy: on JiBe (30 days), 99.8% of title rows have a super title and 93% a function (93.8% of impressions); Technical Superintendent is the biggest gap.
+
 ### Dec 13, 2026 — LinkedIn job title taxonomy for the dashboard and MCP
 
 The user supplied LinkedIn's targeting workbook. Its "Job Title by Job Function" sheet (25,412 titles → 286 super titles → 26 functions) is now a generated module in the edge function, rather than a DB table (that would have needed a Lovable migration plus a 25k-row load). New read-only action `lookup_job_titles`. Job-title rows from `get_demographic_analytics` / `get_job_titles_index` / `search_job_titles` carry the grouping, so Claude (MCP) and the dashboard get it without extra calls. `resolve_titles_to_functions` used to answer from keyword rules, and its cache table was full of those guesses; the workbook now wins over them (user overrides still win over everything). The legacy MCP tool list is unchanged: Claude reaches the action through `call_linkedin_action`, whose description now names it. The product server allowlists it. **Match rate on live data is not measured yet** (the Pipelight connector was down while this was built); check `metadata.taxonomyMatched` against `totalEntities` on a real job-title pivot after deploy.
