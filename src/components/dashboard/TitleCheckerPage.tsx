@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { WidgetCard, EmptyState, StatusPill } from './widgets';
@@ -16,15 +16,21 @@ interface TitleResult {
   name: string;
   targetable: boolean;
   kind: TitleKind;
+  /** Standard title: its super title. Super title that is also a title: the group that title sits in. */
   superTitle: string | null;
   jobFunction: string | null;
+  /** Super titles only: the job functions LinkedIn files it under. */
+  groupFunctions?: string[];
   /** True when the function came from LinkedIn's API because the workbook has none. */
   jobFunctionFromApi: boolean;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9+#]+/g, ' ').trim();
 
-function classify(title: any): TitleResult {
+/** Workbook super title (normalized name) → its name and the job functions it spans. */
+type SuperTitleIndex = Map<string, { name: string; functions: string[] }>;
+
+function classify(title: any, supers: SuperTitleIndex): TitleResult {
   const tx = title.taxonomy as { superTitle: string; jobFunction: string | null } | null;
   const rawSuper = tx?.superTitle ?? null;
   let kind: TitleKind;
@@ -33,8 +39,12 @@ function classify(title: any): TitleResult {
   else if (rawSuper === 'Flagged-Title') kind = 'generic';
   else {
     superTitle = rawSuper;
-    kind = norm(rawSuper) === norm(title.name || '') ? 'super' : 'standard';
+    kind = 'standard';
   }
+  // A super title is any name in the workbook's super-title column, whatever group the
+  // same name sits in as a title ("Manufacturing Operations Manager" → Operations Specialist).
+  const asSuper = supers.get(norm(title.name || ''));
+  if (asSuper) kind = 'super';
   const apiFunction: string | null = title.jobFunction?.name ?? null;
   return {
     id: title.id || '',
@@ -45,11 +55,24 @@ function classify(title: any): TitleResult {
     superTitle,
     jobFunction: tx?.jobFunction ?? apiFunction,
     jobFunctionFromApi: !tx?.jobFunction && !!apiFunction,
+    groupFunctions: asSuper?.functions,
   };
 }
 
+/** Super titles matching the query that LinkedIn's typeahead didn't return (most aren't titles themselves). */
+function superTitleRows(q: string, supers: SuperTitleIndex, have: TitleResult[]): TitleResult[] {
+  const nq = norm(q);
+  const seen = new Set(have.map((t) => norm(t.name)));
+  return [...supers.entries()]
+    .filter(([k]) => k.includes(nq) && !seen.has(k))
+    .map(([, v]) => ({
+      id: '', urn: '', name: v.name, targetable: false, kind: 'super' as const,
+      superTitle: null, jobFunction: null, jobFunctionFromApi: false, groupFunctions: v.functions,
+    }));
+}
+
 const KIND_PILL: Record<TitleKind, { tone: 'info' | 'neutral' | 'warning'; label: string; note: string }> = {
-  super: { tone: 'info', label: 'Super Title', note: 'A super title itself — targets everyone grouped under it.' },
+  super: { tone: 'info', label: 'Super Title', note: "One of LinkedIn's super titles — a group of related job titles." },
   standard: { tone: 'neutral', label: 'Standard Title', note: 'Specific role — more precise targeting.' },
   generic: { tone: 'warning', label: 'Generic Title', note: 'LinkedIn flags this as too generic: no super title or function grouping.' },
   unmapped: { tone: 'neutral', label: 'No Super Title', note: "LinkedIn's workbook gives this title no super title." },
@@ -67,6 +90,28 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const { toast } = useToast();
+  const supersRef = useRef<SuperTitleIndex | null>(null);
+
+  // LinkedIn's super titles, from the workbook summary (static data, fetched once).
+  const loadSuperTitles = useCallback(async (): Promise<SuperTitleIndex> => {
+    if (supersRef.current) return supersRef.current;
+    const { data, error: fnError } = await supabase.functions.invoke('linkedin-api', {
+      body: { action: 'lookup_job_titles', params: {} },
+    });
+    if (fnError) throw fnError;
+    const index: SuperTitleIndex = new Map();
+    for (const fn of data?.jobFunctions || []) {
+      for (const name of fn.superTitles || []) {
+        if (name === '#N/A' || name === 'Flagged-Title') continue;
+        const k = norm(name);
+        const e = index.get(k) ?? { name, functions: [] };
+        if (fn.jobFunction && !e.functions.includes(fn.jobFunction)) e.functions.push(fn.jobFunction);
+        index.set(k, e);
+      }
+    }
+    supersRef.current = index;
+    return index;
+  }, []);
 
   const handleSearch = useCallback(async () => {
     if (!accessToken) {
@@ -93,6 +138,7 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
     setHasSearched(true);
 
     try {
+      const supersPromise = loadSuperTitles();
       const { data, error: fnError } = await supabase.functions.invoke('linkedin-api', {
         body: {
           action: 'search_job_titles',
@@ -112,7 +158,14 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
         setError(data.error);
         setResults([]);
       } else {
-        const processedResults: TitleResult[] = (data.titles || []).map(classify);
+        const supers = await supersPromise;
+        const titles: TitleResult[] = (data.titles || []).map((t: any) => classify(t, supers));
+        // Super titles first: the ones LinkedIn returned as titles, then the rest that match.
+        const processedResults = [
+          ...titles.filter((t) => t.kind === 'super'),
+          ...superTitleRows(query.trim(), supers, titles),
+          ...titles.filter((t) => t.kind !== 'super'),
+        ];
 
         setResults(processedResults);
 
@@ -129,7 +182,7 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
     } finally {
       setIsLoading(false);
     }
-  }, [accessToken, query, selectedAccount, toast]);
+  }, [accessToken, query, selectedAccount, toast, loadSuperTitles]);
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -247,19 +300,44 @@ export function TitleCheckerPage({ accessToken, selectedAccount }: TitleCheckerP
                             <ArrowRight className="h-3 w-3 text-muted-foreground/60" />
                           </>
                         )}
-                        <span className="text-muted-foreground">Function</span>
-                        <span className="font-medium text-foreground">
-                          {title.jobFunction ?? 'None in LinkedIn\'s workbook'}
-                        </span>
-                        {title.jobFunctionFromApi && (
-                          <span className="text-muted-foreground">(from LinkedIn API — workbook has none)</span>
+                        {title.kind === 'super' ? (
+                          <>
+                            <span className="text-muted-foreground">Functions</span>
+                            <span className="font-medium text-foreground">
+                              {title.groupFunctions?.length ? title.groupFunctions.join(', ') : "None in LinkedIn's workbook"}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-muted-foreground">Function</span>
+                            <span className="font-medium text-foreground">
+                              {title.jobFunction ?? "None in LinkedIn's workbook"}
+                            </span>
+                            {title.jobFunctionFromApi && (
+                              <span className="text-muted-foreground">(from LinkedIn API — workbook has none)</span>
+                            )}
+                          </>
                         )}
                       </div>
 
+                      {/* A super title that is also a targetable title, grouped elsewhere */}
+                      {title.kind === 'super' && title.urn && title.superTitle && norm(title.superTitle) !== norm(title.name) && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Also a job title itself, grouped under <span className="font-medium text-foreground">{title.superTitle}</span>.
+                        </p>
+                      )}
+                      {title.kind === 'super' && !title.urn && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Not a job title itself, so it isn't in LinkedIn's title search. Target the titles grouped under it.
+                        </p>
+                      )}
+
                       {/* URN Reference */}
-                      <div className="mt-2 text-[11px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded w-fit">
-                        {title.urn}
-                      </div>
+                      {title.urn && (
+                        <div className="mt-2 text-[11px] text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded w-fit">
+                          {title.urn}
+                        </div>
+                      )}
                     </div>
 
                     {/* Targetable */}
