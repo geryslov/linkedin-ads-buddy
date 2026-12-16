@@ -10138,6 +10138,24 @@ async function handleRequest(req: Request): Promise<Response> {
         const genericFacets: Record<string, string[]> = (params?.facets && typeof params.facets === 'object')
           ? params.facets as Record<string, string[]>
           : {};
+        const isTitleRemoval = mode === 'remove';
+        if (isTitleRemoval) {
+          const titlesFacet = 'urn:li:adTargetingFacet:titles';
+          const hasNonTitleValues = Boolean(
+            skillUrns?.length || companyUrns?.length || industryUrns?.length ||
+            Object.entries(genericFacets).some(([facet, urns]) => facet !== titlesFacet && Array.isArray(urns) && urns.length)
+          );
+          const hasTitleValues = Boolean(titleUrns?.length || genericFacets[titlesFacet]?.length);
+          if (hasNonTitleValues || !hasTitleValues) {
+            return new Response(JSON.stringify({
+              success: false,
+              message: 'Remove mode accepts job titles only. Select at least one title and no other targeting types.',
+            }), {
+              status: 400,
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+          }
+        }
 
         // Read-only capacity check: same merge math, no write to LinkedIn.
         const isPreflight = action === 'preflight_campaign_targeting';
@@ -10196,8 +10214,9 @@ async function handleRequest(req: Request): Promise<Response> {
           console.warn('[update_campaign_targeting] Could not resolve account roles:', roleError);
         }
         
-        type FacetStat = { facet: string; existing: number; requested: number; willAdd: number; total: number; room: number; overLimit: boolean; dropped: number };
-        const results: { campaignId: string; success: boolean; message: string; errorCode?: string; accountId?: string; facets?: FacetStat[]; moves?: TargetingMove[]; rejectedFacets?: string[] }[] = [];
+        type FacetStat = { facet: string; existing: number; requested: number; willAdd: number; total: number; room: number; overLimit: boolean; dropped: number; willRemove?: number; notIncluded?: number };
+        type TargetingRemoval = { facet: string; removed: string[]; notIncluded: string[] };
+        const results: { campaignId: string; success: boolean; message: string; errorCode?: string; accountId?: string; facets?: FacetStat[]; moves?: TargetingMove[]; removals?: TargetingRemoval[]; rejectedFacets?: string[] }[] = [];
         
         for (const currentCampaignId of idsToUpdate) {
           try {
@@ -10286,6 +10305,25 @@ async function handleRequest(req: Request): Promise<Response> {
 
             const facetPayload: Array<[string, string[]]> = [...mergedFacets.entries()];
 
+            // Removal is deliberately not an include/exclude conflict move: selected titles
+            // leave inclusions, absent titles are reported, and exclusions stay byte-for-byte intact.
+            const removalsFor = (payload: Array<[string, string[]]>): TargetingRemoval[] => {
+              if (mode !== 'remove') return [];
+              const clauses: any[] = existingTargeting?.include?.and || [];
+              return payload.map(([facet, urns]) => {
+                const included = new Set<string>();
+                for (const clause of clauses) {
+                  const values = clause?.or?.[facet];
+                  if (Array.isArray(values)) for (const value of values) included.add(value);
+                }
+                const requested = Array.from(new Set(urns));
+                return {
+                  facet,
+                  removed: requested.filter((urn) => included.has(urn)),
+                  notIncluded: requested.filter((urn) => !included.has(urn)),
+                };
+              });
+            };
 
             // Step 5a: Capacity check — LinkedIn caps each facet at 100 values per campaign.
             // Compute the merged size BEFORE touching LinkedIn so we can report or trim.
@@ -10295,6 +10333,29 @@ async function handleRequest(req: Request): Promise<Response> {
             for (const entry of facetPayload) {
               const [facet, urns] = entry;
               let existingValues: string[] = [];
+
+              if (mode === 'remove') {
+                const included = new Set<string>();
+                for (const clause of (existingTargeting?.include?.and || [])) {
+                  const values = clause?.or?.[facet];
+                  if (Array.isArray(values)) for (const value of values) included.add(value);
+                }
+                const requested = Array.from(new Set(urns));
+                const willRemove = requested.filter((urn) => included.has(urn)).length;
+                facetStats.push({
+                  facet,
+                  existing: included.size,
+                  requested: requested.length,
+                  willAdd: 0,
+                  total: included.size - willRemove,
+                  room: MAX_FACET_VALUES - included.size + willRemove,
+                  overLimit: false,
+                  dropped: 0,
+                  willRemove,
+                  notIncluded: requested.length - willRemove,
+                });
+                continue;
+              }
 
               if (mode === 'exclude') {
                 existingValues = (existingTargeting?.exclude?.or || {})[facet] || [];
@@ -10358,6 +10419,28 @@ async function handleRequest(req: Request): Promise<Response> {
             // Build the criteria from an arbitrary subset of the requested facets, so a
             // LinkedIn rejection can be narrowed down to the exact offending facet.
             const buildBaseCriteria = (payload: Array<[string, string[]]>): any => {
+              if (mode === 'remove') {
+                const existingAndClauses: any[] = existingTargeting?.include?.and || [];
+                const newAndClauses = existingAndClauses.map((clause: any) => {
+                  if (!clause?.or) return clause;
+                  const or = { ...clause.or };
+                  for (const [facet, urns] of payload) {
+                    const current = or[facet];
+                    if (!Array.isArray(current)) continue;
+                    const removing = new Set(urns);
+                    const kept = current.filter((urn: string) => !removing.has(urn));
+                    if (kept.length) or[facet] = kept;
+                    else delete or[facet];
+                  }
+                  return { ...clause, or };
+                }).filter((clause: any) => !clause?.or || Object.keys(clause.or).length > 0);
+
+                return {
+                  include: { ...(existingTargeting?.include || {}), and: newAndClauses },
+                  exclude: { ...existingTargeting?.exclude, or: existingTargeting?.exclude?.or || {} }
+                };
+              }
+
               if (mode === 'exclude') {
                 // EXCLUDE MODE — leave include untouched, merge into exclusion facets (single OR map).
                 const existingExcludeOr: Record<string, string[]> = existingTargeting?.exclude?.or || {};
@@ -10454,10 +10537,24 @@ async function handleRequest(req: Request): Promise<Response> {
             // Including something that is excluded (or the reverse) moves it to the
             // requested side instead of conflicting; the move is reported per campaign.
             const conflictDirection: 'include' | 'exclude' = (mode === 'exclude' || mode === 'replace_exclude') ? 'exclude' : 'include';
-            const buildCriteria = (payload: Array<[string, string[]]>): any =>
-              resolveTargetingConflicts(buildBaseCriteria(payload), payload, conflictDirection).criteria;
+            const buildCriteria = (payload: Array<[string, string[]]>): any => {
+              const base = buildBaseCriteria(payload);
+              return mode === 'remove' ? base : resolveTargetingConflicts(base, payload, conflictDirection).criteria;
+            };
             const movesFor = (payload: Array<[string, string[]]>): TargetingMove[] =>
-              resolveTargetingConflicts(buildBaseCriteria(payload), payload, conflictDirection).moves;
+              mode === 'remove' ? [] : resolveTargetingConflicts(buildBaseCriteria(payload), payload, conflictDirection).moves;
+
+            if (mode === 'remove' && !removalsFor(facetPayload).some((removal) => removal.removed.length > 0)) {
+              results.push({
+                campaignId: currentCampaignId,
+                success: true,
+                accountId: derivedAccountId,
+                facets: facetStats,
+                removals: removalsFor(facetPayload),
+                message: 'None of the selected titles are included; no targeting changed.',
+              });
+              continue;
+            }
 
             const compatibilityError = targetingCompatibilityError(buildCriteria(facetPayload));
             if (compatibilityError) {
@@ -10476,9 +10573,12 @@ async function handleRequest(req: Request): Promise<Response> {
                 accountId: derivedAccountId,
                 facets: facetStats,
                 moves: movesFor(facetPayload),
+                removals: mode === 'remove' ? removalsFor(facetPayload) : undefined,
                 message: offenders.length
                   ? offenders.map((s) => `${facetLabel(s.facet)}: ${s.existing} existing + ${s.willAdd} new = ${s.total} (max ${MAX_FACET_VALUES}, room for ${s.room})`).join('; ')
-                  : 'Fits within LinkedIn limits',
+                  : mode === 'remove'
+                    ? `Ready to remove ${removalsFor(facetPayload).reduce((sum, removal) => sum + removal.removed.length, 0)} included title(s); no exclusions will be added.`
+                    : 'Fits within LinkedIn limits',
               });
               continue;
             }
@@ -10549,13 +10649,20 @@ async function handleRequest(req: Request): Promise<Response> {
               : '';
             
             if (updateResponse.ok) {
+              const appliedRemovals = removalsFor(appliedPayload);
+              const removedTitleCount = appliedRemovals.reduce((sum, removal) => sum + removal.removed.length, 0);
               results.push({ 
                 campaignId: currentCampaignId, 
                 success: true, 
-                message: rejectedFacets.length ? `Partially updated.${rejectedNote}` : 'Updated',
+                message: rejectedFacets.length
+                  ? `Partially updated.${rejectedNote}`
+                  : mode === 'remove'
+                    ? `Removed ${removedTitleCount} title(s) from inclusions; no exclusions added.`
+                    : 'Updated',
                 accountId: derivedAccountId,
                 facets: facetStats.filter((st) => appliedPayload.some(([f]) => f === st.facet)),
                 moves: movesFor(appliedPayload),
+                removals: mode === 'remove' ? appliedRemovals : undefined,
                 rejectedFacets: rejectedFacets.length ? rejectedFacets : undefined,
               });
             } else {
@@ -10645,6 +10752,10 @@ async function handleRequest(req: Request): Promise<Response> {
         const successCount = results.filter(r => r.success).length;
         const allSuccess = successCount === idsToUpdate.length;
         const overLimitCount = results.filter(r => r.errorCode === 'FACET_LIMIT_EXCEEDED').length;
+        const removalCampaignCount = results.filter((result) =>
+          result.removals?.some((removal) => removal.removed.length > 0)).length;
+        const removedTitleCount = results.reduce((sum, result) =>
+          sum + (result.removals || []).reduce((facetSum, removal) => facetSum + removal.removed.length, 0), 0);
         
         console.log(`[${action}] Completed: ${successCount}/${idsToUpdate.length} successful (${overLimitCount} over facet limit)`);
         
@@ -10659,10 +10770,13 @@ async function handleRequest(req: Request): Promise<Response> {
               : allSuccess ? `All ${idsToUpdate.length} campaigns fit within LinkedIn limits`
                 : `${idsToUpdate.length - successCount} campaign(s) have targeting conflicts; see per-campaign details`)
             : allSuccess 
-              ? `Targeting ${mode === 'append' ? 'appended' : mode === 'exclude' ? 'excluded' : 'replaced'} on ${successCount} campaign(s)`
+              ? mode === 'remove'
+                ? `Removed ${removedTitleCount} included title(s) on ${removalCampaignCount} campaign(s); no exclusions added`
+                : `Targeting ${mode === 'append' ? 'appended' : mode === 'exclude' ? 'excluded' : 'replaced'} on ${successCount} campaign(s)`
               : `${successCount}/${idsToUpdate.length} campaigns updated`,
           results,
-          titlesAdded: titleUrns?.length || 0,
+          titlesAdded: mode === 'remove' ? 0 : titleUrns?.length || 0,
+          titlesRemoved: mode === 'remove' ? removedTitleCount : 0,
           skillsAdded: skillUrns?.length || 0,
         }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }

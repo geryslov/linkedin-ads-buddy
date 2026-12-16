@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 16, 2026 — Campaign Editor can remove included titles without excluding them
+
+Mike needed to prune job titles already present in campaign inclusions, without creating negative targeting for titles that might not be present. Campaign Editor now has a fourth **Remove** mode beside Add / Replace / Exclude. It accepts job titles only, removes matches from every inclusion clause, leaves exclusions untouched, and skips the LinkedIn write when none of the selected titles are present. The per-campaign report names removed and not-included titles and marks no-op campaigns **No change**. Remove bypasses include/exclude conflict moves deliberately: it is not an exclusion operation.
+
 ### Dec 13, 2026 — Title Checker reads the workbook
 
 The Title Checker showed every title as "Standard Title" with no parent: it relied on `isSuperTitle` / `parentSuperTitle` from LinkedIn's API, which come back false/null for every title (checked live on "superintendent" and "executive director"). It now uses the workbook `taxonomy` that `search_job_titles` already returned: title → super title → function, with generic (`Flagged-Title`) and ungrouped (`#N/A`) titles shown as such. First cut got super titles wrong: it called a title a Super Title only when the workbook grouped it under its own name, but 100 of the 286 super titles sit under a different one as titles ("Manufacturing Operations Manager" → Operations Specialist), and many ("Mariner") aren't titles at all. Now any name in the super-title column counts, and matching super titles the typeahead can't return are listed too. Frontend only. Match rate measured after deploy: on JiBe (30 days), 99.8% of title rows have a super title and 93% a function (93.8% of impressions); Technical Superintendent is the biggest gap.

@@ -6,13 +6,15 @@ import { targetingCompatibilityError, resolveTargetingConflicts } from './target
 // Exercise the actual nested builder without starting the edge function or
 // loading its remote imports and secrets.
 const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+const removalStart = source.indexOf('const removalsFor = (payload:');
+const removalEnd = source.indexOf('// Step 5a:', removalStart);
 const start = source.indexOf('const buildBaseCriteria = (payload:');
-const end = source.indexOf('const compatibilityError =', start);
-if (start < 0 || end < 0) throw new Error('Targeting builder not found');
-const javascript = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2020 });
+const end = source.indexOf("if (mode === 'remove' && !removalsFor", start);
+if (removalStart < 0 || removalEnd < 0 || start < 0 || end < 0) throw new Error('Targeting builder not found');
+const javascript = ts.transpile(`${source.slice(removalStart, removalEnd)}\n${source.slice(start, end)}`, { target: ts.ScriptTarget.ES2020 });
 const titlesFacet = 'urn:li:adTargetingFacet:titles';
 const employerFacet = 'urn:li:adTargetingFacet:employers';
-const builder = new Function('resolveTargetingConflicts', 'mode', 'existingTargeting', 'FACET_EMPLOYERS', 'FACET_INDUSTRIES', 'payload', `${javascript}; return { criteria: buildCriteria(payload), moves: movesFor(payload) };`);
+const builder = new Function('resolveTargetingConflicts', 'mode', 'existingTargeting', 'FACET_EMPLOYERS', 'FACET_INDUSTRIES', 'payload', `${javascript}; return { criteria: buildCriteria(payload), moves: movesFor(payload), removals: removalsFor(payload) };`);
 const run = (...args: unknown[]) => builder(resolveTargetingConflicts, ...args);
 const build = (...args: unknown[]) => run(...args).criteria;
 
@@ -157,5 +159,55 @@ describe('Include/exclude conflicts move the value instead of failing', () => {
     const { criteria, moves } = run('exclude', existing, employerFacet, industryFacet, [[titlesFacet, [t2]]]);
     expect(moves).toEqual([]);
     expect(criteria.include.and[0].or[titlesFacet]).toEqual([t1]);
+  });
+});
+
+describe('Remove included job titles without excluding them', () => {
+  const industryFacet = 'urn:li:adTargetingFacet:industries';
+  const skillFacet = 'urn:li:adTargetingFacet:skills';
+  const t1 = 'urn:li:title:1';
+  const t2 = 'urn:li:title:2';
+  const absent = 'urn:li:title:absent';
+
+  test('removes matching titles from every inclusion clause and never moves them to exclusions', () => {
+    const existing = {
+      include: { and: [
+        { or: { [titlesFacet]: [t1, t2], [skillFacet]: ['urn:li:skill:9'] } },
+        { or: { [titlesFacet]: [t1], [industryFacet]: ['urn:li:industry:4'] } },
+      ] },
+      exclude: { or: { [titlesFacet]: [t1], [employerFacet]: ['urn:li:organization:123'] } },
+    };
+    const saved = structuredClone(existing);
+    const { criteria, moves, removals } = run('remove', existing, employerFacet, industryFacet, [[titlesFacet, [t1, absent]]]);
+
+    expect(criteria.include.and).toEqual([
+      { or: { [titlesFacet]: [t2], [skillFacet]: ['urn:li:skill:9'] } },
+      { or: { [industryFacet]: ['urn:li:industry:4'] } },
+    ]);
+    expect(criteria.exclude).toEqual(existing.exclude);
+    expect(moves).toEqual([]);
+    expect(removals).toEqual([{ facet: titlesFacet, removed: [t1], notIncluded: [absent] }]);
+    expect(existing).toEqual(saved);
+  });
+
+  test('drops an emptied inclusion clause but preserves unrelated targeting', () => {
+    const existing = {
+      include: { and: [{ or: { [titlesFacet]: [t1] } }, { or: { [industryFacet]: ['urn:li:industry:4'] } }] },
+      exclude: { or: {} },
+    };
+    const { criteria } = run('remove', existing, employerFacet, industryFacet, [[titlesFacet, [t1]]]);
+    expect(criteria.include.and).toEqual([{ or: { [industryFacet]: ['urn:li:industry:4'] } }]);
+    expect(criteria.exclude).toEqual({ or: {} });
+  });
+
+  test('an absent title is a reported no-op with unchanged inclusions and exclusions', () => {
+    const existing = {
+      include: { and: [{ or: { [titlesFacet]: [t1, t2] } }] },
+      exclude: { or: { [titlesFacet]: [absent] } },
+    };
+    const { criteria, moves, removals } = run('remove', existing, employerFacet, industryFacet, [[titlesFacet, [absent]]]);
+    expect(criteria).toEqual(existing);
+    expect(moves).toEqual([]);
+    expect(removals).toEqual([{ facet: titlesFacet, removed: [], notIncluded: [absent] }]);
   });
 });

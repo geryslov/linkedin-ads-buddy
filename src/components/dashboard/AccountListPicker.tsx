@@ -15,7 +15,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   accountId: string | null;
   accessToken: string | null;
-  mode: 'append' | 'replace' | 'exclude';
+  mode: 'append' | 'replace' | 'exclude' | 'remove';
   onSelect: (entities: TargetingEntity[], mode: 'append' | 'exclude') => void;
 }
 

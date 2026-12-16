@@ -19,7 +19,7 @@ import { SaveAudienceDialog } from './SaveAudienceDialog';
 import { BulkImportDialog } from './BulkImportDialog';
 import { CampaignSearchSelect } from './CampaignSearchSelect';
 import { AccountListPicker } from './AccountListPicker';
-import { TargetingChangeReport, describeMove, type TargetingMove } from './TargetingChangeReport';
+import { TargetingChangeReport, describeMove, type TargetingMove, type TargetingRemoval } from './TargetingChangeReport';
 import {
   Search,
   Plus,
@@ -34,6 +34,7 @@ import {
   Replace,
   PlusCircle,
   MinusCircle,
+  Trash2,
   Save,
   FolderOpen,
   Upload,
@@ -82,6 +83,8 @@ interface FacetStat {
   room: number;
   overLimit: boolean;
   dropped: number;
+  willRemove?: number;
+  notIncluded?: number;
 }
 
 interface TargetingUpdateResult {
@@ -92,6 +95,7 @@ interface TargetingUpdateResult {
   accountId?: string;
   facets?: FacetStat[];
   moves?: TargetingMove[];
+  removals?: TargetingRemoval[];
   rejectedFacets?: string[];
 }
 
@@ -100,6 +104,9 @@ const facetLabel = (facet: string) => {
   return key.charAt(0).toUpperCase() + key.slice(1);
 };
 
+
+type UpdateMode = 'append' | 'replace' | 'exclude' | 'remove';
+type ReportMode = 'add' | 'replace' | 'exclude' | 'remove';
 
 interface CampaignTargetingEditorProps {
   accessToken: string | null;
@@ -130,14 +137,14 @@ export function CampaignTargetingEditor({
   
   // Campaign targeting state - now supports multiple campaigns
   const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>([]);
-  const [updateMode, setUpdateMode] = useState<'append' | 'replace' | 'exclude'>('append');
+  const [updateMode, setUpdateMode] = useState<UpdateMode>('append');
   const [isUpdating, setIsUpdating] = useState(false);
 
   // LinkedIn caps each targeting facet at 100 values per campaign — capacity UX
   const [fillToLimit, setFillToLimit] = useState(false);
   const [applyResults, setApplyResults] = useState<TargetingUpdateResult[] | null>(null);
   // Snapshot of names + mode at apply time: the selection is cleared after a successful run.
-  const [reportContext, setReportContext] = useState<{ names: Record<string, string>; mode: 'add' | 'replace' | 'exclude' }>({ names: {}, mode: 'add' });
+  const [reportContext, setReportContext] = useState<{ names: Record<string, string>; mode: ReportMode }>({ names: {}, mode: 'add' });
   const [preflight, setPreflight] = useState<TargetingUpdateResult[] | null>(null);
   const [isPreflighting, setIsPreflighting] = useState(false);
   const [showPreflightDetail, setShowPreflightDetail] = useState(false);
@@ -272,6 +279,10 @@ export function CampaignTargetingEditor({
   };
   
   const addToSelection = (entity: TargetingEntity) => {
+    if (updateMode === 'remove' && entity.type !== 'title') {
+      toast({ title: 'Job titles only', description: 'Remove mode deletes titles from inclusions. Switch mode to add other targeting.' });
+      return;
+    }
     if (selectedEntities.some(e => e.urn === entity.urn)) {
       toast({ title: 'Already selected', description: `${entity.name} is already in your selection.` });
       return;
@@ -281,13 +292,21 @@ export function CampaignTargetingEditor({
   };
   
   const addMultipleToSelection = (entities: TargetingEntity[]) => {
-    const newEntities = entities.filter(e => !selectedEntities.some(s => s.urn === e.urn));
+    const allowed = updateMode === 'remove' ? entities.filter(e => e.type === 'title') : entities;
+    const newEntities = allowed.filter(e => !selectedEntities.some(s => s.urn === e.urn));
     if (newEntities.length === 0) {
-      toast({ title: 'All already selected' });
+      toast({
+        title: updateMode === 'remove' && allowed.length === 0 ? 'Job titles only' : 'All already selected',
+        description: updateMode === 'remove' && allowed.length === 0 ? 'Remove mode accepts job titles only.' : undefined,
+      });
       return;
     }
     setSelectedEntities(prev => [...prev, ...newEntities]);
-    toast({ title: 'Added', description: `${newEntities.length} entities added to selection.` });
+    const skipped = entities.length - allowed.length;
+    toast({
+      title: 'Added',
+      description: `${newEntities.length} ${updateMode === 'remove' ? 'title' : 'item'}${newEntities.length === 1 ? '' : 's'} added to selection.${skipped ? ` ${skipped} non-title item(s) skipped.` : ''}`,
+    });
   };
   
   const removeFromSelection = (urn: string) => {
@@ -296,6 +315,25 @@ export function CampaignTargetingEditor({
   
   const clearSelection = () => {
     setSelectedEntities([]);
+  };
+
+  const changeUpdateMode = (mode: UpdateMode) => {
+    setUpdateMode(mode);
+    setApplyResults(null);
+    setPreflight(null);
+    if (mode === 'remove') {
+      const nonTitleCount = selectedEntities.filter(e => e.type !== 'title').length;
+      if (nonTitleCount > 0) {
+        toast({ title: 'Non-title items left out', description: `${nonTitleCount} item(s) were removed from this selection because Remove accepts job titles only.` });
+      }
+      setSearchType('titles');
+      setSearchResults([]);
+      setSearchError(null);
+      setSelectedEntities(prev => prev.filter(e => e.type === 'title'));
+      setSkillSuggestions([]);
+      setAudienceCount(null);
+      setFillToLimit(false);
+    }
   };
   
   // Bulk import handler
@@ -442,16 +480,20 @@ export function CampaignTargetingEditor({
 
   // Auto-refresh skill suggestions when selection changes (debounced)
   useEffect(() => {
+    if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
+    if (updateMode === 'remove') {
+      setSkillSuggestions([]);
+      return;
+    }
     const selectedSkills = selectedEntities.filter(e => e.type === 'skill');
     const selectedTitles = selectedEntities.filter(e => e.type === 'title');
-    if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
     suggestionsDebounceRef.current = setTimeout(() => {
       fetchSkillSuggestions(selectedSkills, selectedTitles);
     }, 600);
     return () => {
       if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
     };
-  }, [selectedEntities, fetchSkillSuggestions]);
+  }, [selectedEntities, fetchSkillSuggestions, updateMode]);
 
   const fetchTitleSuggestions = useCallback(async (selectedTitles: TargetingEntity[]) => {
     if (!accessToken || selectedTitles.length === 0) {
@@ -524,6 +566,10 @@ export function CampaignTargetingEditor({
 
   useEffect(() => {
     if (audienceCountDebounceRef.current) clearTimeout(audienceCountDebounceRef.current);
+    if (updateMode === 'remove') {
+      setAudienceCount(null);
+      return;
+    }
     if (selectedEntities.length === 0) {
       setAudienceCount(null);
       return;
@@ -534,7 +580,7 @@ export function CampaignTargetingEditor({
     return () => {
       if (audienceCountDebounceRef.current) clearTimeout(audienceCountDebounceRef.current);
     };
-  }, [selectedEntities, fetchAudienceCount]);
+  }, [selectedEntities, fetchAudienceCount, updateMode]);
 
   // Save audience handler
   const handleSaveAudience = async (name: string, description: string) => {
@@ -551,8 +597,12 @@ export function CampaignTargetingEditor({
   
   // Load saved audience
   const handleLoadAudience = (entities: TargetingEntity[]) => {
-    setSelectedEntities(entities);
-    toast({ title: 'Audience loaded', description: `${entities.length} entities loaded into selection.` });
+    const allowed = updateMode === 'remove' ? entities.filter(e => e.type === 'title') : entities;
+    setSelectedEntities(allowed);
+    toast({
+      title: 'Audience loaded',
+      description: `${allowed.length} ${updateMode === 'remove' ? 'title' : 'item'}${allowed.length === 1 ? '' : 's'} loaded into selection.${allowed.length < entities.length ? ' Non-title items were left out.' : ''}`,
+    });
   };
 
   const campaignName = useCallback(
@@ -642,6 +692,15 @@ export function CampaignTargetingEditor({
       });
       return;
     }
+
+    if (updateMode === 'remove' && selectedEntities.some(e => e.type !== 'title')) {
+      toast({
+        title: 'Job titles only',
+        description: 'Remove mode accepts job titles only. Other targeting types were not changed.',
+        variant: 'destructive',
+      });
+      return;
+    }
     
     setIsUpdating(true);
     setApplyResults(null);
@@ -673,17 +732,22 @@ export function CampaignTargetingEditor({
       const results = (data?.results || []) as TargetingUpdateResult[];
       const successCount = results.filter(r => r.success).length;
       const totalCount = selectedCampaignIds.length;
+      const removalCampaignCount = results.filter(r =>
+        r.success && r.removals?.some(removal => removal.removed.length > 0)).length;
 
       setApplyResults(results);
 
       if (successCount === totalCount) {
+        const unchangedCount = updateMode === 'remove' ? successCount - removalCampaignCount : 0;
         toast({ 
-          title: 'Targeting Updated', 
-          description: `Successfully ${updateMode === 'append' ? 'added' : updateMode === 'exclude' ? 'excluded' : 'replaced'} targeting on ${successCount} campaign(s).${results.some(r => r.moves?.length) ? ` Values moved between inclusions and exclusions on ${results.filter(r => r.moves?.length).length} — see the report.` : ''}`,
+          title: updateMode === 'remove' ? (removalCampaignCount ? 'Titles removed' : 'No titles to remove') : 'Targeting Updated',
+          description: updateMode === 'remove'
+            ? `Removed titles from inclusions on ${removalCampaignCount} campaign(s)${unchangedCount ? `; ${unchangedCount} had none of the selected titles` : ''}. No exclusions were added.`
+            : `Successfully ${updateMode === 'append' ? 'added' : updateMode === 'exclude' ? 'excluded' : 'replaced'} targeting on ${successCount} campaign(s).${results.some(r => r.moves?.length) ? ` Values moved between inclusions and exclusions on ${results.filter(r => r.moves?.length).length} — see the report.` : ''}`,
         });
         clearSelection();
         setSelectedCampaignIds([]);
-        onRefreshCampaigns();
+        if (updateMode !== 'remove' || removalCampaignCount > 0) onRefreshCampaigns();
       } else {
         const failedResults = results.filter(r => !r.success);
         const errorCodes = failedResults.map(r => r.errorCode).filter(Boolean);
@@ -766,7 +830,7 @@ export function CampaignTargetingEditor({
         {/* ── DEPLOY RAIL ── */}
         <Card className="border-border shadow-sm">
           <CardContent className="p-4">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex flex-col xl:flex-row items-stretch xl:items-end gap-3">
 
               {/* Campaign selector */}
               <div className="flex-1 min-w-0">
@@ -792,31 +856,34 @@ export function CampaignTargetingEditor({
                     <TooltipContent side="top" className="max-w-[240px] text-xs">
                       <p><strong>Add</strong> — merges into the campaign's existing facet as an OR, so extra companies/industries widen the list instead of narrowing it. If the campaign has no such facet yet, it becomes a new AND layer.</p>
                       <p className="mt-1"><strong>Replace</strong> — overwrites only the facets you selected.</p>
-                      <p className="mt-1"><strong>Exclude</strong> — adds the selection to exclusions as OR values without changing included targeting.</p>
+                      <p className="mt-1"><strong>Exclude</strong> — adds the selection to exclusions as OR values; overlapping inclusions move to exclusions.</p>
+                      <p className="mt-1"><strong>Remove</strong> — deletes selected job titles from inclusions only. Nothing is added to exclusions.</p>
 
                     </TooltipContent>
                   </Tooltip>
                 </label>
-                <div className="flex rounded-lg border border-border overflow-hidden">
-                  {(['append', 'replace', 'exclude'] as const).map(mode => (
+                <div className="grid grid-cols-2 sm:flex rounded-lg border border-border overflow-hidden">
+                  {(['append', 'replace', 'exclude', 'remove'] as const).map(mode => (
                     <button
                       key={mode}
-                      onClick={() => setUpdateMode(mode)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
+                      type="button"
+                      aria-pressed={updateMode === mode}
+                      onClick={() => changeUpdateMode(mode)}
+                      className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
                         updateMode === mode
                           ? 'bg-primary text-primary-foreground'
                           : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
                       }`}
                     >
-                      {mode === 'append' ? <PlusCircle className="h-3.5 w-3.5" /> : mode === 'replace' ? <Replace className="h-3.5 w-3.5" /> : <MinusCircle className="h-3.5 w-3.5" />}
-                      {mode === 'append' ? 'Add' : mode === 'replace' ? 'Replace' : 'Exclude'}
+                      {mode === 'append' ? <PlusCircle className="h-3.5 w-3.5" /> : mode === 'replace' ? <Replace className="h-3.5 w-3.5" /> : mode === 'exclude' ? <MinusCircle className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
+                      {mode === 'append' ? 'Add' : mode === 'replace' ? 'Replace' : mode === 'exclude' ? 'Exclude' : 'Remove'}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Audience reach */}
-              <div className="flex flex-col items-center shrink-0 px-4 py-2 rounded-lg bg-muted/60 border border-border min-w-[90px]">
+              {/* Audience reach is not an estimate of a removal operation. */}
+              {updateMode !== 'remove' && <div className="flex flex-col items-center shrink-0 px-4 py-2 rounded-lg bg-muted/60 border border-border min-w-[90px]">
                 <span className="text-xs text-muted-foreground font-medium">Reach</span>
                 {isFetchingAudienceCount ? (
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground mt-0.5" />
@@ -827,13 +894,13 @@ export function CampaignTargetingEditor({
                 ) : (
                   <span className="text-lg font-semibold text-muted-foreground/40">—</span>
                 )}
-              </div>
+              </div>}
 
               {/* Apply */}
               <Button
                 size="default"
                 onClick={handleApplyTargeting}
-                disabled={isUpdating || selectedEntities.length === 0 || selectedCampaignIds.length === 0 || !canWrite}
+                disabled={isUpdating || selectedEntities.length === 0 || (updateMode === 'remove' && titleCount === 0) || selectedCampaignIds.length === 0 || !canWrite || !accessToken || isPreflighting}
                 className="shrink-0 min-w-[160px] shadow-sm"
               >
                 {isUpdating ? (
@@ -842,11 +909,24 @@ export function CampaignTargetingEditor({
                   <><AlertCircle className="mr-2 h-4 w-4" />Read Only</>
                 ) : (
                   <><CheckCircle2 className="mr-2 h-4 w-4" />
-                    {updateMode === 'exclude' ? 'Exclude from' : updateMode === 'replace' ? 'Replace on' : 'Add to'}{selectedCampaignIds.length > 0 ? ` ${selectedCampaignIds.length} Campaign${selectedCampaignIds.length !== 1 ? 's' : ''}` : ''}
+                    {updateMode === 'exclude' ? 'Exclude from' : updateMode === 'replace' ? 'Replace on' : updateMode === 'remove' ? 'Remove from' : 'Add to'}{selectedCampaignIds.length > 0 ? ` ${selectedCampaignIds.length} Campaign${selectedCampaignIds.length !== 1 ? 's' : ''}` : ''}
                   </>
                 )}
               </Button>
             </div>
+
+            {updateMode === 'remove' && (
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>Remove deletes selected job titles from inclusions only. It never adds exclusions; titles that are not present are reported as “not included.”</span>
+              </div>
+            )}
+
+            {updateMode === 'remove' && !isPreflighting && preflight && preflight.length > 0 && (
+              <div className="mt-3 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                {preflight.filter(row => row.removals?.some(removal => removal.removed.length > 0)).length} campaign(s) contain selected titles to remove; {preflight.filter(row => !row.removals?.some(removal => removal.removed.length > 0)).length} have none. No exclusions will be added.
+              </div>
+            )}
 
             {!canWrite && (
               <div className="mt-3 flex items-center gap-2 text-xs text-warning bg-warning/10 border border-warning/30 rounded-lg px-3 py-2">
@@ -956,7 +1036,7 @@ export function CampaignTargetingEditor({
             </CardHeader>
             <CardContent className="p-4 space-y-4">
 
-              <Button variant="outline" onClick={() => setShowAccountLists(true)} disabled={!selectedAccount || !accessToken || isUpdating}>
+              <Button variant="outline" onClick={() => setShowAccountLists(true)} disabled={!selectedAccount || !accessToken || isUpdating || updateMode === 'remove'}>
                 <FolderOpen className="mr-2 h-4 w-4" />Account lists
               </Button>
 
@@ -964,7 +1044,7 @@ export function CampaignTargetingEditor({
               <div className="flex gap-2">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="w-32 justify-between shrink-0">
+                    <Button variant="outline" className="w-32 justify-between shrink-0" disabled={updateMode === 'remove'}>
                       {searchType === 'titles'
                         ? <><Briefcase className="h-3.5 w-3.5 text-primary" /><span>Titles</span></>
                         : searchType === 'skills'
@@ -1087,11 +1167,11 @@ export function CampaignTargetingEditor({
                 )}
               </ScrollArea>
 
-              {/* Suggestions — both always visible */}
+              {/* Suggestions relevant to the current mode */}
               <div className="border-t border-border/60 pt-4 space-y-3">
 
-                {/* Skill suggestions */}
-                <div>
+                  {/* Skill suggestions */}
+                  {updateMode !== 'remove' && <div>
                   <div className="flex items-center gap-1.5 mb-2">
                     <Sparkles className="h-3.5 w-3.5 text-text-2" />
                     <span className={sectionLabel}>{skillSuggestionLabel}</span>
@@ -1111,7 +1191,7 @@ export function CampaignTargetingEditor({
                         )
                     }
                   </div>
-                </div>
+                </div>}
 
                 {/* Title suggestions */}
                 <div>
