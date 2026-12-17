@@ -181,7 +181,8 @@ export function createLinkedInAdsServer(
     },
     async ({ accountId, startDate, endDate }) => {
       const { start, end } = dates(startDate, endDate);
-      return ok(await callEdge("get_campaign_report", { accountId, startDate: start, endDate: end }));
+      // The edge function reads dateRange; without it every call fell back to the last 30 days.
+      return ok(await callEdge("get_campaign_report", { accountId, startDate: start, endDate: end, dateRange: { start, end } }));
     }
   );
 
@@ -199,18 +200,20 @@ export function createLinkedInAdsServer(
 
   server.tool(
     "get_demographic_analytics",
-    "Get demographic breakdown (job function, seniority, industry, country, job title) for a LinkedIn Ad account.",
+    "Get demographic breakdown (job function, seniority, industry, country, job title, company size) for a LinkedIn Ad account, optionally for chosen campaigns only.",
     {
       accountId: z.string().describe("LinkedIn Ad Account ID"),
-      pivot: z.string().optional().describe("Dimension: MEMBER_JOB_FUNCTION, MEMBER_SENIORITY, MEMBER_INDUSTRY, MEMBER_COUNTRY, MEMBER_JOB_TITLE (default: MEMBER_JOB_FUNCTION)"),
+      pivot: z.string().optional().describe("Dimension: MEMBER_JOB_FUNCTION, MEMBER_SENIORITY, MEMBER_INDUSTRY, MEMBER_COUNTRY, MEMBER_JOB_TITLE, MEMBER_COMPANY_SIZE (default: MEMBER_JOB_FUNCTION)"),
       startDate: z.string().optional().describe("Start date YYYY-MM-DD (default: 30 days ago)"),
       endDate: z.string().optional().describe("End date YYYY-MM-DD (default: today)"),
+      campaignIds: z.array(z.string()).optional().describe("Only these campaigns (numeric IDs); default: the whole account"),
     },
-    async ({ accountId, pivot, startDate, endDate }) =>
+    async ({ accountId, pivot, startDate, endDate, campaignIds }) =>
       ok(await callEdge("get_demographic_analytics", {
         accountId,
         pivot: pivot || "MEMBER_JOB_FUNCTION",
         dateRange: dates(startDate, endDate),
+        ...(campaignIds?.length ? { campaignIds } : {}),
       }))
   );
 

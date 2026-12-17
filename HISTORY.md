@@ -1,5 +1,9 @@
 # HISTORY.md
 
+### Dec 17, 2026 — MCP: per-campaign demographics, campaign report dates
+
+For the Pipelight Brain's audience analysis (which targeting converts, across accounts). `get_demographic_analytics` takes optional `campaignIds`; the edge function already supported them, the MCP wrapper didn't pass them. `get_campaign_analytics` now also sends `dateRange`: the edge function reads only that, so every call fell back to the last 30 days whatever dates Claude asked for. MCP server only; no edge function change, no write tools touched.
+
 ### Dec 16, 2026 — Campaign Editor can remove included titles without excluding them
 
 Mike needed to prune job titles already present in campaign inclusions, without creating negative targeting for titles that might not be present. Campaign Editor now has a fourth **Remove** mode beside Add / Replace / Exclude. It accepts job titles only, removes matches from every inclusion clause, leaves exclusions untouched, and skips the LinkedIn write when none of the selected titles are present. The per-campaign report names removed and not-included titles and marks no-op campaigns **No change**. Remove bypasses include/exclude conflict moves deliberately: it is not an exclusion operation.
