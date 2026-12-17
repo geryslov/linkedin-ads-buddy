@@ -57,6 +57,25 @@ const PASSTHROUGH_WRITE = new Set([
   "set_custom_field", "bulk_set_custom_fields", "delete_custom_field", "sync_ad_accounts",
 ]);
 
+// Contact details never leave the Buddy when a caller asks for anonymous leads (the Pipelight Brain does).
+const KEEP_FIELDS = new Set(["JOB_TITLE", "SENIORITY", "JOB_FUNCTION", "INDUSTRY", "COMPANY_SIZE", "COMPANY", "COMPANY_NAME", "COUNTRY", "STATE", "CITY"]);
+const CONTACT_LABEL = /name|e-?mail|phone|mobile|cell|linkedin|profile|url|address|zip|postal/i;
+const CONTACT_VALUE = /@|https?:\/\/|\+?\d[\d\s().-]{6,}\d/;
+function anonymiseLeads(r: any): any {
+  if (!r || !Array.isArray(r.leads)) return r;
+  const keepAnswer = (label: string, value: unknown, field?: string) =>
+    field ? KEEP_FIELDS.has(field) : !CONTACT_LABEL.test(label) && !CONTACT_VALUE.test(String(value ?? ""));
+  return {
+    ...r,
+    leads: r.leads.map((l: any) => ({
+      leadUrn: l.leadUrn, formUrn: l.formUrn, campaignUrn: l.campaignUrn, campaignName: l.campaignName,
+      creativeUrn: l.creativeUrn, creativeName: l.creativeName, company: l.company, submittedAt: l.submittedAt, testLead: l.testLead,
+      answers: (l.answers || []).filter((a: any) => keepAnswer(a.label || "", a.value, a.predefinedField))
+        .map((a: any) => ({ label: a.label, value: a.value, predefinedField: a.predefinedField })),
+    })),
+  };
+}
+
 function ok(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
 }
@@ -255,6 +274,24 @@ export function createLinkedInAdsServer(
     async ({ campaignId, status }) => {
       if (!allowWrites()) return ok({ error: readOnlyMessage("update_campaign_status") });
       return ok(await callEdge("update_campaign_status", { campaignId, status }));
+    }
+  );
+
+  server.tool(
+    "get_lead_form_responses",
+    "Lead gen form submissions for a LinkedIn Ad account in a date range (100 per page; use offset while hasMore). " +
+      "With anonymous=true, names, emails, phones and any answer that looks like contact details are removed; " +
+      "job title, seniority, function, industry, company size, company, country, campaign, creative and other answers stay.",
+    {
+      accountId: z.string().describe("LinkedIn Ad Account ID"),
+      startDate: z.string().optional().describe("Start date YYYY-MM-DD (default: 30 days ago)"),
+      endDate: z.string().optional().describe("End date YYYY-MM-DD (default: today)"),
+      offset: z.number().int().min(0).optional(),
+      anonymous: z.boolean().optional().describe("Remove personal contact details (default false)"),
+    },
+    async ({ accountId, startDate, endDate, offset, anonymous }) => {
+      const r = await callEdge("get_lead_form_responses", { accountId, dateRange: dates(startDate, endDate), offset: offset ?? 0 });
+      return ok(anonymous ? anonymiseLeads(r) : r);
     }
   );
 

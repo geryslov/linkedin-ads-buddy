@@ -259,7 +259,9 @@ Three things it does that nothing else in the codebase does — all needed by th
 
 Production: `https://linkedin-ads-buddy-production.up.railway.app/mcp`. Registry in [mcp-server/src/tools.ts](mcp-server/src/tools.ts).
 
-17 tools exposed: `get_ad_accounts`, `get_campaigns`, `get_analytics`, `get_campaign_analytics`, `get_creative_analytics`, `get_demographic_analytics`, `get_creatives`, `get_ad_copy`, `get_audiences`, `update_campaign_status`, `get_lead_gen_forms`, `search_job_titles`, `get_budget_pacing`, `get_creative_performance_report`, `get_creative_fatigue`, `update_campaign_budget`, and `call_linkedin_action`.
+18 tools exposed: `get_lead_form_responses`, `get_ad_accounts`, `get_campaigns`, `get_analytics`, `get_campaign_analytics`, `get_creative_analytics`, `get_demographic_analytics`, `get_creatives`, `get_ad_copy`, `get_audiences`, `update_campaign_status`, `get_lead_gen_forms`, `search_job_titles`, `get_budget_pacing`, `get_creative_performance_report`, `get_creative_fatigue`, `update_campaign_budget`, and `call_linkedin_action`.
+
+**`get_lead_form_responses`** (read-only): lead gen form submissions for an account and date range, 100 per page (`offset`, `hasMore`). With `anonymous: true` (the Pipelight Brain always sends it) names, emails, phones and any answer that looks like contact details are removed in the MCP server before the response leaves; job title, seniority, function, industry, company size, company, country, campaign, creative and other answers stay.
 
 **`get_demographic_analytics`** takes optional `campaignIds` (numeric IDs) to break down only those campaigns; pivots include `MEMBER_COMPANY_SIZE` (values like `SIZE_1001_TO_5000`). **`get_campaign_analytics`** honours `startDate` / `endDate` (before Dec 17, 2026 it always returned the last 30 days). The Pipelight Brain's audience sync relies on both.
 
