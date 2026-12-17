@@ -4,6 +4,8 @@
 
 The brain's lead inspector found 5 Hyro leads for a week the user knew had many. Without a form filter, `get_lead_form_responses` read one page of 100 at `offset` and filtered it by date afterwards, and LinkedIn omits `paging.total` here, so `hasMore` was always false: anything past the account's first 100 leads was never seen, by the brain or by the Overview leads table. It now pages the account's leads (up to 30×100, as the form path already did), keeps the date range, sorts by submission time and pages that list by `offset`. Edge change, needs a deploy.
 
+Follow-up the same day: after that deploy the brain's first leads sync still got exactly 100 for Opti, so `paging` can't be trusted here either. A full page of 100 now always means "try the next page"; both loops stop on a short page, after 30 pages, or when a page starts with the same lead as an earlier one (LinkedIn ignoring `&start=`).
+
 ### Dec 17, 2026 — MCP: anonymous lead form responses for the Pipelight Brain
 
 The brain stores each client's LinkedIn form leads by day, without personal data. Its allowlist forbids the generic passthrough, and the legacy MCP server had no dedicated tool for `get_lead_form_responses`, so one was added, with `anonymous: true` stripping names, emails, phones and contact-like answers in the MCP server. Read-only; no edge function change.

@@ -14509,9 +14509,10 @@ async function handleRequest(req: Request): Promise<Response> {
           const total = paging.total ?? elements.length;
           const count = paging.count ?? 100;
           const pageStart = paging.start ?? start;
-          // LinkedIn often omits paging.total here; a full page then means there may be more.
-          const knownTotal = typeof paging.total === 'number';
-          return { elements, total, hasMore: elements.length === count && (!knownTotal || (pageStart + count) < total) };
+          // paging.total / paging.count aren't reliable here (Opti and Hyro both stopped at exactly 100),
+          // so a full page of 100 always means "try the next page"; the callers stop on a short or repeated page.
+          void count; void pageStart;
+          return { elements, total, hasMore: elements.length >= 100 };
         };
 
         console.log(`[get_lead_form_responses] Fetching leads for account ${accountId}, offset ${leadsOffset}, formUrn: ${formUrn || 'all'}`);
@@ -14529,12 +14530,16 @@ async function handleRequest(req: Request): Promise<Response> {
           const formId = (String(formUrn).match(/leadGenForm:\(?(\d+)/) || [])[1] || String(formUrn).split(':').pop();
           const MAX_PAGES = 30;
           const matches: any[] = [];
+          const seenFirst = new Set<string>();
           let start = 0;
           let more = true;
           let pages = 0;
           while (more && pages < MAX_PAGES) {
             const page = await fetchLeadsPage(start);
             if (page.error) { leadsError = page.error; break; }
+            const firstKey = page.elements[0] ? JSON.stringify([page.elements[0].id ?? '', page.elements[0].submittedAt ?? '']) : '';
+            if (firstKey && seenFirst.has(firstKey)) { more = false; break; }   // LinkedIn ignored &start=
+            seenFirst.add(firstKey);
             for (const el of page.elements) {
               if ((String(el.versionedLeadGenFormUrn || '').match(/leadGenForm:\(?(\d+)/) || [])[1] === formId) matches.push(el);
             }
@@ -14552,12 +14557,16 @@ async function handleRequest(req: Request): Promise<Response> {
           // past LinkedIn's first 100 (Hyro showed 5 leads for a week that had many).
           const MAX_PAGES = 30;
           const inRange: any[] = [];
+          const seenFirst = new Set<string>();
           let start = 0;
           let more = true;
           let pages = 0;
           while (more && pages < MAX_PAGES) {
             const page = await fetchLeadsPage(start);
             if (page.error) { leadsError = page.error; break; }
+            const firstKey = page.elements[0] ? JSON.stringify([page.elements[0].id ?? '', page.elements[0].submittedAt ?? '']) : '';
+            if (firstKey && seenFirst.has(firstKey)) { more = false; break; }   // LinkedIn ignored &start=
+            seenFirst.add(firstKey);
             for (const el of page.elements) {
               if (!el.submittedAt || (el.submittedAt >= leadsStartMs && el.submittedAt <= leadsEndMs)) inRange.push(el);
             }
