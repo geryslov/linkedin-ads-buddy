@@ -14509,7 +14509,9 @@ async function handleRequest(req: Request): Promise<Response> {
           const total = paging.total ?? elements.length;
           const count = paging.count ?? 100;
           const pageStart = paging.start ?? start;
-          return { elements, total, hasMore: elements.length === count && (pageStart + count) < total };
+          // LinkedIn often omits paging.total here; a full page then means there may be more.
+          const knownTotal = typeof paging.total === 'number';
+          return { elements, total, hasMore: elements.length === count && (!knownTotal || (pageStart + count) < total) };
         };
 
         console.log(`[get_lead_form_responses] Fetching leads for account ${accountId}, offset ${leadsOffset}, formUrn: ${formUrn || 'all'}`);
@@ -14545,11 +14547,29 @@ async function handleRequest(req: Request): Promise<Response> {
           leadsHasMore = matches.length > leadsOffset + 100;
           if (more && !leadsError) console.warn(`[get_lead_form_responses] Stopped after ${MAX_PAGES} pages; older leads for form ${formId} not scanned`);
         } else {
-          const page = await fetchLeadsPage(leadsOffset);
-          leadsError = page.error;
-          leadsElements = page.elements || [];
-          leadsTotal = page.total ?? 0;
-          leadsHasMore = page.hasMore ?? false;
+          // No form filter: page through all of the account's leads and keep the date range.
+          // Reading only the page at `offset` and filtering it afterwards missed every lead
+          // past LinkedIn's first 100 (Hyro showed 5 leads for a week that had many).
+          const MAX_PAGES = 30;
+          const inRange: any[] = [];
+          let start = 0;
+          let more = true;
+          let pages = 0;
+          while (more && pages < MAX_PAGES) {
+            const page = await fetchLeadsPage(start);
+            if (page.error) { leadsError = page.error; break; }
+            for (const el of page.elements) {
+              if (!el.submittedAt || (el.submittedAt >= leadsStartMs && el.submittedAt <= leadsEndMs)) inRange.push(el);
+            }
+            more = page.hasMore;
+            start += 100;
+            pages++;
+          }
+          inRange.sort((x: any, y: any) => (x.submittedAt || 0) - (y.submittedAt || 0));
+          leadsElements = inRange.slice(leadsOffset, leadsOffset + 100);
+          leadsTotal = inRange.length;
+          leadsHasMore = inRange.length > leadsOffset + 100;
+          if (more && !leadsError) console.warn(`[get_lead_form_responses] Stopped after ${MAX_PAGES} pages; older leads not scanned`);
         }
 
         if (leadsError) {
