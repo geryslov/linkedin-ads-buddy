@@ -1,5 +1,20 @@
 # HISTORY.md
 
+### Dec 20, 2026 — Google Ads change history tool
+
+Asked whether Claude could read Google's change history and other reports. Checked live on Hyro
+through raw GAQL first: `change_event` works and carries old and new values (e.g. Mike switching
+Search-Generic-Specialties location targeting from presence-or-interest to presence, Dec 14), as do
+quality score, device and geographic splits and conversion actions. Auction insights are refused
+(`METRIC_ACCESS_DENIED`, a developer-token restriction on the gateway).
+
+New read-only action and MCP tool `get_google_change_history`: one change per row with time, user,
+web/API, resource type, operation, campaign / ad group, changed fields, and only those fields' old
+and new values. Default 7 days, start clamped to 29 days back (Google keeps ~30), `limit` default
+200, filters by campaign and change type. In `GOOGLE_ACTIONS`, so it needs the `google_ads` feature
+like the rest. The value picker was tested against real rows; the action itself first runs after
+the edge deploy. Edge change + MCP server change.
+
 ### Dec 20, 2026 — Google campaign settings: v25 date fields
 
 The MCP tool `get_google_campaigns` (status, budget, bidding, dates) failed on every call with

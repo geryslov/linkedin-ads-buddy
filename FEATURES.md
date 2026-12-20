@@ -189,12 +189,12 @@ client, no refresh token in this repo. See **Google Ads** in [CLAUDE.md](CLAUDE.
 
 **MCP read actions** (new): `get_google_campaigns`, `get_google_campaign_report`,
 `get_google_ad_group_report`, `get_google_ad_report`, `get_google_ad_copy`, `get_google_keywords`,
-`get_google_search_terms`, `google_ads_search`.
+`get_google_search_terms`, `get_google_change_history`, `google_ads_search`.
 
-**9 MCP tools** ([google-tools.ts](mcp-server/src/google-tools.ts)): `list_google_ad_accounts`,
+**10 MCP tools** ([google-tools.ts](mcp-server/src/google-tools.ts)): `list_google_ad_accounts`,
 `get_google_campaigns`, `get_google_campaign_report`, `get_google_ad_group_report`,
 `get_google_ad_report`, `get_google_ad_copy`, `get_google_keywords`, `get_google_search_terms`,
-`google_ads_query`.
+`get_google_change_history`, `google_ads_query`.
 
 `get_google_ad_copy` returns every headline and description asset, long headline, display-URL paths,
 final URLs and ad strength — the thing LinkedIn walls off behind two gates is a plain read here.

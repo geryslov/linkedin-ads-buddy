@@ -163,6 +163,27 @@ export function registerGoogleAdsTools(server: McpServer, deps: GoogleAdsDeps): 
   );
 
   server.tool(
+    "get_google_change_history",
+    "Get the Google Ads change history: who changed what and when (user email, web UI or API), on which campaign or ad group, with the old and new value of each changed field. Covers budgets, bids, status, targeting, keywords, negatives and ads. Google keeps only about the last 30 days; older start dates are moved forward. Money fields (e.g. amountMicros) are in micros: divide by 1,000,000.",
+    {
+      customerId: CUSTOMER_ID,
+      loginCustomerId: LOGIN_CUSTOMER_ID,
+      startDate: z.string().optional().describe("Start date YYYY-MM-DD (default: 7 days ago; at most ~30 days back)"),
+      endDate: z.string().optional().describe("End date YYYY-MM-DD (default: today)"),
+      campaignIds: z.array(z.string()).optional().describe("Only changes in these campaigns"),
+      resourceTypes: z.array(z.string()).optional().describe(
+        "Only these change types, e.g. CAMPAIGN, CAMPAIGN_BUDGET, AD_GROUP, AD_GROUP_AD, AD, " +
+        "AD_GROUP_CRITERION (keywords, bids), CAMPAIGN_CRITERION (targeting, negatives), ASSET"
+      ),
+      limit: z.number().optional().describe("Max changes to return, newest first, 1-10000 (default 200)"),
+    },
+    async ({ customerId, loginCustomerId, startDate, endDate, campaignIds, resourceTypes, limit }) =>
+      ok(await callEdge("get_google_change_history", {
+        customerId, loginCustomerId, startDate, endDate, campaignIds, resourceTypes, limit,
+      }))
+  );
+
+  server.tool(
     "google_ads_query",
     `Run a raw GAQL (Google Ads Query Language) SELECT query. Use this for anything the named tools do not cover — any resource, any field, any segment.
 

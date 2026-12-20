@@ -400,6 +400,7 @@ const GOOGLE_ACTIONS = new Set([
   'list_google_ads_accounts', 'get_google_ads_links', 'save_google_ads_link', 'get_google_spend',
   'get_google_campaigns', 'get_google_campaign_report', 'get_google_ad_group_report', 'get_google_ad_report',
   'get_google_ad_copy', 'get_google_keywords', 'get_google_search_terms', 'google_ads_search',
+  'get_google_change_history',
 ]);
 
 // Actions that run on the owner's money, or read rows keyed only by accountId
@@ -11401,6 +11402,77 @@ async function handleRequest(req: Request): Promise<Response> {
             adGroupName: r.adGroup?.name ?? null,
             ...gMetrics(r.metrics),
           })),
+        });
+      }
+
+      case 'get_google_change_history': {
+        // change_event: who changed what, when, from where, with before/after values.
+        // Google keeps ~30 days and rejects a range older than that, and requires a
+        // LIMIT (max 10,000), so the start is clamped to 29 days back and the
+        // response says when that happened.
+        const { start: gchStartRaw, end: gchEnd } = gDates({
+          ...params,
+          dateRange: params?.dateRange || {
+            start: params?.startDate || new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10),
+            end: params?.endDate,
+          },
+        });
+        const gchFloor = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+        const gchStart = gchStartRaw < gchFloor ? gchFloor : gchStartRaw;
+        const gchDate = (d: string) => String(d).replace(/[^0-9-]/g, '').slice(0, 10);
+        const gchCampaigns = gIds(params?.campaignIds);
+        const gchTypes = (Array.isArray(params?.resourceTypes) ? params.resourceTypes : [])
+          .map(gEnum).filter(Boolean);
+        const gchLimit = gLimit(params?.limit, 200, 10000);
+        const gchRows = await googleAdsSearch(params?.customerId, `
+          SELECT change_event.change_date_time, change_event.change_resource_type,
+                 change_event.change_resource_name, change_event.resource_change_operation,
+                 change_event.changed_fields, change_event.user_email, change_event.client_type,
+                 change_event.old_resource, change_event.new_resource,
+                 campaign.id, campaign.name, ad_group.id, ad_group.name
+          FROM change_event
+          WHERE change_event.change_date_time >= '${gchDate(gchStart)} 00:00:00'
+            AND change_event.change_date_time <= '${gchDate(gchEnd)} 23:59:59'
+            ${gchCampaigns.length ? `AND campaign.id IN (${gchCampaigns.join(',')})` : ''}
+            ${gchTypes.length ? `AND change_event.change_resource_type IN (${gchTypes.map((t: string) => `'${t}'`).join(',')})` : ''}
+          ORDER BY change_event.change_date_time DESC
+          LIMIT ${gchLimit}
+        `, params?.loginCustomerId);
+        // old_resource / new_resource carry the whole object wrapped in its type
+        // ({ campaign: {...} }); keep only the fields the event says changed.
+        const gchPick = (wrapped: any, fields: string[]) => {
+          const inner = wrapped && typeof wrapped === 'object' ? Object.values(wrapped)[0] as any : null;
+          const out: Record<string, unknown> = {};
+          if (!inner) return out;
+          for (const f of fields) {
+            const v = f.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), inner);
+            if (v !== undefined) out[f] = v;
+          }
+          return out;
+        };
+        return gJson({
+          customerId: String(params?.customerId ?? '').replace(/-/g, ''),
+          dateRange: { start: gchStart, end: gchEnd },
+          ...(gchStart !== gchStartRaw ? { note: `Google keeps about 30 days of change history; start moved from ${gchStartRaw} to ${gchStart}.` } : {}),
+          changes: gchRows.map((r: any) => {
+            const ce = r.changeEvent || {};
+            const fields = String(ce.changedFields || '').split(',').map((f: string) => f.trim())
+              .filter((f: string) => f && f !== 'resourceName');
+            return {
+              time: ce.changeDateTime ?? null,
+              user: ce.userEmail ?? null,
+              client: ce.clientType ?? null,
+              resourceType: ce.changeResourceType ?? null,
+              operation: ce.resourceChangeOperation ?? null,
+              resource: ce.changeResourceName ?? null,
+              campaignId: r.campaign?.id ? String(r.campaign.id) : null,
+              campaignName: r.campaign?.name ?? null,
+              adGroupName: r.adGroup?.name ?? null,
+              changedFields: fields,
+              oldValues: gchPick(ce.oldResource, fields),
+              newValues: gchPick(ce.newResource, fields),
+            };
+          }),
         });
       }
 

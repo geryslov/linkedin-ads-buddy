@@ -172,8 +172,9 @@ is linked to a Google customer in `account_google_links` via
 carries `google_budget_amount` / `google_spend`. Actions: `list_google_ads_accounts`,
 `get_google_ads_links`, `save_google_ads_link`, `get_google_spend`.
 
-**MCP (new).** Nine read-only tools so Claude can read Google Ads the way it reads LinkedIn —
-campaigns, ad groups, ads, **ad copy**, keywords, search terms, plus a raw GAQL escape hatch. Tool
+**MCP (new).** Ten read-only tools so Claude can read Google Ads the way it reads LinkedIn —
+campaigns, ad groups, ads, **ad copy**, keywords, search terms, **change history**, plus a raw GAQL
+escape hatch. Tool
 definitions in [google-tools.ts](mcp-server/src/google-tools.ts); they wrap read actions in
 `linkedin-api` and reuse `tools.ts`'s own `callEdge`, so there is one transport path, not two.
 
@@ -199,7 +200,7 @@ unrelated outage.
 
 `ServerOptions.enableGoogleAds` **defaults to false**; `server.ts` sets it from
 `GOOGLE_ADS_MCP_TOOLS=1` on the Railway service. Unset, the server advertises the same 17 tools it
-always has (verified: 17 → 26 with the flag, none removed). `GET /health` reports
+always has (verified: 17 → 26 with the flag, none removed; 27 since change history). `GET /health` reports
 `googleAdsTools: "on" | "off"`.
 
 🔴 **They are blocked in `mode: "product"` even with the flag set**, and that is not a style choice:
@@ -257,6 +258,18 @@ report, keywords, search terms, ad copy and raw GAQL all answered on v25 through
 `end_date_time` and returns the date part. When bumping `GOOGLE_ADS_API_VERSION`, run every Google
 action once: a renamed field fails the whole query, not just its column. The ad group and ad
 reports have still not run live.
+
+Also checked through raw GAQL: quality score (`ad_group_criterion.quality_info.*`), device and
+geographic splits, conversion actions all work. 🔴 **Auction insights do not**: Google answers
+`METRIC_ACCESS_DENIED` for `metrics.auction_insight_*` — the gateway's developer token lacks that
+access. Not fixable in code; don't build a tool on it.
+
+**`get_google_change_history`** reads `change_event`: time, user email, client (web UI / API),
+resource type, operation, campaign / ad group, and the old and new value of each changed field
+(picked out of `old_resource` / `new_resource` by the `changed_fields` paths). Google keeps ~30 days
+and rejects older ranges, and the query needs a `LIMIT` (≤ 10,000), so the start is clamped to 29
+days back (with a `note`) and `limit` defaults to 200. Default range 7 days. Filters: `campaignIds`,
+`resourceTypes`. Money fields stay in micros.
 
 The campaign report returns every campaign, including paused and removed ones with zero metrics
 (Hyro: 52 rows, 3 spending). Fine for budget context, noisy for analysis.
