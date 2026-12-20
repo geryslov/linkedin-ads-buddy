@@ -201,8 +201,8 @@ final URLs and ad strength — the thing LinkedIn walls off behind two gates is 
 `google_ads_query` is a raw GAQL escape hatch, SELECT-only. `get_google_keywords` returns only
 keywords with impressions in the period, capped by `limit` (default 500).
 
-Live since 2026-12-20 through the **Gery Slov MCC (`2439341070`)**: 35 client accounts, 30 under the
-MCC and 5 granted directly. All actions sit in `GOOGLE_ACTIONS`, so MCP callers need the `google_ads`
+Live since 2026-12-20 through the **Gery Slov MCC (`2439341070`)**: 35 client accounts, 32 under the
+MCC and 3 granted directly. All actions sit in `GOOGLE_ACTIONS`, so MCP callers need the `google_ads`
 feature or admin, same as the dashboard.
 
 **Opt-in, legacy-only.** `enableGoogleAds` defaults to false and `server.ts` sets it from

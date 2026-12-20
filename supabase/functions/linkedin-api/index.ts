@@ -11480,11 +11480,17 @@ async function handleRequest(req: Request): Promise<Response> {
         // Raw GAQL escape hatch, SELECT-only. Rows are returned exactly as
         // Google sends them so a caller can reach any resource without waiting
         // for a named action here.
-        const gasQuery = String(params?.query ?? '');
-        if (!gasQuery) throw new Error('A GAQL `query` is required.');
-        gAssertSelect(gasQuery);
-        const gasRows = await googleAdsSearch(params?.customerId, gasQuery, params?.loginCustomerId);
+        const gasRaw = String(params?.query ?? '');
+        if (!gasRaw) throw new Error('A GAQL `query` is required.');
+        gAssertSelect(gasRaw);
         const gasLimit = gLimit(params?.limit, 2000, 10000);
+        // Push the limit into GAQL when the caller gave none. Slicing after the
+        // fetch meant every row was streamed first: a 30-day placement view on a
+        // large Demand Gen account blew the worker's memory (WORKER_RESOURCE_LIMIT)
+        // even with limit 4. One extra row tells us whether it was truncated.
+        let gasQuery = gasRaw.trim().replace(/;\s*$/, '');
+        if (!/\blimit\s+\d+\s*$/i.test(gasQuery)) gasQuery += ` LIMIT ${gasLimit + 1}`;
+        const gasRows = await googleAdsSearch(params?.customerId, gasQuery, params?.loginCustomerId);
         return gJson({
           customerId: String(params?.customerId ?? '').replace(/-/g, ''),
           rowCount: Math.min(gasRows.length, gasLimit),

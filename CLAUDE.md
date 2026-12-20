@@ -248,10 +248,10 @@ kept as a guard. Keywords are filtered to `metrics.impressions > 0` and capped b
 
 ### Verified live (2026-12-20)
 
-The gateway connection reaches the **Gery Slov MCC (`2439341070`)**, which manages 30 of the 35
-client accounts `list_google_ads_accounts` returns. The other five (`8355642434`, `8394577790` "Old -
-Do not use - Datafy", `5407230231` Onebeat, `1262914458` SOSA, `8201932209` WINN.AI) are granted to
-the connected Google login directly, so they act as their own login customer. Account list, campaign
+The gateway connection reaches the **Gery Slov MCC (`2439341070`)**, which manages 32 of the 35
+client accounts `list_google_ads_accounts` returns (Onebeat and WINN.AI moved under it the same
+day). The other three (`8355642434`, `8394577790` "Old - Do not use - Datafy", `1262914458` SOSA) are
+granted to the connected Google login directly, so they act as their own login customer. Account list, campaign
 report, keywords, search terms, ad copy and raw GAQL all answered on v25 through the legacy
 `call_linkedin_action` passthrough. `get_google_campaigns` did **not**: v25 rejects
 `campaign.start_date` / `end_date` (`UNRECOGNIZED_FIELD`); it now selects `start_date_time` /
@@ -270,6 +270,13 @@ resource type, operation, campaign / ad group, and the old and new value of each
 and rejects older ranges, and the query needs a `LIMIT` (≤ 10,000), so the start is clamped to 29
 days back (with a `note`) and `limit` defaults to 200. Default range 7 days. Filters: `campaignIds`,
 `resourceTypes`. Money fields stay in micros.
+
+Also live: time splits (`segments.hour`, `segments.day_of_week` on `customer`) and placements
+(`group_placement_view` = channels / sites / apps, `detail_placement_view` = individual videos).
+Placement rows are per ad group, so one channel repeats. **`google_ads_search` pushes its `limit`
+into the GAQL** when the query has none: it used to fetch everything and slice afterwards, and a
+30-day placement view on monday's YouTube account hit `WORKER_RESOURCE_LIMIT` with `limit: 4`.
+`metrics.video_views` is unrecognized on v25.
 
 The campaign report returns every campaign, including paused and removed ones with zero metrics
 (Hyro: 52 rows, 3 spending). Fine for budget context, noisy for analysis.

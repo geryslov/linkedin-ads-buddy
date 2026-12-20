@@ -1,5 +1,16 @@
 # HISTORY.md
 
+### Dec 20, 2026 — Raw Google queries stop running out of memory
+
+Checking placements and time splits: hour of day and day of week work on Hyro. Placements work too,
+but the first try on monday service - youtube died with `WORKER_RESOURCE_LIMIT`: `google_ads_search`
+fetched the whole result and only then sliced to `limit`, and that account's 30-day placement view
+is huge. It now appends `LIMIT <limit + 1>` when the query has none, so Google stops early and
+`truncated` still works. With the limit in the query both placement views answered (YouTube channels
+and individual videos). That run also showed monday's US/CA/GB desktop Demand Gen spending mostly on
+Filipino YouTube channels (Pinoy Big Brother, lyric videos) with no conversions; flagged to the
+user, not acted on. Change history verified live after its deploy. Edge change, needs a deploy.
+
 ### Dec 20, 2026 — Google Ads change history tool
 
 Asked whether Claude could read Google's change history and other reports. Checked live on Hyro
