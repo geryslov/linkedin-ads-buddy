@@ -11,9 +11,9 @@ account list, campaign report, keywords, search terms, ad copy and raw GAQL all 
 One fix: `get_google_keywords` had no filter or limit and returned every keyword an account ever had
 (Hyro, 7 days: 1,702 rows, 1,648 with zero impressions, ~750k characters), too big for an MCP result.
 It now keeps `metrics.impressions > 0` and takes `limit` (default 500, max 5000); the MCP tool passes
-it. Edge change, needs a deploy. The MCP tools themselves are still off on Railway
-(`GOOGLE_ADS_MCP_TOOLS` unset); until they're on, Claude reaches the actions through
-`call_linkedin_action`.
+it. Deployed via Lovable the same day and checked live (Hyro, `limit: 3` returns 3 rows).
+`GOOGLE_ADS_MCP_TOOLS=1` set on the Railway service `linkedin-ads-buddy` (project
+`resourceful-wonder`) with the Railway CLI; `/health` → `googleAdsTools: "on"`.
 
 ### Dec 17, 2026 — Lead form responses: all leads in the date range, not only LinkedIn's first 100
 
