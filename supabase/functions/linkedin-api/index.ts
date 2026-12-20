@@ -11168,7 +11168,7 @@ async function handleRequest(req: Request): Promise<Response> {
         const gqRows = await googleAdsSearch(params?.customerId, `
           SELECT campaign.id, campaign.name, campaign.status,
                  campaign.advertising_channel_type, campaign.bidding_strategy_type,
-                 campaign.start_date, campaign.end_date,
+                 campaign.start_date_time, campaign.end_date_time,
                  campaign_budget.amount_micros, campaign_budget.delivery_method
           FROM campaign
           ${params?.status ? `WHERE campaign.status = '${gEnum(params.status)}'` : ''}
@@ -11182,8 +11182,11 @@ async function handleRequest(req: Request): Promise<Response> {
             status: r.campaign?.status ?? null,
             channel: r.campaign?.advertisingChannelType ?? null,
             biddingStrategy: r.campaign?.biddingStrategyType ?? null,
-            startDate: r.campaign?.startDate ?? null,
-            endDate: r.campaign?.endDate ?? null,
+            // v25 dropped campaign.start_date / end_date (UNRECOGNIZED_FIELD) for
+            // *_date_time ("YYYY-MM-DD HH:MM:SS"); keep the date part so the
+            // response shape is unchanged. No end date → field absent → null.
+            startDate: r.campaign?.startDateTime?.slice(0, 10) ?? null,
+            endDate: r.campaign?.endDateTime?.slice(0, 10) ?? null,
             dailyBudget: gMicros(r.campaignBudget?.amountMicros),
             budgetDelivery: r.campaignBudget?.deliveryMethod ?? null,
           })),

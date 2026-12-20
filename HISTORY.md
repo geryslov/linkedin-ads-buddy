@@ -1,5 +1,14 @@
 # HISTORY.md
 
+### Dec 20, 2026 — Google campaign settings: v25 date fields
+
+The MCP tool `get_google_campaigns` (status, budget, bidding, dates) failed on every call with
+`UNRECOGNIZED_FIELD: 'campaign.start_date', 'campaign.end_date'`. Google Ads API v25 replaced them
+with `campaign.start_date_time` / `end_date_time` ("YYYY-MM-DD HH:MM:SS", absent when there is no end
+date). The query now selects those and returns the first 10 characters, so `startDate` / `endDate`
+keep their old shape. Whole query checked live on Hyro first. It was the only use of the old fields.
+Edge change, needs a deploy.
+
 ### Dec 20, 2026 — Google Ads: verified live through the Gery Slov MCC, keyword report capped
 
 Asked to build a Google Ads connection for the MCC "Gery Slov". It already existed: the Lovable

@@ -252,7 +252,11 @@ client accounts `list_google_ads_accounts` returns. The other five (`8355642434`
 Do not use - Datafy", `5407230231` Onebeat, `1262914458` SOSA, `8201932209` WINN.AI) are granted to
 the connected Google login directly, so they act as their own login customer. Account list, campaign
 report, keywords, search terms, ad copy and raw GAQL all answered on v25 through the legacy
-`call_linkedin_action` passthrough.
+`call_linkedin_action` passthrough. `get_google_campaigns` did **not**: v25 rejects
+`campaign.start_date` / `end_date` (`UNRECOGNIZED_FIELD`); it now selects `start_date_time` /
+`end_date_time` and returns the date part. When bumping `GOOGLE_ADS_API_VERSION`, run every Google
+action once: a renamed field fails the whole query, not just its column. The ad group and ad
+reports have still not run live.
 
 The campaign report returns every campaign, including paused and removed ones with zero metrics
 (Hyro: 52 rows, 3 spending). Fine for budget context, noisy for analysis.
