@@ -132,16 +132,17 @@ export function registerGoogleAdsTools(server: McpServer, deps: GoogleAdsDeps): 
 
   server.tool(
     "get_google_keywords",
-    "Get Google Ads keyword performance: keyword text, match type, status, spend, clicks, conversions and search impression share.",
+    "Get Google Ads keyword performance: keyword text, match type, status, spend, clicks, conversions and search impression share. Only keywords with impressions in the period, highest spend first.",
     {
       customerId: CUSTOMER_ID,
       loginCustomerId: LOGIN_CUSTOMER_ID,
       startDate: z.string().optional().describe("Start date YYYY-MM-DD (default: 30 days ago)"),
       endDate: z.string().optional().describe("End date YYYY-MM-DD (default: today)"),
+      limit: z.number().optional().describe("Max keywords to return, 1-5000 (default 500)"),
     },
-    async ({ customerId, loginCustomerId, startDate, endDate }) =>
+    async ({ customerId, loginCustomerId, startDate, endDate, limit }) =>
       ok(await callEdge("get_google_keywords", {
-        customerId, loginCustomerId, dateRange: dates(startDate, endDate),
+        customerId, loginCustomerId, dateRange: dates(startDate, endDate), limit,
       }))
   );
 

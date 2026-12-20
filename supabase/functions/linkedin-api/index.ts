@@ -11329,6 +11329,10 @@ async function handleRequest(req: Request): Promise<Response> {
         // is not checkable without a live call). If Google rejects it, drop the
         // column and return the rest — one unverified metric should not fail the
         // whole report. The response says which happened.
+        // Zero-impression keywords are dropped and the list is capped: an old
+        // account carries every keyword it ever had (Hyro: 1,702, 1,648 of them
+        // idle in a week), which made one call ~750k characters, too big for MCP.
+        const gkLimit = gLimit(params?.limit, 500, 5000);
         const gkQuery = (withShare: boolean) => `
           SELECT ad_group_criterion.criterion_id, ad_group_criterion.keyword.text,
                  ad_group_criterion.keyword.match_type, ad_group_criterion.status,
@@ -11337,7 +11341,9 @@ async function handleRequest(req: Request): Promise<Response> {
                  metrics.conversions, metrics.conversions_value${withShare ? ',\n                 metrics.search_impression_share' : ''}
           FROM keyword_view
           WHERE segments.date BETWEEN '${gkStart}' AND '${gkEnd}'
+            AND metrics.impressions > 0
           ORDER BY metrics.cost_micros DESC
+          LIMIT ${gkLimit}
         `;
         let gkRows: any[];
         let gkShareAvailable = true;

@@ -1,5 +1,20 @@
 # HISTORY.md
 
+### Dec 20, 2026 — Google Ads: verified live through the Gery Slov MCC, keyword report capped
+
+Asked to build a Google Ads connection for the MCC "Gery Slov". It already existed: the Lovable
+gateway connection reaches MCC `2439341070` (confirmed by name with a `customer` query) and 35 client
+accounts, 5 of them granted directly rather than through the MCC. First live run of the Oct queries:
+account list, campaign report, keywords, search terms, ad copy and raw GAQL all answered on v25.
+`search_impression_share` is selectable on `keyword_view`, so the retry path never fires.
+
+One fix: `get_google_keywords` had no filter or limit and returned every keyword an account ever had
+(Hyro, 7 days: 1,702 rows, 1,648 with zero impressions, ~750k characters), too big for an MCP result.
+It now keeps `metrics.impressions > 0` and takes `limit` (default 500, max 5000); the MCP tool passes
+it. Edge change, needs a deploy. The MCP tools themselves are still off on Railway
+(`GOOGLE_ADS_MCP_TOOLS` unset); until they're on, Claude reaches the actions through
+`call_linkedin_action`.
+
 ### Dec 17, 2026 — Lead form responses: all leads in the date range, not only LinkedIn's first 100
 
 The brain's lead inspector found 5 Hyro leads for a week the user knew had many. Without a form filter, `get_lead_form_responses` read one page of 100 at `offset` and filtered it by date afterwards, and LinkedIn omits `paging.total` here, so `hasMore` was always false: anything past the account's first 100 leads was never seen, by the brain or by the Overview leads table. It now pages the account's leads (up to 30×100, as the form path already did), keeps the date range, sorts by submission time and pages that list by `offset`. Edge change, needs a deploy.

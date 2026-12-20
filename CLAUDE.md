@@ -42,7 +42,7 @@ likely cause of the CI failure too, and it is easy to misread as "expired".
 
 **Or ask Lovable to deploy it** — it owns the Supabase connection, so it needs no `sbp_` token and
 routes around the broken secret entirely. This worked for `linkedin-api` on 2026-10-21. Be explicit
-that it is a deploy and *not* a code change: this file is ~14.3k lines and an agent pointed at it
+that it is a deploy and *not* a code change: this file is ~17.6k lines and an agent pointed at it
 will otherwise "improve" it. Say deploy-only, leave `supabase/config.toml` alone (`verify_jwt =
 false` is load-bearing for every dashboard call), and don't touch `analyze-data`. Then verify
 yourself — a POST with the anon key should return the action's own error, not `Unknown action`.
@@ -240,12 +240,22 @@ callers too, not just the MCP ones.
 verified as selectable on `keyword_view` — Google's field reference renders client-side, so it is not
 checkable without a live call. If Google rejects the field, the action retries without it and the
 response carries `impressionShareAvailable: false`. The retry fires only on a field-selection
-complaint; a bad customer id, an auth failure or a sunset version surfaces as itself. Once you have
-seen a live response, check that flag and simplify this if the field is fine.
+complaint; a bad customer id, an auth failure or a sunset version surfaces as itself. **Live
+2026-12-20: the field is fine** (`impressionShareAvailable: true`, Hyro), so the retry is dead code
+kept as a guard. Keywords are filtered to `metrics.impressions > 0` and capped by `limit` (default
+500): an old account returned all 1,702 keywords it ever had, ~750k characters in one call.
 
-Everything else in the new queries was structurally linted (all 8 pass, including both branches of
-the conditional field), but **no query has run against the gateway yet** — treat the first real call
-as the test.
+### Verified live (2026-12-20)
+
+The gateway connection reaches the **Gery Slov MCC (`2439341070`)**, which manages 30 of the 35
+client accounts `list_google_ads_accounts` returns. The other five (`8355642434`, `8394577790` "Old -
+Do not use - Datafy", `5407230231` Onebeat, `1262914458` SOSA, `8201932209` WINN.AI) are granted to
+the connected Google login directly, so they act as their own login customer. Account list, campaign
+report, keywords, search terms, ad copy and raw GAQL all answered on v25 through the legacy
+`call_linkedin_action` passthrough.
+
+The campaign report returns every campaign, including paused and removed ones with zero metrics
+(Hyro: 52 rows, 3 spending). Fine for budget context, noisy for analysis.
 
 ### API version — pinned versions are a time bomb
 
@@ -406,7 +416,7 @@ Rules learned the hard way:
 - **Demographic analytics returns empty below LinkedIn's 300-impression privacy threshold.** Not a bug.
 - **`adAnalyticsV2?q=analytics` `paging.total` lies for demographic pivots** — it reports the underlying record count (campaign×creative×company), not the number of pivot rows, and the finder does not reliably honor `&start=`. Pagination loops must terminate on "page came back not completely full" (+ a duplicate-page guard), never on `paging.total`, or metrics inflate ~10× (see HISTORY, Jul 23).
 - **LinkedIn-Version is one constant, `LINKEDIN_VERSION` in `index.ts`** (default `202610`, overridable via the `LINKEDIN_API_VERSION` edge secret). LinkedIn sunsets each version ~12 months on and a sunset version 426s *every* call (`NONEXISTENT_VERSION`) — 202511 took the whole function down on 2026-11-16. Never hardcode a version string in a new call site; `account-intel.ts`, `creative-metadata.ts` and `ad-library.ts` have their own constants to bump too.
-- **Edge function `linkedin-api` is monolithic** (~14.3k lines). Search by `case '<action>':` to find handlers.
+- **Edge function `linkedin-api` is monolithic** (~17.6k lines). Search by `case '<action>':` to find handlers.
 
 ## UI / design
 

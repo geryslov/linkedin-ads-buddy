@@ -198,7 +198,12 @@ client, no refresh token in this repo. See **Google Ads** in [CLAUDE.md](CLAUDE.
 
 `get_google_ad_copy` returns every headline and description asset, long headline, display-URL paths,
 final URLs and ad strength — the thing LinkedIn walls off behind two gates is a plain read here.
-`google_ads_query` is a raw GAQL escape hatch, SELECT-only.
+`google_ads_query` is a raw GAQL escape hatch, SELECT-only. `get_google_keywords` returns only
+keywords with impressions in the period, capped by `limit` (default 500).
+
+Live since 2026-12-20 through the **Gery Slov MCC (`2439341070`)**: 35 client accounts, 30 under the
+MCC and 5 granted directly. All actions sit in `GOOGLE_ACTIONS`, so MCP callers need the `google_ads`
+feature or admin, same as the dashboard.
 
 **Opt-in, legacy-only.** `enableGoogleAds` defaults to false and `server.ts` sets it from
 `GOOGLE_ADS_MCP_TOOLS=1`; unset, the server advertises its usual 17 tools (verified 17 → 26, none
