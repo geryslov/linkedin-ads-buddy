@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 export type LookbackWindow = 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'LAST_60_DAYS' | 'LAST_90_DAYS' | 'LAST_180_DAYS' | 'LAST_365_DAYS';
@@ -194,7 +194,20 @@ function toParams(accountId: string, q: CompanyIntelligenceQuery) {
   return params;
 }
 
-export async function invoke<T = { companies: CompanyIntelligence[]; meta: CompanyIntelligenceMeta }>(accessToken: string, params: Record<string, unknown>): Promise<T> {
+const inFlight = new Map<string, Promise<unknown>>();
+
+/** Identical requests running at the same moment share one call: Overview's momentum and the background load both need the 90-day list. */
+export function invoke<T = { companies: CompanyIntelligence[]; meta: CompanyIntelligenceMeta }>(accessToken: string, params: Record<string, unknown>): Promise<T> {
+  const key = `${accessToken}|${JSON.stringify(params)}`;
+  let p = inFlight.get(key) as Promise<T> | undefined;
+  if (!p) {
+    p = request<T>(accessToken, params).finally(() => inFlight.delete(key));
+    inFlight.set(key, p);
+  }
+  return p;
+}
+
+async function request<T>(accessToken: string, params: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('linkedin-api', {
     body: { action: 'get_company_intelligence', accessToken, params },
   });
@@ -210,14 +223,142 @@ export async function invoke<T = { companies: CompanyIntelligence[]; meta: Compa
 export const asIntelError = async (e: unknown): Promise<IntelError> =>
   (e as { kind?: string })?.kind ? { message: (e as Error).message, kind: (e as { kind: string }).kind } : readInvokeError(e);
 
+/** What the Account Intel tab opens with. */
+export const DEFAULT_QUERY: CompanyIntelligenceQuery = { lookbackWindow: 'LAST_90_DAYS', campaignId: null, audience: 'all' };
+
+interface CompanyLoad {
+  companies: CompanyIntelligence[];
+  meta: CompanyIntelligenceMeta | null;
+  scan: TailScan | null;
+  isLoading: boolean;
+  error: IntelError | null;
+  /** When the first companies arrived. */
+  at: number | null;
+}
+
+// Company lists live outside React so a load started when the account opens
+// survives tab switches. Memory only: a page reload starts over.
+const EMPTY: CompanyLoad = { companies: [], meta: null, scan: null, isLoading: false, error: null, at: null };
+const FRESH_MS = 30 * 60_000;
+const KEEP = 3;
+const loads = new Map<string, CompanyLoad>();
+// The run allowed to write each key; removing or replacing it stops that run.
+const runs = new Map<string, symbol>();
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const patch = (key: string, p: Partial<CompanyLoad>) => {
+  loads.set(key, { ...(loads.get(key) ?? EMPTY), ...p });
+  listeners.forEach((fn) => fn());
+};
+const storeKey = (accessToken: string, accountId: string, q: CompanyIntelligenceQuery) =>
+  `${accessToken}|${JSON.stringify(toParams(accountId, q))}`;
+
+async function startLoad(accessToken: string, accountId: string, q: CompanyIntelligenceQuery) {
+  const params = toParams(accountId, q);
+  const key = storeKey(accessToken, accountId, q);
+  // One list loads at a time: opening another account or filter stops the previous scan.
+  for (const k of runs.keys()) if (k !== key) { runs.delete(k); loads.delete(k); }
+  const run = Symbol();
+  runs.set(key, run);
+  const current = () => runs.get(key) === run;
+  const previous = loads.get(key) ?? EMPTY;
+  loads.delete(key); // re-insert as the newest
+  patch(key, { ...previous, isLoading: true, error: null, scan: null });
+  for (const k of [...loads.keys()].slice(0, -KEEP)) loads.delete(k);
+
+  let first: { companies: CompanyIntelligence[]; meta: CompanyIntelligenceMeta };
+  try {
+    first = await invoke(accessToken, params);
+    if (!current()) return;
+    patch(key, { companies: first.companies, meta: first.meta, isLoading: false, at: Date.now() });
+  } catch (e) {
+    const error = await asIntelError(e);
+    if (!current()) return;
+    runs.delete(key);
+    patch(key, { ...EMPTY, error });
+    return;
+  }
+
+  // The first response stops at 10,000 rows, sorted by paid impressions. Scan
+  // the rest in chunks of the same size; the edge returns only the companies
+  // with a click, engagement, lead, organic activity or a raised level.
+  // Merged seniority runs have no single row order to continue from.
+  const { total, fetched, truncated, filterCriteria } = first.meta;
+  if (!truncated || !total || !fetched || filterCriteria.length > 1) { runs.delete(key); return; }
+  const byKey = new Map(first.companies.map((c) => [companyKey(c), c]));
+  const starts: number[] = [];
+  for (let s = fetched; s < total; s += fetched) starts.push(s);
+  let scanned = fetched;
+  let failure: IntelError | null = null;
+  const publish = (running: boolean) => {
+    if (current()) patch(key, { companies: [...byKey.values()], scan: { scanned, total, running, error: failure } });
+  };
+  publish(true);
+  const worker = async () => {
+    while (starts.length && current()) {
+      const scanStart = starts.shift()!;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const chunk = await invoke(accessToken, { ...params, scanStart });
+          // An older deploy ignores scanStart and answers with the first page again.
+          if (chunk.meta.scanStart !== scanStart) throw Object.assign(new Error('The deployed edge function cannot load past the first 10,000 companies yet — deploy linkedin-api.'), { kind: 'stale_deploy' });
+          if (!current()) return;
+          scanned += chunk.meta.fetched;
+          if (chunk.meta.fetched < Math.min(fetched, total - scanStart)) failure ??= { message: 'LinkedIn returned fewer companies than it reported.', kind: 'partial' };
+          for (const c of chunk.companies) if (!byKey.has(companyKey(c))) byKey.set(companyKey(c), c);
+          break;
+        } catch (e) {
+          const err = await asIntelError(e);
+          const fatal = ['stale_deploy', 'token_invalid'].includes(err.kind);
+          if (fatal) starts.length = 0;
+          if (fatal || attempt === 1) { failure = err; break; }
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+      }
+      publish(true);
+    }
+  };
+  await Promise.all(Array.from({ length: SCAN_CONCURRENCY }, worker));
+  publish(false);
+  if (current()) runs.delete(key);
+}
+
+/** Loads an account's default list in the background unless it is running, or was read completely in the last 30 minutes. */
+export function preloadCompanies(accessToken: string, accountId: string) {
+  const key = storeKey(accessToken, accountId, DEFAULT_QUERY);
+  if (runs.has(key)) return;
+  const have = loads.get(key);
+  if (have?.at && !have.error && !have.scan?.error && Date.now() - have.at < FRESH_MS) return;
+  void startLoad(accessToken, accountId, DEFAULT_QUERY);
+}
+
+const segmentLoads = new Map<string, Promise<AdSegment[]>>();
+
+/** The account's matched audiences, asked for once per page load; a failure is asked for again. */
+export function fetchSegments(accessToken: string, accountId: string): Promise<AdSegment[]> {
+  const key = `${accessToken}|${accountId}`;
+  let p = segmentLoads.get(key);
+  if (!p) {
+    p = (async () => {
+      const { data, error } = await supabase.functions.invoke('linkedin-api', {
+        body: { action: 'get_company_intelligence', accessToken, params: { accountId, breakdown: 'segments' } },
+      });
+      if (error) throw error;
+      if (data?.error) throw Object.assign(new Error(data.error), { kind: data.kind });
+      if (!Array.isArray(data?.segments)) throw Object.assign(new Error('The deployed edge function has no matched audience list yet — deploy linkedin-api.'), { kind: 'stale_deploy' });
+      return data.segments as AdSegment[];
+    })();
+    segmentLoads.set(key, p);
+    p.catch(() => segmentLoads.delete(key));
+  }
+  return p;
+}
+
 export function useCompanyIntelligence(accessToken: string | null) {
-  const [companies, setCompanies] = useState<CompanyIntelligence[]>([]);
-  const [meta, setMeta] = useState<CompanyIntelligenceMeta | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<IntelError | null>(null);
-  const [scan, setScan] = useState<TailScan | null>(null);
-  // Bumped by every load and reset, so a scan for a previous query stops writing.
-  const runId = useRef(0);
+  const [activeKey, setActiveKey] = useState('');
+  const { companies, meta, scan, isLoading, error, at } = useSyncExternalStore(subscribe, () => loads.get(activeKey) ?? EMPTY);
+  // The account whose matched audiences are wanted; a slower answer for another one is dropped.
+  const segmentsFor = useRef('');
   const [check, setCheck] = useState<ConnectionCheck | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [campaignBreakdown, setCampaignBreakdown] = useState<Breakdown | null>(null);
@@ -243,71 +384,18 @@ export function useCompanyIntelligence(accessToken: string | null) {
     }
   }, [accessToken]);
 
-  const load = useCallback(async (accountId: string, q: CompanyIntelligenceQuery) => {
+  /** Reads the companies for a query, again even when they are already in memory. */
+  const load = useCallback((accountId: string, q: CompanyIntelligenceQuery) => {
     if (!accessToken || !accountId) return;
-    const run = ++runId.current;
-    const current = () => runId.current === run;
-    const params = toParams(accountId, q);
-    setIsLoading(true);
-    setError(null);
-    setScan(null);
-    let first: { companies: CompanyIntelligence[]; meta: CompanyIntelligenceMeta };
-    try {
-      first = await invoke(accessToken, params);
-      if (!current()) return;
-      setCompanies(first.companies);
-      setMeta(first.meta);
-    } catch (e) {
-      const err = await asIntelError(e);
-      if (!current()) return;
-      setError(err);
-      setCompanies([]);
-      setMeta(null);
-      return;
-    } finally {
-      if (current()) setIsLoading(false);
-    }
+    setActiveKey(storeKey(accessToken, accountId, q));
+    void startLoad(accessToken, accountId, q);
+  }, [accessToken]);
 
-    // The first response stops at 10,000 rows, sorted by paid impressions. Scan
-    // the rest in chunks of the same size; the edge returns only the companies
-    // with a click, engagement, lead, organic activity or a raised level.
-    // Merged seniority runs have no single row order to continue from.
-    const { total, fetched, truncated, filterCriteria } = first.meta;
-    if (!truncated || !total || !fetched || filterCriteria.length > 1) return;
-    const byKey = new Map(first.companies.map((c) => [companyKey(c), c]));
-    const starts: number[] = [];
-    for (let s = fetched; s < total; s += fetched) starts.push(s);
-    let scanned = fetched;
-    let failure: IntelError | null = null;
-    const publish = (running: boolean) => current() && setScan({ scanned, total, running, error: failure });
-    publish(true);
-    const worker = async () => {
-      while (starts.length && current()) {
-        const scanStart = starts.shift()!;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const chunk = await invoke(accessToken, { ...params, scanStart });
-            // An older deploy ignores scanStart and answers with the first page again.
-            if (chunk.meta.scanStart !== scanStart) throw Object.assign(new Error('The deployed edge function cannot load past the first 10,000 companies yet — deploy linkedin-api.'), { kind: 'stale_deploy' });
-            if (!current()) return;
-            scanned += chunk.meta.fetched;
-            if (chunk.meta.fetched < Math.min(fetched, total - scanStart)) failure ??= { message: 'LinkedIn returned fewer companies than it reported.', kind: 'partial' };
-            for (const c of chunk.companies) if (!byKey.has(companyKey(c))) byKey.set(companyKey(c), c);
-            setCompanies([...byKey.values()]);
-            break;
-          } catch (e) {
-            const err = await asIntelError(e);
-            const fatal = ['stale_deploy', 'token_invalid'].includes(err.kind);
-            if (fatal) starts.length = 0;
-            if (fatal || attempt === 1) { failure = err; break; }
-            await new Promise((r) => setTimeout(r, 3000));
-          }
-        }
-        publish(true);
-      }
-    };
-    await Promise.all(Array.from({ length: SCAN_CONCURRENCY }, worker));
-    publish(false);
+  /** Shows an account's default list, joining the background load or starting it. */
+  const open = useCallback((accountId: string) => {
+    if (!accessToken || !accountId) return;
+    setActiveKey(storeKey(accessToken, accountId, DEFAULT_QUERY));
+    preloadCompanies(accessToken, accountId);
   }, [accessToken]);
 
   /** One batch per account (+ lookback for campaigns) fills every company's breakdown. */
@@ -349,39 +437,33 @@ export function useCompanyIntelligence(accessToken: string | null) {
   /** Matched audiences the account's campaigns target, for the audience filter. */
   const loadSegments = useCallback(async (accountId: string) => {
     if (!accessToken || !accountId) return;
+    segmentsFor.current = accountId;
     setSegmentsError(null);
     try {
-      const { data, error } = await supabase.functions.invoke('linkedin-api', {
-        body: { action: 'get_company_intelligence', accessToken, params: { accountId, breakdown: 'segments' } },
-      });
-      if (error) throw error;
-      if (data?.error) throw Object.assign(new Error(data.error), { kind: data.kind });
-      if (!Array.isArray(data?.segments)) throw Object.assign(new Error('The deployed edge function has no matched audience list yet — deploy linkedin-api.'), { kind: 'stale_deploy' });
-      setSegments(data.segments);
+      const list = await fetchSegments(accessToken, accountId);
+      if (segmentsFor.current === accountId) setSegments(list);
     } catch (e) {
+      const err = await asIntelError(e);
+      if (segmentsFor.current !== accountId) return;
       setSegments(null);
-      setSegmentsError(await asIntelError(e));
+      setSegmentsError(err);
     }
   }, [accessToken]);
 
   const reset = useCallback(() => {
-    runId.current++;
-    setIsLoading(false);
-    setScan(null);
+    setActiveKey('');
+    segmentsFor.current = '';
     setSegments(null);
     setSegmentsError(null);
     setCreativeBreakdowns({});
     setCampaignBreakdown(null);
     setAudienceBreakdown(null);
     setBreakdownError(null);
-    setCompanies([]);
-    setMeta(null);
-    setError(null);
     setCheck(null);
   }, []);
 
   return {
-    companies, meta, scan, isLoading, error, load, check, isChecking, runCheck, reset,
+    companies, meta, scan, isLoading, error, at, load, open, check, isChecking, runCheck, reset,
     campaignBreakdown, audienceBreakdown, loadingBreakdown, breakdownError, loadBreakdown,
     creativeBreakdowns, loadCreativeBreakdown,
     segments, segmentsError, loadSegments,

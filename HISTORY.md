@@ -1,5 +1,15 @@
 # HISTORY.md
 
+### Dec 24, 2026 — Account Intel starts loading when the account opens
+
+Reading all 115,576 companies of monday service takes an estimated 1.5 minutes, and the scan only
+started on *Load companies*. Gery's idea: start it when the account opens, while Overview is being
+read. The load moved out of the component into a module store, because a tab switch unmounts the tab
+and used to throw the list away. The 90-day list is the same request Overview's momentum makes, so
+the two share it. Cost: every account opened for more than 1.5 s now triggers the full scan (about
+230 LinkedIn requests on monday service), whether or not the tab is visited. If LinkedIn starts
+throttling, preload only the first 10,000. Checked against a mock; not yet timed live.
+
 ### Dec 24, 2026 — Account Intel reads every company, not the first 10,000
 
 monday service showed "Companies engaged 10,000 of 115,576 — capped". The cap was ours (20 pages of

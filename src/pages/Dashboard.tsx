@@ -4,6 +4,7 @@ import { useLinkedInAuth } from "@/hooks/useLinkedInAuth";
 import { useLinkedInAds } from "@/hooks/useLinkedInAds";
 import { useAuth } from "@/hooks/useAuth";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
+import { fetchSegments, preloadCompanies } from "@/hooks/useCompanyIntelligence";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Sidebar, navGroups } from "@/components/dashboard/Sidebar";
@@ -137,6 +138,18 @@ export default function Dashboard() {
       setSearchParams(firstAllowedTab === "overview" ? {} : { tab: firstAllowedTab }, { replace: true });
     }
   }, [access, activeTab, canView, firstAllowedTab, setSearchParams]);
+
+  // Account Intel's companies and matched audiences take a while on a large account,
+  // so start them as soon as one opens. The short wait skips accounts only clicked past.
+  const canSeeIntel = canView("account_intel");
+  useEffect(() => {
+    if (!accessToken || !selectedAccount || !canSeeIntel) return;
+    const t = setTimeout(() => {
+      preloadCompanies(accessToken, selectedAccount);
+      fetchSegments(accessToken, selectedAccount).catch(() => {}); // the tab asks again and shows the error
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [accessToken, selectedAccount, canSeeIntel]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Sidebar brand: the selected account's name, and its company page logo once

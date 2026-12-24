@@ -130,7 +130,7 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 
 export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaigns }: CompanyIntelligenceTableProps) {
   const {
-    companies, meta, scan, isLoading, error, load, check, isChecking, runCheck, reset,
+    companies, meta, scan, isLoading, error, at, load, open, check, isChecking, runCheck, reset,
     campaignBreakdown, audienceBreakdown, loadingBreakdown, breakdownError, loadBreakdown,
     creativeBreakdowns, loadCreativeBreakdown,
     segments, segmentsError, loadSegments,
@@ -166,12 +166,17 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
   useEffect(() => {
     reset();
     resetMovers();
+    // The tab opens on the list the dashboard is already loading, so the filters start there too.
+    setLookback('LAST_90_DAYS');
+    setAudience('all');
+    setCampaignId('all');
     setSegmentId('all');
     if (selectedAccount) {
+      open(selectedAccount);
       runCheck(selectedAccount);
       loadSegments(selectedAccount);
     }
-  }, [selectedAccount, runCheck, reset, resetMovers, loadSegments]);
+  }, [selectedAccount, open, runCheck, reset, resetMovers, loadSegments]);
 
   // Breakdowns follow the lookback the table was loaded with.
   const breakdownLookback = (meta?.lookbackWindow ?? lookback) as LookbackWindow;
@@ -552,7 +557,15 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
         )}
       </WidgetCard>
 
-      {error && (
+      {isLoading && !meta && (
+        <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+          Loading companies. A large account can take about 20 seconds.
+        </div>
+      )}
+
+      {/* When the connection check failed too, its card already explains why. */}
+      {error && check?.ok !== false && (
         <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/[0.05] px-4 py-3 text-xs">
           <AlertTriangle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
           <div><div className="font-medium">{error.message}</div>{ERROR_HELP[error.kind] && <div className="text-muted-foreground mt-0.5">{ERROR_HELP[error.kind]}</div>}</div>
@@ -586,7 +599,7 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
           <WidgetCard
             noPadding
             title={`${fmt(rows.length)} companies`}
-            subtitle={`${omitted ? `${fmt(omitted)} more only saw a few ads and are not listed · ` : ''}${levelLabel(meta.lookbackWindow)} · filter ${meta.filterCriteria.length > 1 ? `${meta.filterCriteria.length} merged requests` : meta.filterCriteria[0]}`}
+            subtitle={`${at ? `Updated ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ` : ''}${omitted ? `${fmt(omitted)} more only saw a few ads and are not listed · ` : ''}${levelLabel(meta.lookbackWindow)} · filter ${meta.filterCriteria.length > 1 ? `${meta.filterCriteria.length} merged requests` : meta.filterCriteria[0]}`}
             toolbar={
               <>
                 <SegmentedControl
