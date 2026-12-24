@@ -9,8 +9,10 @@ had no engagement at all. Engaged and organic-only companies in the tail were ne
 in the background in 10,000-row chunks and the edge returns only tail companies that did something,
 which keeps the payload small. The figure is split into *Companies reached* and *Companies engaged*.
 Breakdowns, Company Journey and Account momentum keep their old limits. Checked against a mocked
-23,000-company account (full scan, a throttled chunk, an old deploy). Not yet checked live: whether
-LinkedIn serves rows past 10,000, and whether it throttles three chunks at once.
+23,000-company account (full scan, a throttled chunk, an old deploy). Live on
+monday service after the deploy: three chunks at once (rows 10,000, 60,000 and 110,000) all answered
+in 9–17 s with no throttling, and the last one reached row 115,576. The final 5,576 rows hold 310
+organic-only companies, which the old cap could never show.
 
 ### Dec 20, 2026 — Raw Google queries stop running out of memory
 
