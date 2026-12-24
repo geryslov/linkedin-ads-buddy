@@ -33,6 +33,10 @@ export type AccountIntelQuery = {
   adSegmentIds?: string[];
   // Connection check: one row, one page.
   check?: boolean;
+  // Continue a truncated run from this row (single-filter runs only). Rows come
+  // back sorted by paid impressions, so this is the low-impression tail:
+  // impression-only companies are counted in meta.fetched but not returned.
+  scanStart?: number;
 };
 
 export type AccountIntelCompany = {
@@ -111,6 +115,11 @@ export function normalizeCompany(el: any): AccountIntelCompany {
   };
 }
 
+/** Anything beyond low-level ad impressions: a click, engagement, lead, organic activity or a level above VERY_LOW. */
+export const hasSignal = (c: AccountIntelCompany) =>
+  c.paidClicks > 0 || c.paidEngagements > 0 || c.paidLeads > 0 || c.paidQualifiedLeads > 0 || c.conversions > 0
+  || c.organicImpressions > 0 || c.organicEngagements > 0 || LEVELS.indexOf(c.engagementLevel) > 0;
+
 const companyKey = (c: AccountIntelCompany) => c.companyPageUrl || c.companyWebsite || c.companyName;
 
 // Per-seniority runs → one row per company: metrics summed, level = highest seen.
@@ -146,13 +155,13 @@ function classify403(text: string): AccountIntelError {
   return new AccountIntelError('LinkedIn refused the Company Intelligence request.', 403, 'forbidden', text);
 }
 
-async function fetchPages(accessToken: string, accountId: string, filterCriteria: string, check: boolean, fetchImpl: typeof fetch, maxPages = MAX_PAGES) {
+async function fetchPages(accessToken: string, accountId: string, filterCriteria: string, check: boolean, fetchImpl: typeof fetch, maxPages = MAX_PAGES, startAt = 0) {
   const companies: AccountIntelCompany[] = [];
   let total: number | null = null;
   let pages = 0;
   const count = check ? 1 : PAGE_SIZE;
   const account = urn('sponsoredAccount', accountId);
-  for (let start = 0; pages < (check ? 1 : maxPages); start += count) {
+  for (let start = startAt; pages < (check ? 1 : maxPages); start += count) {
     const url = `https://api.linkedin.com/rest/accountIntelligence?q=account&account=${account}&filterCriteria=${filterCriteria}&start=${start}&count=${count}`;
     const res = await fetchImpl(url, {
       headers: {
@@ -173,9 +182,9 @@ async function fetchPages(accessToken: string, accountId: string, filterCriteria
     if (typeof data?.paging?.total === 'number') total = data.paging.total;
     companies.push(...els.map(normalizeCompany));
     const hasNext = Array.isArray(data?.paging?.links) && data.paging.links.some((l: any) => l?.rel === 'next');
-    if (!els.length || els.length < count || (total !== null && companies.length >= total) || (!hasNext && total === null)) break;
+    if (!els.length || els.length < count || (total !== null && startAt + companies.length >= total) || (!hasNext && total === null)) break;
   }
-  return { companies, total, pages, truncated: total !== null && companies.length < total };
+  return { companies, total, pages, truncated: total !== null && startAt + companies.length < total };
 }
 
 export async function fetchAccountIntel(accessToken: string, q: AccountIntelQuery, fetchImpl: typeof fetch = fetch) {
@@ -208,13 +217,15 @@ export async function fetchAccountIntel(accessToken: string, q: AccountIntelQuer
   }
 
   const filterCriteria = buildFilterCriteria(q, seniorities[0] || q.seniority);
-  const r = await fetchPages(accessToken, accountId, filterCriteria, q.check === true, fetchImpl);
+  const scanStart = Math.max(0, Math.trunc(Number(q.scanStart) || 0));
+  const r = await fetchPages(accessToken, accountId, filterCriteria, q.check === true, fetchImpl, MAX_PAGES, scanStart);
   return {
-    companies: r.companies,
+    companies: scanStart ? r.companies.filter(hasSignal) : r.companies,
     meta: {
       version: ACCOUNT_INTEL_VERSION, accountId, lookbackWindow: q.lookbackWindow || 'LAST_90_DAYS',
       filterCriteria: [filterCriteria],
       total: r.total, fetched: r.companies.length, pages: r.pages, truncated: r.truncated,
+      ...(scanStart ? { scanStart } : {}),
       durationMs: Date.now() - started,
     },
   };

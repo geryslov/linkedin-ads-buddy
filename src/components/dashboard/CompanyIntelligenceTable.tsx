@@ -53,6 +53,11 @@ const mixOf = (c: CompanyIntelligence): Mix => {
   const organic = c.organicImpressions > 0 || c.organicEngagements > 0;
   return paid && organic ? 'both' : paid ? 'paid' : organic ? 'organic' : 'none';
 };
+/** Did something, rather than only being shown an ad or post. */
+const isEngaged = (c: CompanyIntelligence) =>
+  c.paidClicks > 0 || c.paidEngagements > 0 || c.paidLeads > 0 || c.conversions > 0 || c.organicEngagements > 0;
+/** Rows drawn at a time; a big account has tens of thousands. */
+const ROW_STEP = 500;
 const MIX_LABEL: Record<Mix, string> = { both: 'Paid + organic', paid: 'Paid only', organic: 'Organic only', none: 'Below threshold' };
 
 type SortKey = 'paidImpressions' | 'paidClicks' | 'paidLeads' | 'paidQualifiedLeads' | 'organicImpressions' | 'organicEngagements' | 'engagementLevel';
@@ -125,7 +130,7 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 
 export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaigns }: CompanyIntelligenceTableProps) {
   const {
-    companies, meta, isLoading, error, load, check, isChecking, runCheck, reset,
+    companies, meta, scan, isLoading, error, load, check, isChecking, runCheck, reset,
     campaignBreakdown, audienceBreakdown, loadingBreakdown, breakdownError, loadBreakdown,
     creativeBreakdowns, loadCreativeBreakdown,
     segments, segmentsError, loadSegments,
@@ -139,6 +144,7 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
   const [segmentId, setSegmentId] = useState<string>('all');
   const [mix, setMix] = useState<Mix | 'all'>('all');
   const [query, setQuery] = useState('');
+  const [visible, setVisible] = useState(ROW_STEP);
   const [sortKey, setSortKey] = useState<SortKey>('paidImpressions');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [expandedObjectives, setExpandedObjectives] = useState<Set<string>>(new Set());
@@ -201,11 +207,13 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
   const stats = useMemo(() => {
     const byMix: Record<Mix, number> = { both: 0, paid: 0, organic: 0, none: 0 };
     let hot = 0;
+    let engaged = 0;
     for (const c of companies) {
       byMix[mixOf(c)]++;
+      if (isEngaged(c)) engaged++;
       if (c.engagementLevel === 'HIGH' || c.engagementLevel === 'VERY_HIGH') hot++;
     }
-    return { byMix, hot };
+    return { byMix, hot, engaged };
   }, [companies]);
 
   const rows = useMemo(() => {
@@ -217,6 +225,15 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
         ? LEVEL_RANK.indexOf(b.engagementLevel) - LEVEL_RANK.indexOf(a.engagementLevel) || b.paidImpressions - a.paidImpressions
         : b[sortKey] - a[sortKey]);
   }, [companies, mix, query, sortKey]);
+
+  useEffect(() => setVisible(ROW_STEP), [mix, query, sortKey, meta]);
+
+  // Companies LinkedIn reports, how many were read, and how many impression-only ones are left out of the table.
+  const merged = (meta?.filterCriteria.length ?? 0) > 1;
+  const reached = merged ? companies.length : meta?.total ?? companies.length;
+  const scanned = scan?.scanned ?? meta?.fetched ?? 0;
+  const incomplete = !scan?.running && (merged ? !!meta?.truncated : scanned < reached);
+  const omitted = scan ? Math.max(0, scanned - companies.length) : 0;
 
   const exportCsv = () => exportToCSV(
     rows.map((c) => ({ ...c, mix: MIX_LABEL[mixOf(c)], seniorities: (c.seniorities || []).map((s) => SENIORITIES[s] || s).join(' ') })),
@@ -544,8 +561,23 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
 
       {meta && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Kpi label="Companies engaged" value={fmt(companies.length)} hint={meta.truncated ? `of ${fmt(meta.total ?? 0)} — capped` : `${meta.pages} page${meta.pages === 1 ? '' : 's'} · ${meta.durationMs} ms`} />
+          {scan?.running && (
+            <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+              Read {fmt(scan.scanned)} of {fmt(scan.total)} companies. The figures below grow until this finishes.
+            </div>
+          )}
+          {incomplete && (
+            <div className="flex items-start gap-2 text-xs text-muted-foreground">
+              <AlertTriangle className="h-3.5 w-3.5 mt-px shrink-0 text-warning" />
+              {merged
+                ? 'At least one seniority has more than 10,000 companies, so only its top 10,000 by paid impressions are included.'
+                : `Read ${fmt(scanned)} of ${fmt(reached)} companies, so the figures below are too low. ${scan?.error?.message ?? ''} ${scan?.error ? ERROR_HELP[scan.error.kind] ?? 'Reload to try again.' : ''}`}
+            </div>
+          )}
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <Kpi label="Companies reached" value={fmt(reached)} hint="Saw or engaged with your ads or page" />
+            <Kpi label="Companies engaged" value={fmt(stats.engaged)} hint="At least one click, engagement or lead" />
             <Kpi label="High / very high" value={fmt(stats.hot)} hint="LinkedIn engagement level" />
             <Kpi label="Paid + organic" value={fmt(stats.byMix.both)} hint="Seeing ads and engaging with your page" />
             <Kpi label="Organic only" value={fmt(stats.byMix.organic)} hint={campaignScoped ? 'n/a with a campaign filter' : 'Engaging, but not reached by ads'} />
@@ -554,7 +586,7 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
           <WidgetCard
             noPadding
             title={`${fmt(rows.length)} companies`}
-            subtitle={`${levelLabel(meta.lookbackWindow)} · filter ${meta.filterCriteria.length > 1 ? `${meta.filterCriteria.length} merged requests` : meta.filterCriteria[0]}`}
+            subtitle={`${omitted ? `${fmt(omitted)} more only saw a few ads and are not listed · ` : ''}${levelLabel(meta.lookbackWindow)} · filter ${meta.filterCriteria.length > 1 ? `${meta.filterCriteria.length} merged requests` : meta.filterCriteria[0]}`}
             toolbar={
               <>
                 <SegmentedControl
@@ -610,7 +642,7 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((c) => {
+                    {rows.slice(0, visible).map((c) => {
                       const m = mixOf(c);
                       const key = companyKey(c);
                       const open = expanded.has(key);
@@ -648,6 +680,12 @@ export function CompanyIntelligenceTable({ accessToken, selectedAccount, campaig
                     })}
                   </tbody>
                 </table>
+                {rows.length > visible && (
+                  <div className="flex items-center justify-center gap-3 border-t border-border/50 py-3 text-xs text-muted-foreground">
+                    Showing {fmt(visible)} of {fmt(rows.length)}
+                    <Button variant="outline" size="sm" onClick={() => setVisible((v) => v + ROW_STEP)}>Show {ROW_STEP} more</Button>
+                  </div>
+                )}
               </div>
             )}
           </WidgetCard>

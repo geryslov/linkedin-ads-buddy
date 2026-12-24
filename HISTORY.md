@@ -1,5 +1,17 @@
 # HISTORY.md
 
+### Dec 24, 2026 — Account Intel reads every company, not the first 10,000
+
+monday service showed "Companies engaged 10,000 of 115,576 — capped". The cap was ours (20 pages of
+500), and the label was wrong too: rows come sorted by paid impressions, and 9,611 of those 10,000
+had no engagement at all. Engaged and organic-only companies in the tail were never read, so
+"Organic only" was always 0. `get_company_intelligence` now takes `scanStart`; the tab reads the rest
+in the background in 10,000-row chunks and the edge returns only tail companies that did something,
+which keeps the payload small. The figure is split into *Companies reached* and *Companies engaged*.
+Breakdowns, Company Journey and Account momentum keep their old limits. Checked against a mocked
+23,000-company account (full scan, a throttled chunk, an old deploy). Not yet checked live: whether
+LinkedIn serves rows past 10,000, and whether it throttles three chunks at once.
+
 ### Dec 20, 2026 — Raw Google queries stop running out of memory
 
 Checking placements and time splits: hour of day and day of week work on Hyro. Placements work too,

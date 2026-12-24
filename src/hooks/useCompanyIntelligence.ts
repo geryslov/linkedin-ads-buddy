@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
 export type LookbackWindow = 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'LAST_60_DAYS' | 'LAST_90_DAYS' | 'LAST_180_DAYS' | 'LAST_365_DAYS';
@@ -38,7 +38,20 @@ export interface CompanyIntelligenceMeta {
   truncated: boolean;
   bySeniority?: Record<string, number>;
   durationMs: number;
+  /** Set on a continuation chunk: the row it started from. */
+  scanStart?: number;
 }
+
+/** Progress of the background scan past the first response's row cap. */
+export interface TailScan {
+  scanned: number;
+  total: number;
+  running: boolean;
+  /** Chunks that failed or came back short; their companies are missing. */
+  error: IntelError | null;
+}
+
+const SCAN_CONCURRENCY = 3;
 
 /** `all`, `dm` (Director+ merged), `sen:<id>` or `fn:<JOB_FUNCTION>`. */
 export type Audience = string;
@@ -202,6 +215,9 @@ export function useCompanyIntelligence(accessToken: string | null) {
   const [meta, setMeta] = useState<CompanyIntelligenceMeta | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<IntelError | null>(null);
+  const [scan, setScan] = useState<TailScan | null>(null);
+  // Bumped by every load and reset, so a scan for a previous query stops writing.
+  const runId = useRef(0);
   const [check, setCheck] = useState<ConnectionCheck | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [campaignBreakdown, setCampaignBreakdown] = useState<Breakdown | null>(null);
@@ -229,19 +245,69 @@ export function useCompanyIntelligence(accessToken: string | null) {
 
   const load = useCallback(async (accountId: string, q: CompanyIntelligenceQuery) => {
     if (!accessToken || !accountId) return;
+    const run = ++runId.current;
+    const current = () => runId.current === run;
+    const params = toParams(accountId, q);
     setIsLoading(true);
     setError(null);
+    setScan(null);
+    let first: { companies: CompanyIntelligence[]; meta: CompanyIntelligenceMeta };
     try {
-      const data = await invoke(accessToken, toParams(accountId, q));
-      setCompanies(data.companies);
-      setMeta(data.meta);
+      first = await invoke(accessToken, params);
+      if (!current()) return;
+      setCompanies(first.companies);
+      setMeta(first.meta);
     } catch (e) {
-      setError(await asIntelError(e));
+      const err = await asIntelError(e);
+      if (!current()) return;
+      setError(err);
       setCompanies([]);
       setMeta(null);
+      return;
     } finally {
-      setIsLoading(false);
+      if (current()) setIsLoading(false);
     }
+
+    // The first response stops at 10,000 rows, sorted by paid impressions. Scan
+    // the rest in chunks of the same size; the edge returns only the companies
+    // with a click, engagement, lead, organic activity or a raised level.
+    // Merged seniority runs have no single row order to continue from.
+    const { total, fetched, truncated, filterCriteria } = first.meta;
+    if (!truncated || !total || !fetched || filterCriteria.length > 1) return;
+    const byKey = new Map(first.companies.map((c) => [companyKey(c), c]));
+    const starts: number[] = [];
+    for (let s = fetched; s < total; s += fetched) starts.push(s);
+    let scanned = fetched;
+    let failure: IntelError | null = null;
+    const publish = (running: boolean) => current() && setScan({ scanned, total, running, error: failure });
+    publish(true);
+    const worker = async () => {
+      while (starts.length && current()) {
+        const scanStart = starts.shift()!;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const chunk = await invoke(accessToken, { ...params, scanStart });
+            // An older deploy ignores scanStart and answers with the first page again.
+            if (chunk.meta.scanStart !== scanStart) throw Object.assign(new Error('The deployed edge function cannot load past the first 10,000 companies yet — deploy linkedin-api.'), { kind: 'stale_deploy' });
+            if (!current()) return;
+            scanned += chunk.meta.fetched;
+            if (chunk.meta.fetched < Math.min(fetched, total - scanStart)) failure ??= { message: 'LinkedIn returned fewer companies than it reported.', kind: 'partial' };
+            for (const c of chunk.companies) if (!byKey.has(companyKey(c))) byKey.set(companyKey(c), c);
+            setCompanies([...byKey.values()]);
+            break;
+          } catch (e) {
+            const err = await asIntelError(e);
+            const fatal = ['stale_deploy', 'token_invalid'].includes(err.kind);
+            if (fatal) starts.length = 0;
+            if (fatal || attempt === 1) { failure = err; break; }
+            await new Promise((r) => setTimeout(r, 3000));
+          }
+        }
+        publish(true);
+      }
+    };
+    await Promise.all(Array.from({ length: SCAN_CONCURRENCY }, worker));
+    publish(false);
   }, [accessToken]);
 
   /** One batch per account (+ lookback for campaigns) fills every company's breakdown. */
@@ -299,6 +365,9 @@ export function useCompanyIntelligence(accessToken: string | null) {
   }, [accessToken]);
 
   const reset = useCallback(() => {
+    runId.current++;
+    setIsLoading(false);
+    setScan(null);
     setSegments(null);
     setSegmentsError(null);
     setCreativeBreakdowns({});
@@ -312,7 +381,7 @@ export function useCompanyIntelligence(accessToken: string | null) {
   }, []);
 
   return {
-    companies, meta, isLoading, error, load, check, isChecking, runCheck, reset,
+    companies, meta, scan, isLoading, error, load, check, isChecking, runCheck, reset,
     campaignBreakdown, audienceBreakdown, loadingBreakdown, breakdownError, loadBreakdown,
     creativeBreakdowns, loadCreativeBreakdown,
     segments, segmentsError, loadSegments,

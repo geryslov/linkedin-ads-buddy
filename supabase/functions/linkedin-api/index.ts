@@ -4207,7 +4207,7 @@ async function handleRequest(req: Request): Promise<Response> {
             campaignGroupId: ai.campaignGroupId, objectiveType: ai.objectiveType, seniority: ai.seniority,
             seniorities: Array.isArray(ai.seniorities) ? ai.seniorities.map(String) : undefined,
             jobFunction: ai.jobFunction, adSegmentIds: Array.isArray(ai.adSegmentIds) ? ai.adSegmentIds.map(String) : undefined,
-            check: ai.check === true,
+            check: ai.check === true, scanStart: ai.scanStart,
           });
           return new Response(JSON.stringify(result), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         } catch (e) {

@@ -57,6 +57,27 @@ test('pages until a short page and sends version 202610', async () => {
   expect(r.meta.truncated).toBe(false);
 });
 
+test('scanStart continues from a row, stops at the total and drops impression-only companies', async () => {
+  const quiet = { paidClicks: 0, paidEngagements: 0, paidLeads: 0, paidQualifiedLeads: 0, conversions: 0, organicImpressions: 0, organicEngagements: 0 };
+  const starts: number[] = [];
+  const fake = (async (url: string) => {
+    const start = Number(new URL(url).searchParams.get('start'));
+    starts.push(start);
+    const n = Math.min(500, 11000 - start);
+    return json({
+      elements: Array.from({ length: n }, (_, i) => el(`C${start + i}`, { ...quiet, ...(i === 0 ? { organicEngagements: 1 } : i === 1 ? { engagementLevel: 'HIGH' } : {}) })),
+      paging: { start, count: 500, total: 11000, links: [] },
+    });
+  }) as unknown as typeof fetch;
+  const r = await fetchAccountIntel('t', { accountId: '1', scanStart: 10000 }, fake);
+  expect(starts).toEqual([10000, 10500]);
+  expect(r.companies.map((c) => c.companyName)).toEqual(['C10000', 'C10001', 'C10500', 'C10501']);
+  expect(r.meta).toMatchObject({ scanStart: 10000, fetched: 1000, total: 11000, truncated: false });
+  const first = await fetchAccountIntel('t', { accountId: '1' }, fake);
+  expect(first.companies.length).toBe(10000);
+  expect(first.meta.truncated).toBe(true);
+});
+
 test('403s are classified by cause', async () => {
   const deny = (msg: string) => (async () => json({ message: msg }, 403)) as unknown as typeof fetch;
   await expect(fetchAccountIntel('t', { accountId: '1' }, deny('ACCESS_DENIED: Not enough permissions to access /accountIntelligence API')))
