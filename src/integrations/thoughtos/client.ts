@@ -23,8 +23,8 @@ const DRAFT_COLUMNS = [
 
 /**
  * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
- * publishing one post, saving new drafts, and changing a post's text or writer. Anything
- * else (scheduling, deleting a post, changing a status) is refused before it is sent. One
+ * publishing one post, changing or deleting one published post, saving new drafts, and changing a post's text or writer. Anything
+ * else (scheduling, deleting a post's row, changing a status) is refused before it is sent. One
  * document can be deleted by its id, after its posts are detached from it. One person's role
  * can be changed, or their access removed, by the id of their membership.
  */

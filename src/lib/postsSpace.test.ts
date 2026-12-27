@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'bun:test';
-import { adsByPost, mergePeople, peopleCsv, postOfSection, postsByMonth, standout, stageOf, titleOf, usualImpressions, voiceIntro, type Post, type Reactor } from './postsSpace';
+import { adsByPost, isLivePost, mergePeople, peopleCsv, postOfSection, postsByMonth, standout, stageOf, titleOf, usualImpressions, voiceIntro, type Post, type Reactor } from './postsSpace';
 import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
 const like = (over: Partial<Reactor>): Reactor => ({
   post_id: 'p', actor_name: 'Dana', actor_headline: null, actor_profile_url: null, actor_avatar_url: null, reaction_type: 'like', ...over,
+});
+
+describe('isLivePost', () => {
+  const live = { publish_method: 'linkedin_api', linkedin_deleted_at: null, linkedin_post_urn: 'urn:li:share:1' } as Post;
+  it('is only a post ThoughtOS published and nobody deleted', () => {
+    expect(isLivePost(live)).toBe(true);
+    expect(isLivePost({ ...live, linkedin_deleted_at: '2026-12-27' })).toBe(false);
+    expect(isLivePost({ ...live, publish_method: 'manual' })).toBe(false);
+    expect(isLivePost({ ...live, linkedin_post_urn: 'urn:li:activity:1' })).toBe(false);
+    expect(isLivePost({ ...live, linkedin_post_urn: null })).toBe(false);
+  });
 });
 
 describe('stageOf', () => {

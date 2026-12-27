@@ -63,7 +63,7 @@ export interface TargetPost {
 // Never select publisher tokens: the columns sit on the same row.
 const COLUMNS = {
   posts:
-    'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,document_id,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
+    'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,publish_method,linkedin_deleted_at,document_id,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
   publishers: 'id,name,headline,role,linkedin_url,avatar_url,linkedin_connected,voice_profile,followers_count',
   documents: 'id,title,status,content,updated_at,created_at,publisher_ids',
   workspace_members: 'id,user_id,email,role',

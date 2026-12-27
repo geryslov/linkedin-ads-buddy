@@ -95,7 +95,7 @@ export function Posts({ workspaceId, accessToken, accountId, currency }: SpacePr
           {published.length > FIRST && !all.published && <Button variant="outline" className="mt-4" onClick={() => setAll({ ...all, published: true })}>Show all {published.length}</Button>}
         </Block>
       </div>
-      <PostSheet post={open} onClose={() => setOpenId(null)} ads={open && adsOf(ads, open)} money={moneyIn(currency)} workspaceId={workspaceId} />
+      <PostSheet post={open} onClose={() => setOpenId(null)} ads={ads} money={moneyIn(currency)} workspaceId={workspaceId} />
     </Loaded>
   );
 }

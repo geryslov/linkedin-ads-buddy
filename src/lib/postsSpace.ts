@@ -22,6 +22,10 @@ export interface Post {
   schedule_error: string | null;
   linkedin_post_url: string | null;
   linkedin_post_urn: string | null;
+  /** 'linkedin_api' = published through ThoughtOS. */
+  publish_method: string | null;
+  /** Deleted from LinkedIn; the results stay as they were then. */
+  linkedin_deleted_at: string | null;
   document_id: string | null;
   media_url: string | null;
   impressions: number | null;
@@ -62,6 +66,10 @@ export function stageOf(p: Pick<Post, 'status' | 'published_at' | 'linkedin_post
 
 /** A draft nobody has scheduled: the only posts Buddy edits, reassigns or publishes. */
 export const isOpenDraft = (p: Post) => p.status === 'draft' && !p.schedule_status && stageOf(p) === 'drafts';
+
+/** Live on LinkedIn and published through ThoughtOS: the only live posts Buddy edits or deletes. */
+export const isLivePost = (p: Post) =>
+  p.publish_method === 'linkedin_api' && !p.linkedin_deleted_at && /^urn:li:(share|ugcPost):\d+$/.test(p.linkedin_post_urn ?? '');
 
 export interface Section {
   id: string;

@@ -166,13 +166,18 @@ people shown (name, headline, profile, reactions by type, comments).
 - Publish: a saved, unscheduled draft goes to the writer's own LinkedIn through ThoughtOS's
   `linkedin-post`, after a confirmation. Refused for a video, over 3,000 characters, a writer without
   LinkedIn, or a post that changed meanwhile. An unclear answer (5xx, timeout) locks the button.
+- Edit or delete a live post ([LivePost.tsx](src/components/posts/LivePost.tsx), in the post's panel):
+  only posts published through ThoughtOS (`isLivePost`), for people who may publish, while the writer is
+  connected to LinkedIn. Both confirm first and say when the post runs in ads. They go through
+  `linkedin-post` with `action: 'edit' | 'delete'`. A deleted post keeps its row, text and results,
+  marked "Deleted from LinkedIn" (`posts.linkedin_deleted_at`), and is no longer synced.
 - Delete a document: platform admins only, after a confirmation. Its posts are detached first and stay
   in Posts (the database refuses otherwise); a failed delete attaches them again.
 - Writing, assigning and publishing show for platform admins and workspace `admin` / `creator`, the
   rule in ThoughtOS's database. Workspace owners are left out there, though ThoughtOS's screens let
   them in.
 - Data: ThoughtOS's own Supabase through [client.ts](src/integrations/thoughtos/client.ts).
-  `isAllowedRequest` there lists every request Buddy may send; scheduling, deleting posts and status
+  `isAllowedRequest` there lists every request Buddy may send; scheduling, deleting a post's row and status
   changes are refused in the browser before they leave. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
   the publisher token columns.
 - Sign-in: [signIn.ts](src/integrations/thoughtos/signIn.ts) opens a popup that returns to

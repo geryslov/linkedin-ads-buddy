@@ -5,8 +5,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { WidgetCard } from '@/components/dashboard/widgets';
 import { cn } from '@/lib/utils';
 import { useCanWrite, type usePostAds } from '@/hooks/usePostsSpace';
-import { isOpenDraft, postDate, stageOf, type Post, type PostAds } from '@/lib/postsSpace';
+import { isLivePost, isOpenDraft, postDate, stageOf, type Post, type PostAds } from '@/lib/postsSpace';
 import { DraftEditor } from './DraftEditor';
+import { LivePost } from './LivePost';
 import { PeoplePanel } from './PeoplePanel';
 
 export interface SpaceProps {
@@ -47,6 +48,7 @@ export const adsOf = (ads: Ads, p: Post): PostAds | undefined => (p.linkedin_pos
 
 /** Whether a published post runs as an ad, with the slow check's waiting and failed states. */
 export function AdsChip({ post, ads }: { post: Post; ads: Ads }) {
+  if (post.linkedin_deleted_at) return <span className="whitespace-nowrap text-sm text-muted-foreground">Deleted from LinkedIn</span>;
   if (ads.isLoading) return <Loader2 aria-label="Checking ads" className="h-3.5 w-3.5 animate-spin text-muted-foreground" />;
   if (ads.error || !ads.data) return <span className="text-sm text-muted-foreground">Ads unknown</span>;
   const a = adsOf(ads, post);
@@ -92,7 +94,7 @@ export function ReactionsSheet({ open, onClose, title = 'Reactions', startWith =
   );
 }
 
-export function PostSheet({ post, onClose, ...detail }: { post?: Post; onClose: () => void; ads?: PostAds; money: (n: number) => string; workspaceId: string }) {
+export function PostSheet({ post, onClose, ...detail }: { post?: Post; onClose: () => void; ads?: Ads; money: (n: number) => string; workspaceId: string }) {
   return (
     <Sheet open={!!post} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -102,8 +104,9 @@ export function PostSheet({ post, onClose, ...detail }: { post?: Post; onClose: 
   );
 }
 
-function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostAds; money: (n: number) => string; workspaceId: string }) {
+function PostDetail({ post, ads: allAds, money, workspaceId }: { post: Post; ads?: Ads; money: (n: number) => string; workspaceId: string }) {
   const canWrite = useCanWrite(workspaceId);
+  const ads = allAds && adsOf(allAds, post);
   const rows: [string, string][] = [
     ['Impressions, including ads', int(post.impressions)],
     ['People reached', int(post.unique_impressions)],
@@ -121,9 +124,12 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
       </SheetHeader>
       {canWrite && isOpenDraft(post)
         ? <DraftEditor key={post.id} post={post} workspaceId={workspaceId} />
+        : canWrite && isLivePost(post)
+        ? <LivePost key={post.id} post={post} workspaceId={workspaceId} ads={ads} adsKnown={!!allAds?.data} />
         : <p dir="auto" className="mt-4 whitespace-pre-line text-sm leading-relaxed">{post.content}</p>}
       {post.media_url && <img src={post.media_url} alt="" className="mt-3 max-h-64 rounded-lg border border-border" />}
-      {post.linkedin_post_url && (
+      {post.linkedin_deleted_at && <p className="mt-3 text-sm text-text-2">Deleted from LinkedIn on {day(post.linkedin_deleted_at)}. The results are from before that.</p>}
+      {post.linkedin_post_url && !post.linkedin_deleted_at && (
         <a href={post.linkedin_post_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
           Open on LinkedIn <ExternalLink className="h-3.5 w-3.5" />
         </a>

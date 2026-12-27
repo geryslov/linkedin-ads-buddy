@@ -237,6 +237,28 @@ export async function publishDraft(post: Post, writer: Publisher): Promise<strin
   return data.linkedinPostUrl ?? null;
 }
 
+/** Edits or deletes a live post on LinkedIn. Both are safe to repeat after an unclear answer. */
+async function changeLive(body: { action: 'edit' | 'delete'; postId: string; text?: string; previousText?: string }) {
+  const { data, error } = await thoughtos.functions.invoke('linkedin-post', { body });
+  if (!error && data?.success) return;
+  const detail = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+  throw new Error(String(detail?.error || 'No clear answer from LinkedIn. It is safe to try again.').slice(0, 300));
+}
+
+/** Replaces the text of a live post on LinkedIn, and in the document it came from. */
+export async function editLivePost(post: Post, text: string) {
+  // Found before the change, because the section is matched by the old text.
+  const linked = post.document_id ? await sectionOf(post) : undefined;
+  await changeLive({ action: 'edit', postId: post.id, text, previousText: post.content });
+  if (linked) {
+    const synced = await thoughtos.from('document_sections').update({ content: text }).eq('id', linked.id);
+    if (synced.error) console.error('[posts] document section not updated:', synced.error);
+  }
+}
+
+/** Deletes a post from LinkedIn for good. ThoughtOS keeps its text and results. */
+export const deleteLivePost = (post: Post) => changeLive({ action: 'delete', postId: post.id });
+
 export async function isPlatformAdmin(): Promise<boolean> {
   const userId = (await thoughtos.auth.getSession()).data.session?.user.id;
   if (!userId) return false;

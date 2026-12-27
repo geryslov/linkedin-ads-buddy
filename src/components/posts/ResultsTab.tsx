@@ -100,7 +100,7 @@ export function Results({ workspaceId, accessToken, accountId, currency }: Space
               <Facts post={picked} spend={adsOf(ads, picked)?.spend} money={moneyIn(currency)} />
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => setDetail(true)}>Full post and results</Button>
-                {picked.linkedin_post_url && (
+                {picked.linkedin_post_url && !picked.linkedin_deleted_at && (
                   <Button variant="ghost" asChild>
                     <a href={picked.linkedin_post_url} target="_blank" rel="noopener noreferrer">Open on LinkedIn <ExternalLink /></a>
                   </Button>
@@ -120,7 +120,7 @@ export function Results({ workspaceId, accessToken, accountId, currency }: Space
               </div>
             </div>
           </section>
-          <PostSheet post={detail ? picked : undefined} onClose={() => setDetail(false)} ads={adsOf(ads, picked)} money={moneyIn(currency)} workspaceId={workspaceId} />
+          <PostSheet post={detail ? picked : undefined} onClose={() => setDetail(false)} ads={ads} money={moneyIn(currency)} workspaceId={workspaceId} />
           <ReactionsSheet open={everyone} onClose={() => setEveryone(false)} title="Everyone who engaged" startWith={null} subtitle="Across all published posts" posts={published} workspaceId={workspaceId} />
         </>
       )}

@@ -1,5 +1,15 @@
 # HISTORY.md
 
+### Dec 27, 2026 — ThoughtOS space: edit and delete live posts
+
+Gery asked whether posts published through ThoughtOS can be deleted, then edited. LinkedIn's Posts API
+has both; its docs name no permission for them, and one developer reports both working with
+`w_member_social`, which writers already grant. **Tested against a fake LinkedIn only.** Choices:
+deleting keeps the row, because the results and the people who engaged hang on it; a delete refused by
+`/rest/posts` is retried on `/v2/ugcPosts`, where ThoughtOS creates its posts; edited text is escaped
+for LinkedIn's "little text" format, where a bare bracket can cut a post short without an error. Buddy
+selects the new `linkedin_deleted_at` column, so ThoughtOS's migration must be live before Buddy.
+
 ### Dec 27, 2026 — ThoughtOS space: invite people and change access
 
 Gery could not find where to invite someone or edit their access: Buddy only listed the names, and

@@ -118,7 +118,7 @@ export function DraftEditor({ post, workspaceId }: { post: Post; workspaceId: st
           <AlertDialogHeader>
             <AlertDialogTitle>Publish as {writer?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This goes live on {writer?.name}'s own LinkedIn profile now, visible to everyone. Buddy cannot take it back.
+              This goes live on {writer?.name}'s own LinkedIn profile now, visible to everyone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <p dir="auto" className="max-h-60 overflow-y-auto whitespace-pre-line rounded-lg border border-border p-3 text-sm">{base.content}</p>
