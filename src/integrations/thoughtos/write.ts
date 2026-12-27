@@ -2,7 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { thoughtos } from './client';
 import { parsePosts, type DraftPost } from '@/lib/aiPosts';
 import type { Publisher } from '@/hooks/usePostsSpace';
-import type { Post } from '@/lib/postsSpace';
+import { isOpenDraft, postOfSection, type Post, type Section } from '@/lib/postsSpace';
 
 async function callAi(name: 'create-document' | 'rewrite-section', body: object) {
   const { data, error } = await thoughtos.functions.invoke(name, { body });
@@ -39,6 +39,9 @@ export interface Batch {
   posts: DraftPost[];
 }
 
+/** The model often opens with "**Post 1: Hook**", which ThoughtOS hands back as the title. */
+const cleanTitle = (t = '') => t.replace(/[*#]/g, '').replace(/^\s*Post\s*\d+\s*[:\-—]?\s*/i, '').trim();
+
 export async function createPosts(b: Brief): Promise<Batch> {
   const { title, content } = await callAi('create-document', {
     topic: b.topic,
@@ -49,7 +52,7 @@ export async function createPosts(b: Brief): Promise<Batch> {
     postCount: b.count,
     publisherProfiles: b.writers.map((w) => ({ name: w.name, linkedinUrl: w.linkedin_url || '', voiceProfile: w.voice_profile || '' })),
   });
-  return { documentId: crypto.randomUUID(), title: title || b.topic, original: content, ...parsePosts(content, b.writers) };
+  return { documentId: crypto.randomUUID(), title: cleanTitle(title) || b.topic, original: content, ...parsePosts(content, b.writers) };
 }
 
 export async function rewritePost(content: string, tone: string, length: string, writer?: Publisher): Promise<string> {
@@ -100,36 +103,97 @@ export async function saveBatch(batch: Batch, workspaceId: string, writers: Publ
   );
   if (sections.error) throw sections.error;
 
-  const posts = await thoughtos.from('posts').upsert(
-    batch.posts.map((p) => ({
-      id: p.id,
-      content: p.content,
-      status: 'draft',
-      scheduled_date: new Date().toISOString().slice(0, 10),
-      publisher_name: writerOf(p).name,
-      publisher_role: writerOf(p).role,
-      linkedin_url: writerOf(p).linkedin_url,
-      created_by: user.id,
-      document_id: batch.documentId,
-      workspace_id: workspaceId,
-    })),
-    once,
-  );
-  if (posts.error) throw posts.error;
+  await insertDrafts(batch.posts.map((p) => ({ id: p.id, content: p.content, writer: writerOf(p) })), batch.documentId, workspaceId, user.id);
 }
 
-/** Changes a draft's text, unless someone changed the post since `post` was loaded. Returns the saved version. */
-export async function updateDraft(post: Post, content: string): Promise<Post> {
+const writerColumns = (w: Publisher) => ({ publisher_name: w.name, publisher_role: w.role, linkedin_url: w.linkedin_url });
+
+/** Safe to repeat: a draft whose id already exists is left alone. */
+async function insertDrafts(drafts: { id: string; content: string; writer: Publisher }[], documentId: string, workspaceId: string, userId: string) {
+  const { error } = await thoughtos.from('posts').upsert(
+    drafts.map((d) => ({
+      id: d.id,
+      content: d.content,
+      status: 'draft',
+      scheduled_date: new Date().toISOString().slice(0, 10),
+      ...writerColumns(d.writer),
+      created_by: userId,
+      document_id: documentId,
+      workspace_id: workspaceId,
+    })),
+    { onConflict: 'id', ignoreDuplicates: true },
+  );
+  if (error) throw error;
+}
+
+/** Makes a draft from a document section that has none. The post takes the section's id, so it cannot be made twice. */
+export async function draftFromSection(section: Section, writer: Publisher, workspaceId: string) {
   const user = await currentUser();
+  await insertDrafts([{ id: section.id, content: section.content, writer }], section.document_id, workspaceId, user.id);
+  const { error } = await thoughtos.from('document_sections').update({ publisher_id: writer.id }).eq('id', section.id);
+  if (error) throw error;
+}
+
+/** Splits a document that has no sections yet into sections and drafts for one writer. */
+export async function splitDocument(documentId: string, posts: DraftPost[], writer: Publisher, workspaceId: string) {
+  const user = await currentUser();
+  const { error } = await thoughtos.from('document_sections').upsert(
+    posts.map((p, i) => ({
+      id: p.sectionId,
+      document_id: documentId,
+      section_number: i + 1,
+      content: p.content,
+      status: 'pending',
+      appendix: p.sources,
+      publisher_id: writer.id,
+    })),
+    { onConflict: 'id', ignoreDuplicates: true },
+  );
+  if (error) throw error;
+  await insertDrafts(posts.map((p) => ({ id: p.id, content: p.content, writer })), documentId, workspaceId, user.id);
+}
+
+const CHANGED = 'This post changed in ThoughtOS since you opened it. Copy your text, then refresh the page.';
+
+/** Updates a draft, unless it changed since `post` was loaded, and keeps its document section the same. */
+async function patchDraft(post: Post, change: Partial<Post>, section: { content?: string; publisher_id?: string }): Promise<Post> {
+  // Found before the change, because the section is matched by the old text.
+  const linked = post.document_id ? await sectionOf(post) : undefined;
   const { data, error } = await thoughtos
     .from('posts')
-    .update({ content })
+    .update(change)
     .eq('id', post.id)
     .eq('status', 'draft')
     .eq('updated_at', post.updated_at)
     .select('updated_at');
   if (error) throw error;
-  if (!data.length) throw new Error('This post changed in ThoughtOS since you opened it. Copy your text, then refresh the page.');
+  if (!data.length) throw new Error(CHANGED);
+  if (linked) {
+    // The post is what gets published, so a failed section update should not read as a failed save.
+    const synced = await thoughtos.from('document_sections').update(section).eq('id', linked.id);
+    if (synced.error) console.error('[posts] document section not updated:', synced.error);
+  }
+  return { ...post, ...change, updated_at: data[0].updated_at };
+}
+
+async function sectionOf(post: Post): Promise<Section | undefined> {
+  const [sections, posts] = await Promise.all([
+    thoughtos.from('document_sections').select('id,document_id,section_number,content,publisher_id').eq('document_id', post.document_id!),
+    thoughtos.from('posts').select('id,content,document_id').eq('document_id', post.document_id!),
+  ]);
+  if (sections.error) throw sections.error;
+  if (posts.error) throw posts.error;
+  const all = sections.data as Section[];
+  return all.find((s) => postOfSection(s, all, posts.data as unknown as Post[])?.id === post.id);
+}
+
+/** Gives a draft to another writer. */
+export const assignDraft = (post: Post, writer: Publisher) => patchDraft(post, writerColumns(writer), { publisher_id: writer.id });
+
+/** Changes a draft's text, unless someone changed the post since `post` was loaded. Returns the saved version. */
+export async function updateDraft(post: Post, content: string): Promise<Post> {
+  const user = await currentUser();
+  const saved = await patchDraft(post, { content }, { content });
   // The change is saved by now, so a failed history row should not read as a failed save.
   const history = await thoughtos.from('post_edit_history').insert({
     post_id: post.id,
@@ -141,5 +205,34 @@ export async function updateDraft(post: Post, content: string): Promise<Post> {
     new_status: post.status,
   });
   if (history.error) console.error('[posts] edit history not saved:', history.error);
-  return { ...post, content, updated_at: data[0].updated_at };
+  return saved;
+}
+
+/** LinkedIn may or may not have the post. Trying again could publish it twice. */
+export class PublishUnclear extends Error {}
+
+export const LINKEDIN_LIMIT = 3000;
+
+/** Publishes a saved draft to the writer's own LinkedIn profile, now. Returns the link to it. */
+export async function publishDraft(post: Post, writer: Publisher): Promise<string | null> {
+  const { data: now, error: readError } = await thoughtos
+    .from('posts')
+    .select('status,schedule_status,published_at,linkedin_post_url,updated_at')
+    .eq('id', post.id)
+    .single();
+  if (readError) throw readError;
+  if (now.updated_at !== post.updated_at || !isOpenDraft(now as unknown as Post)) throw new Error(CHANGED);
+
+  const { data, error } = await thoughtos.functions.invoke('linkedin-post', {
+    body: { publisherId: writer.id, content: post.content, postId: post.id, mediaUrl: post.media_url },
+  });
+  // Only a 4xx says for certain that nothing went out.
+  if (error instanceof FunctionsHttpError && error.context.status < 500) {
+    const detail = await error.context.json().catch(() => null);
+    throw new Error(String(detail?.error || 'LinkedIn refused the post.').slice(0, 300));
+  }
+  if (error || !data?.success) {
+    throw new PublishUnclear(`No clear answer from LinkedIn. Check ${writer.name}'s profile before you try again: the post may already be live.`);
+  }
+  return data.linkedinPostUrl ?? null;
 }

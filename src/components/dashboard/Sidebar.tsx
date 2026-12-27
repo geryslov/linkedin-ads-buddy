@@ -347,7 +347,7 @@ export function Sidebar({
                   space === s ? "bg-card font-medium text-foreground shadow-sm" : "text-sidebar-foreground hover:text-foreground"
                 )}
               >
-                {s === "ads" ? "Ads" : "Posts"}
+                {s === "ads" ? "Ads Buddy" : "ThoughtOS"}
               </button>
             ))}
           </div>

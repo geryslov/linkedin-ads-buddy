@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { adsByPost, mergePeople, stageOf, type Reactor } from './postsSpace';
+import { adsByPost, mergePeople, postOfSection, stageOf, type Post, type Reactor } from './postsSpace';
 import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
@@ -50,19 +50,41 @@ describe('isAllowedRequest', () => {
     expect(allowed(`${u}/functions/v1/create-document`, 'POST', {})).toBe(true);
     expect(allowed(`${u}/functions/v1/rewrite-section`, 'POST', {})).toBe(true);
   });
-  it('lets posts be saved as drafts and their text be changed, nothing more', () => {
+  it('lets drafts be saved, and a text or writer be changed, nothing more', () => {
     expect(allowed(posts, 'POST', [{ content: 'a', status: 'draft' }])).toBe(true);
     expect(allowed(posts, 'POST', [{ content: 'a', status: 'draft' }, { content: 'b', status: 'done' }])).toBe(false);
     expect(allowed(posts, 'POST', { content: 'a', status: 'draft', schedule_status: 'scheduled' })).toBe(false);
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', { content: 'a' })).toBe(true);
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', { content: 'a', schedule_status: 'scheduled' })).toBe(false);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', { publisher_name: 'a', publisher_role: null, linkedin_url: null })).toBe(true);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', { status: 'done' })).toBe(false);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', {})).toBe(false);
     expect(allowed(`${posts}?id=eq.1`, 'DELETE')).toBe(false);
+    expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'PATCH', { publisher_id: 'a' })).toBe(true);
+    expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'PATCH', { document_id: 'a' })).toBe(false);
   });
-  it('refuses publishing and everything else', () => {
-    expect(allowed(`${u}/functions/v1/linkedin-post`, 'POST', {})).toBe(false);
+  it('allows publishing through the one function, and refuses everything else', () => {
+    expect(allowed(`${u}/functions/v1/linkedin-post`, 'POST', {})).toBe(true);
+    expect(allowed(`${u}/functions/v1/run-auto-likes`, 'POST', {})).toBe(false);
     expect(allowed(`${u}/rest/v1/rpc/anything`, 'GET')).toBe(false);
     expect(allowed(`${u}/rest/v1/publishers`, 'PATCH', { content: 'a' })).toBe(false);
     expect(allowed(`${u}/rest/v1/documents?id=eq.1`, 'PATCH', { content: 'a' })).toBe(false);
     expect(allowed(`${u}/storage/v1/object/a`, 'POST')).toBe(false);
+  });
+});
+
+describe('postOfSection', () => {
+  const sec = (id: string, content: string, document_id = 'd') => ({ id, content, document_id, section_number: 1, publisher_id: null });
+  const p = (id: string, content: string, document_id = 'd') => ({ id, content, document_id }) as Post;
+  it('matches on identical text, or on the id of a draft made from the section', () => {
+    const all = [sec('s1', 'A'), sec('s2', 'B')];
+    expect(postOfSection(all[1], all, [p('x', 'B'), p('y', 'A')])?.id).toBe('x');
+    expect(postOfSection(all[0], all, [p('s1', 'edited')])?.id).toBe('s1');
+    expect(postOfSection(all[0], all, [p('x', 'edited')])).toBeUndefined();
+  });
+  it('matches the only post of a one-section document after an edit, never another document', () => {
+    const one = [sec('s1', 'A')];
+    expect(postOfSection(one[0], one, [p('x', 'edited')])?.id).toBe('x');
+    expect(postOfSection(one[0], one, [p('x', 'A', 'other')])).toBeUndefined();
   });
 });

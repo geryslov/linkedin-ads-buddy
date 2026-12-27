@@ -10,12 +10,12 @@ import { signInToThoughtOS } from '@/integrations/thoughtos/signIn';
 import { thoughtos } from '@/integrations/thoughtos/client';
 import {
   useCanWrite, useDocuments, useMembers, usePostAds, usePosts, usePublishers, useTargetPosts, useTargets, useThoughtOSSession,
-  type Doc, type Publisher,
+  type Publisher,
 } from '@/hooks/usePostsSpace';
-import { postDate, stageOf, type Post, type PostAds, type Stage } from '@/lib/postsSpace';
-import { updateDraft } from '@/integrations/thoughtos/write';
+import { isOpenDraft, postDate, stageOf, type Post, type PostAds, type Stage } from '@/lib/postsSpace';
 import { PeoplePanel, PersonAvatar } from './PeoplePanel';
-import { PostEditor } from './PostEditor';
+import { DocumentList } from './DocumentsTab';
+import { DraftEditor } from './DraftEditor';
 import { WriteWithAI } from './WriteWithAI';
 
 interface Props {
@@ -29,9 +29,11 @@ type Ads = ReturnType<typeof usePostAds>;
 
 const int = (n: number | null | undefined) => (n ?? 0).toLocaleString('en-US');
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const moneyIn = (currency = 'USD') => (n: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n);
 const plural = (n: number, w: string) => `${int(n)} ${w}${n === 1 ? '' : 's'}`;
 
-/** ThoughtOS inside Buddy. Reads, writes with AI and edits drafts; publishing and promoting come later. */
+/** ThoughtOS inside Buddy. Reads, writes, assigns and publishes; promoting a post to an ad comes later. */
 export function PostsSpace(props: Props) {
   const session = useThoughtOSSession();
   const queryClient = useQueryClient();
@@ -156,8 +158,7 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
   const [openId, setOpenId] = useState<string | null>(null);
   const publishers = usePublishers(workspaceId);
   const open = posts.find((p) => p.id === openId);
-  const money = (n: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 0 }).format(n);
+  const money = moneyIn(currency);
   const adsOf = (p: Post): PostAds | undefined => (p.linkedin_post_urn ? ads.data?.get(p.linkedin_post_urn) : undefined);
   const avatar = (p: Post) => publishers.data?.find((x) => x.name === p.publisher_name)?.avatar_url;
 
@@ -220,12 +221,18 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
           <button type="button" className="underline underline-offset-2" onClick={() => ads.refetch()}>Try again</button>
         </p>
       )}
-      <Sheet open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-          {open && <PostDetail post={open} ads={adsOf(open)} money={money} workspaceId={workspaceId} />}
-        </SheetContent>
-      </Sheet>
+      <PostSheet post={open} onClose={() => setOpenId(null)} ads={open && adsOf(open)} money={money} workspaceId={workspaceId} />
     </>
+  );
+}
+
+function PostSheet({ post, onClose, ...detail }: { post?: Post; onClose: () => void; ads?: PostAds; money: (n: number) => string; workspaceId: string }) {
+  return (
+    <Sheet open={!!post} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+        {post && <PostDetail post={post} {...detail} />}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -246,7 +253,7 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
         <SheetTitle>{post.publisher_name}</SheetTitle>
         <SheetDescription>{day(postDate(post))}</SheetDescription>
       </SheetHeader>
-      {canWrite && post.status === 'draft' && stageOf(post) === 'drafts'
+      {canWrite && isOpenDraft(post)
         ? <DraftEditor key={post.id} post={post} workspaceId={workspaceId} />
         : <p className="mt-4 whitespace-pre-line text-sm leading-relaxed">{post.content}</p>}
       {post.media_url && <img src={post.media_url} alt="" className="mt-3 max-h-64 rounded-lg border border-border" />}
@@ -273,43 +280,6 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
         </>
       )}
     </>
-  );
-}
-
-function DraftEditor({ post, workspaceId }: { post: Post; workspaceId: string }) {
-  const queryClient = useQueryClient();
-  const publishers = usePublishers(workspaceId);
-  // The version being edited. A background refresh must not move it, or another person's change gets overwritten.
-  const [base, setBase] = useState(post);
-  const [text, setText] = useState(post.content);
-  const [saving, setSaving] = useState(false);
-  const [rewriting, setRewriting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const changed = text !== base.content;
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      setBase(await updateDraft(base, text));
-      await queryClient.invalidateQueries({ queryKey: ['thoughtos', 'posts', workspaceId] });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <div className="mt-4">
-      <PostEditor value={text} onChange={setText} writer={publishers.data?.find((p) => p.name === post.publisher_name)} disabled={saving} onBusy={setRewriting} />
-      {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-      <div className="mt-3 flex items-center gap-3">
-        <Button size="sm" onClick={save} disabled={!changed || !text.trim() || saving || rewriting}>
-          {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-          Save changes
-        </Button>
-        {changed && <span className="text-xs text-muted-foreground">Not saved yet</span>}
-      </div>
-    </div>
   );
 }
 
@@ -384,28 +354,14 @@ function TextSheet({ item, onClose }: { item: { title: string; subtitle: string;
   );
 }
 
-function Documents({ workspaceId }: Props) {
+function Documents({ workspaceId, currency }: Props) {
   const docs = useDocuments(workspaceId);
-  const [open, setOpen] = useState<Doc | null>(null);
+  const posts = usePosts(workspaceId);
+  const [postId, setPostId] = useState<string | null>(null);
   return (
     <Loaded q={docs}>
-      {docs.data?.length ? (
-        <WidgetCard>
-          {docs.data.map((d) => (
-            <button key={d.id} type="button" onClick={() => setOpen(d)} className="group flex w-full items-center gap-3 border-t border-border py-3 text-left first:border-t-0">
-              <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium group-hover:underline">{d.title}</span>
-                <span className="text-xs text-muted-foreground">Updated {day(d.updated_at)}</span>
-              </span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs capitalize">{d.status.replace(/_/g, ' ')}</span>
-            </button>
-          ))}
-        </WidgetCard>
-      ) : (
-        <EmptyState icon={FileText} title="No documents yet" description="Transcripts and AI drafts from ThoughtOS appear here." />
-      )}
-      <TextSheet item={open && { title: open.title, subtitle: `Updated ${day(open.updated_at)}`, text: open.content }} onClose={() => setOpen(null)} />
+      <DocumentList docs={docs.data ?? []} workspaceId={workspaceId} onOpenPost={(p) => setPostId(p.id)} />
+      <PostSheet post={posts.data?.find((p) => p.id === postId)} onClose={() => setPostId(null)} money={moneyIn(currency)} workspaceId={workspaceId} />
     </Loaded>
   );
 }

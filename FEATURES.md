@@ -126,7 +126,7 @@ Company Intelligence also supports the backend-only `breakdown: 'campaign_title'
 ## Posts space (ThoughtOS, trial)
 
 Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays only,
-show an **Ads / Posts** switch in the sidebar to full-access users. Posts has five tabs
+show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. ThoughtOS has five tabs
 ([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Posts, Results, Documents, Engage, Writers
 and access. Opening a post shows its text, results, ads and the people who engaged
 ([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)).
@@ -134,11 +134,21 @@ and access. Opening a post shows its text, results, ads and the people who engag
 - Write with AI ([WriteWithAI.tsx](src/components/posts/WriteWithAI.tsx)): topic, writers, count,
   length, guidance and source links go to ThoughtOS's `create-document`. The answer is split into
   posts ([aiPosts.ts](src/lib/aiPosts.ts)) to edit, rewrite (`rewrite-section`) and save as a document,
-  its sections and draft posts. Opening a draft edits it in place. Shown to ThoughtOS owners, admins
-  and creators. No PDF upload yet.
+  its sections and draft posts. Opening a draft edits it in place. No PDF upload yet.
+- Assign: a draft can be given to another writer from the post
+  ([DraftEditor.tsx](src/components/posts/DraftEditor.tsx)) or from Documents
+  ([DocumentsTab.tsx](src/components/posts/DocumentsTab.tsx)), which shows who each document and each
+  post in it is assigned to. A section with no draft, or a whole old document, can be turned into
+  drafts for a writer.
+- Publish: a saved, unscheduled draft goes to the writer's own LinkedIn through ThoughtOS's
+  `linkedin-post`, after a confirmation. Refused for a video, over 3,000 characters, a writer without
+  LinkedIn, or a post that changed meanwhile. An unclear answer (5xx, timeout) locks the button.
+- Writing, assigning and publishing show for platform admins and workspace `admin` / `creator`, the
+  rule in ThoughtOS's database. Workspace owners are left out there, though ThoughtOS's screens let
+  them in.
 - Data: ThoughtOS's own Supabase through [client.ts](src/integrations/thoughtos/client.ts).
-  `isAllowedRequest` there lists every request Buddy may send; publishing, scheduling and deleting
-  are refused in the browser before they leave. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
+  `isAllowedRequest` there lists every request Buddy may send; scheduling, deleting and status
+  changes are refused in the browser before they leave. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
   the publisher token columns.
 - Sign-in: [signIn.ts](src/integrations/thoughtos/signIn.ts) opens a popup that returns to
   [thoughtos-callback.html](public/thoughtos-callback.html). That address must be in ThoughtOS's

@@ -94,11 +94,11 @@ const tabMeta: Record<string, { group: string; title: string; subtitle: string }
   lead_gen_analyzer:   { group: "Analytics",  title: "Lead Gen Analyzer",             subtitle: "CPL analysis, form quality, creative performance for lead generation campaigns" },
   account_health:      { group: "Analytics",  title: "Account Health",                subtitle: "AI-powered account diagnosis with severity-ranked action items" },
   segmentation:        { group: "Analytics",  title: "Segmentation",                  subtitle: "Performance segmentation by business line, objective, activity, and audience" },
-  posts:               { group: "Posts",      title: "Posts",                         subtitle: "Every post, and whether it runs as an ad" },
-  posts_results:       { group: "Posts",      title: "Results",                       subtitle: "How the published posts did, by writer" },
-  posts_documents:     { group: "Posts",      title: "Documents",                     subtitle: "Transcripts and drafts that posts come from" },
-  posts_engage:        { group: "Posts",      title: "Engage",                        subtitle: "New posts from the people your writers follow" },
-  posts_team:          { group: "Posts",      title: "Writers and access",            subtitle: "Who posts, their voice, and who can see this space" },
+  posts:               { group: "ThoughtOS",  title: "Posts",                         subtitle: "Every post, and whether it runs as an ad" },
+  posts_results:       { group: "ThoughtOS",  title: "Results",                       subtitle: "How the published posts did, by writer" },
+  posts_documents:     { group: "ThoughtOS",  title: "Documents",                     subtitle: "Transcripts and drafts that posts come from" },
+  posts_engage:        { group: "ThoughtOS",  title: "Engage",                        subtitle: "New posts from the people your writers follow" },
+  posts_team:          { group: "ThoughtOS",  title: "Writers and access",            subtitle: "Who posts, their voice, and who can see this space" },
 };
 
 const isPostsTab = (tab: string) => postsNavGroups.some((g) => g.items.some((i) => i.id === tab));

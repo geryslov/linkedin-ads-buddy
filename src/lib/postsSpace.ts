@@ -16,6 +16,7 @@ export interface Post {
   schedule_error: string | null;
   linkedin_post_url: string | null;
   linkedin_post_urn: string | null;
+  document_id: string | null;
   media_url: string | null;
   impressions: number | null;
   unique_impressions: number | null;
@@ -51,6 +52,30 @@ export type Stage = 'drafts' | 'scheduled' | 'published';
 export function stageOf(p: Pick<Post, 'status' | 'published_at' | 'linkedin_post_url' | 'schedule_status'>): Stage {
   if (p.published_at || p.linkedin_post_url || p.status === 'done') return 'published';
   return p.schedule_status === 'scheduled' ? 'scheduled' : 'drafts';
+}
+
+/** A draft nobody has scheduled: the only posts Buddy edits, reassigns or publishes. */
+export const isOpenDraft = (p: Post) => p.status === 'draft' && !p.schedule_status && stageOf(p) === 'drafts';
+
+export interface Section {
+  id: string;
+  document_id: string;
+  section_number: number;
+  content: string;
+  publisher_id: string | null;
+}
+
+/**
+ * The post made from a document section. ThoughtOS stores no link: it matches on identical
+ * text. A document with one section and one post is matched even if the text was edited.
+ */
+export function postOfSection(section: Section, sections: Section[], posts: Post[]): Post | undefined {
+  const mine = posts.filter((p) => p.document_id === section.document_id);
+  const siblings = sections.filter((s) => s.document_id === section.document_id);
+  return (
+    mine.find((p) => p.id === section.id || p.content === section.content) ??
+    (siblings.length === 1 && mine.length === 1 ? mine[0] : undefined)
+  );
 }
 
 export const postDate = (p: Post) =>

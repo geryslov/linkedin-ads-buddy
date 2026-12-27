@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { thoughtos } from '@/integrations/thoughtos/client';
-import { adsByPost, type Comment, type Post, type Reactor } from '@/lib/postsSpace';
+import { adsByPost, type Comment, type Post, type Reactor, type Section } from '@/lib/postsSpace';
 
 /** undefined while the stored session loads. */
 export function useThoughtOSSession() {
@@ -33,6 +33,7 @@ export interface Doc {
   status: string;
   content: string;
   updated_at: string;
+  publisher_ids: string[];
 }
 export interface Member {
   id: string;
@@ -59,9 +60,9 @@ export interface TargetPost {
 // Never select publisher tokens: the columns sit on the same row.
 const COLUMNS = {
   posts:
-    'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
+    'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,document_id,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
   publishers: 'id,name,headline,role,linkedin_url,avatar_url,linkedin_connected,voice_profile,followers_count',
-  documents: 'id,title,status,content,updated_at',
+  documents: 'id,title,status,content,updated_at,publisher_ids',
   workspace_members: 'id,email,role',
   engagement_targets: 'id,name,headline,avatar_url,linkedin_url',
   engagement_posts: 'id,target_id,content,linkedin_post_url,published_at,is_liked,is_commented',
@@ -94,7 +95,29 @@ export const useMembers = (w: string) => useRows<Member>('workspace_members', w)
 export const useTargets = (w: string) => useRows<Target>('engagement_targets', w);
 export const useTargetPosts = (w: string) => useRows<TargetPost>('engagement_posts', w);
 
-/** Whether this user may write here. ThoughtOS enforces the same rule when a draft is saved. */
+/** The posts inside these documents, in order. */
+export function useSections(workspaceId: string, documentIds: string[]) {
+  return useQuery({
+    queryKey: ['thoughtos', 'sections', workspaceId, documentIds],
+    enabled: documentIds.length > 0,
+    queryFn: async () => {
+      const rows: Section[] = [];
+      for (let i = 0; i < documentIds.length; i += 50) {
+        const { data, error } = await thoughtos
+          .from('document_sections')
+          .select('id,document_id,section_number,content,publisher_id')
+          .in('document_id', documentIds.slice(i, i + 50))
+          .order('section_number')
+          .limit(1000);
+        if (error) throw error;
+        rows.push(...(data as Section[]));
+      }
+      return rows;
+    },
+  });
+}
+
+/** Whether this user may write here: the rule in ThoughtOS's database, which leaves out workspace owners. */
 export function useCanWrite(workspaceId: string) {
   const { data } = useQuery({
     queryKey: ['thoughtos', 'can-write', workspaceId],
@@ -107,7 +130,7 @@ export function useCanWrite(workspaceId: string) {
       ]);
       if (member.error) throw member.error;
       return (
-        member.data.some((m) => ['owner', 'admin', 'creator'].includes(m.role)) || !!roles.data?.some((r) => r.role === 'admin')
+        member.data.some((m) => ['admin', 'creator'].includes(m.role)) || !!roles.data?.some((r) => r.role === 'admin')
       );
     },
   });

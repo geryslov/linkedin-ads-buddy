@@ -9,36 +9,39 @@ export const THOUGHTOS_URL = 'https://vstuoqlvakfvrowpxsae.supabase.co';
 const THOUGHTOS_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzdHVvcWx2YWtmdnJvd3B4c2FlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg4MjA2NjksImV4cCI6MjA4NDM5NjY2OX0.iRhYp6CBAld3KwqzpWMs5-CKTaAXcb9AFdwbmL15QWc';
 
-const AI_FUNCTIONS = ['create-document', 'rewrite-section'];
+const FUNCTIONS = ['create-document', 'rewrite-section', 'linkedin-post'];
 const INSERTS = ['documents', 'document_sections', 'post_edit_history'];
+const POST_EDITS = ['content', 'publisher_name', 'publisher_role', 'linkedin_url'];
+const SECTION_EDITS = ['content', 'publisher_id'];
 const DRAFT_COLUMNS = [
   'id', 'content', 'status', 'scheduled_date', 'publisher_name', 'publisher_role', 'linkedin_url', 'created_by', 'document_id', 'workspace_id',
 ];
 
 /**
  * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
- * saving new drafts, and changing a post's text. Anything else (publishing, scheduling,
- * deleting) is refused before it is sent.
+ * publishing one post, saving new drafts, and changing a post's text or writer. Anything
+ * else (scheduling, deleting, changing a status) is refused before it is sent.
  */
 export function isAllowedRequest(url: string, method: string, body?: unknown): boolean {
   const path = new URL(url).pathname;
   const verb = method.toUpperCase();
   if (path.startsWith('/auth/v1/')) return true;
   const fn = path.match(/^\/functions\/v1\/([\w-]+)$/)?.[1];
-  if (fn) return verb === 'POST' && AI_FUNCTIONS.includes(fn);
+  if (fn) return verb === 'POST' && FUNCTIONS.includes(fn);
   const table = path.match(/^\/rest\/v1\/(\w+)$/)?.[1];
   if (!table) return false;
   if (verb === 'GET' || verb === 'HEAD') return true;
   if (verb === 'POST' && INSERTS.includes(table)) return true;
-  if (table !== 'posts') return false;
+  if (table !== 'posts' && table !== 'document_sections') return false;
   let rows: Record<string, unknown>[];
   try {
     rows = [JSON.parse(String(body))].flat();
   } catch {
     return false;
   }
-  if (verb === 'POST') return rows.every((r) => r.status === 'draft' && Object.keys(r).every((k) => DRAFT_COLUMNS.includes(k)));
-  return verb === 'PATCH' && rows.every((r) => Object.keys(r).join() === 'content');
+  const only = (columns: string[]) => rows.every((r) => Object.keys(r).length > 0 && Object.keys(r).every((k) => columns.includes(k)));
+  if (verb === 'PATCH') return only(table === 'posts' ? POST_EDITS : SECTION_EDITS);
+  return verb === 'POST' && only(DRAFT_COLUMNS) && rows.every((r) => r.status === 'draft');
 }
 
 const guardedFetch: typeof fetch = (input, init) => {

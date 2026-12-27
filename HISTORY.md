@@ -1,5 +1,19 @@
 # HISTORY.md
 
+### Dec 27, 2026 — Posts space: assign drafts, writers in Documents, publish
+
+Gery asked to assign existing drafts to people, see the assignment in Documents, and publish.
+ThoughtOS links a document section to its post only by identical text, so editing one side breaks the
+link and would offer a second draft. Buddy now updates both, and a draft made from a section takes the
+section's id, so it cannot be made twice. Posts hold the writer's name, not an id; two writers with
+one name block publishing.
+
+ThoughtOS's `linkedin-post` does not check who calls it, whether the post is already live, or the
+workspace. Buddy re-reads the draft right before publishing, but the check belongs in that function.
+It also labels every Slack notice "Wisor" and sends it to the default channel, whichever client it is.
+Publishing was checked against a mock only; no real post was sent. The first live Write with AI draft
+was saved correctly the same day; its title carried "**Post 1:", now stripped.
+
 ### Dec 27, 2026 — Posts space: Write with AI
 
 First writes from Buddy to ThoughtOS, limited by an allowlist in the client: two AI functions, new
