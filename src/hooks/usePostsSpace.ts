@@ -164,9 +164,13 @@ export function useInviteLink(workspaceId: string) {
   return useQuery({
     queryKey: ['thoughtos', 'invite', workspaceId],
     queryFn: async () => {
-      const { data, error } = await thoughtos.from('workspaces').select('invite_token,invite_enabled').eq('id', workspaceId).single();
+      const [workspace, invite] = await Promise.all([
+        thoughtos.from('workspaces').select('invite_enabled').eq('id', workspaceId).single(),
+        thoughtos.from('workspace_invites').select('token').eq('workspace_id', workspaceId).single(),
+      ]);
+      const error = workspace.error ?? invite.error;
       if (error) throw error;
-      return data.invite_enabled && data.invite_token ? `${THOUGHTOS_SITE}/join/${data.invite_token}` : null;
+      return workspace.data!.invite_enabled ? `${THOUGHTOS_SITE}/join/${invite.data!.token}` : null;
     },
   });
 }
