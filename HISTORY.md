@@ -10,7 +10,8 @@ one name block publishing.
 
 ThoughtOS's `linkedin-post` does not check who calls it, whether the post is already live, or the
 workspace. Buddy re-reads the draft right before publishing, but the check belongs in that function.
-It also labels every Slack notice "Wisor" and sends it to the default channel, whichever client it is.
+It also sent a Slack notice labelled "Wisor" for every client; Gery wanted no publish notices at all, so
+both were removed in ThoughtOS the same day (`f09c3aa`, `fb8cf95`).
 Publishing was checked against a mock only; no real post was sent. The first live Write with AI draft
 was saved correctly the same day; its title carried "**Post 1:", now stripped.
 
