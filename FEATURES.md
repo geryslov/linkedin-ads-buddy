@@ -123,6 +123,23 @@ Groups and items:
 
 Company Intelligence also supports the backend-only `breakdown: 'campaign_title'`: `fetchCampaignTitle` returns `byTitle[campaignId]` with numeric title IDs (strings), impressions, clicks, spend, leads and conversions. Explicit `from`/`to` YYYY-MM-DD dates override the seniority-style lookback when both are supplied; up to 60 campaigns run four at a time with per-campaign failures and no top-N row trimming. MCP `call_linkedin_action` forwards these params unchanged; no dashboard controls were added.
 
+## Posts space (ThoughtOS, trial)
+
+Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays only,
+show an **Ads / Posts** switch in the sidebar to full-access users. Posts has five read-only tabs
+([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Posts, Results, Documents, Engage, Writers
+and access. Opening a post shows its text, results, ads and the people who engaged
+([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)).
+
+- Data: ThoughtOS's own Supabase through [client.ts](src/integrations/thoughtos/client.ts), read only
+  by construction. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
+  the publisher token columns.
+- Sign-in: [signIn.ts](src/integrations/thoughtos/signIn.ts) opens a popup that returns to
+  [thoughtos-callback.html](public/thoughtos-callback.html). That address must be in ThoughtOS's
+  allowed redirect URLs, per origin.
+- Ad counts come from `get_creatives`. Ad spend comes from `get_overview_top_ads` over 12 months, so
+  it is a floor, shown as "$28,100+", and missing for posts outside the top ads.
+
 ## Cross-cutting features
 
 Campaign Editor → **Account lists** opens an account-scoped popup with search, list-type filtering, multi-selection and Include/Exclude controls. It reads every available contact, company and third-party ad segment (paginated), optionally labels subtypes from DMP metadata, shows processing/unusable status, and adds selected lists to the targeting set. Apply uses the shared preflight, overlap-moving rules and full change report; switching accounts clears the old targeting selection. LinkedIn may withhold company/contact subtype metadata even when list targeting is available.

@@ -1,0 +1,117 @@
+/** Ad accounts that have a Posts space, and their ThoughtOS workspace. Trial: Panorays only. */
+export const POSTS_WORKSPACES: Record<string, string> = {
+  '503269346': 'e242dbe4-0455-4886-8302-a89185211343',
+};
+
+export interface Post {
+  id: string;
+  content: string;
+  status: string;
+  publisher_name: string;
+  created_at: string;
+  published_at: string | null;
+  scheduled_at: string | null;
+  schedule_status: string | null;
+  schedule_error: string | null;
+  linkedin_post_url: string | null;
+  linkedin_post_urn: string | null;
+  media_url: string | null;
+  impressions: number | null;
+  unique_impressions: number | null;
+  reactions: number | null;
+  comments_count: number | null;
+  reshares: number | null;
+  engagement_rate: number | null;
+  analytics_fetched_at: string | null;
+}
+
+export interface Reactor {
+  post_id: string;
+  actor_name: string;
+  actor_headline: string | null;
+  actor_profile_url: string | null;
+  actor_avatar_url: string | null;
+  reaction_type: string;
+}
+
+export interface Comment {
+  id: string;
+  post_id: string;
+  author_name: string | null;
+  author_headline: string | null;
+  author_profile_url: string | null;
+  author_avatar_url: string | null;
+  content: string | null;
+  commented_at: string | null;
+}
+
+export type Stage = 'drafts' | 'scheduled' | 'published';
+
+export function stageOf(p: Pick<Post, 'status' | 'published_at' | 'linkedin_post_url' | 'schedule_status'>): Stage {
+  if (p.published_at || p.linkedin_post_url || p.status === 'done') return 'published';
+  return p.schedule_status === 'scheduled' ? 'scheduled' : 'drafts';
+}
+
+export const postDate = (p: Post) =>
+  stageOf(p) === 'scheduled' ? p.scheduled_at ?? p.created_at : p.published_at ?? p.created_at;
+
+export interface Person {
+  name: string;
+  headline: string | null;
+  profileUrl: string | null;
+  avatarUrl: string | null;
+  reactions: number;
+  comments: number;
+  types: Record<string, number>;
+}
+
+/** One row per person across reactions and comments, most active first (as in ThoughtOS). */
+export function mergePeople(reactors: Reactor[], comments: Comment[]): Person[] {
+  const people = new Map<string, Person>();
+  const touch = (name: string, headline: string | null, profileUrl: string | null, avatarUrl: string | null) => {
+    // The profile link tells apart two people with the same name.
+    const key = profileUrl || name;
+    const p = people.get(key) ?? { name, headline: null, profileUrl: null, avatarUrl: null, reactions: 0, comments: 0, types: {} };
+    p.headline ??= headline;
+    p.profileUrl ??= profileUrl;
+    p.avatarUrl ??= avatarUrl;
+    people.set(key, p);
+    return p;
+  };
+  for (const r of reactors) {
+    const p = touch(r.actor_name, r.actor_headline, r.actor_profile_url, r.actor_avatar_url);
+    const type = r.reaction_type || 'like';
+    p.reactions += 1;
+    p.types[type] = (p.types[type] || 0) + 1;
+  }
+  for (const c of comments) {
+    touch(c.author_name || 'LinkedIn Member', c.author_headline, c.author_profile_url, c.author_avatar_url).comments += 1;
+  }
+  return [...people.values()].sort((a, b) => b.reactions + b.comments - (a.reactions + a.comments));
+}
+
+export interface PostAds {
+  ads: number;
+  active: number;
+  /** From the account's top ads only, so a floor. Null = not among them. */
+  spend: number | null;
+}
+
+/** Joins posts to ads: a creative's `reference` is the LinkedIn post it promotes. */
+export function adsByPost(
+  creatives: { id: string | number; reference?: string; status?: string }[],
+  topAds: { creativeId: string; spend: number }[],
+): Map<string, PostAds> {
+  const spendByCreative = new Map(topAds.map((a) => [String(a.creativeId), a.spend]));
+  const out = new Map<string, PostAds>();
+  for (const c of creatives) {
+    if (!c.reference) continue;
+    const row = out.get(c.reference) ?? { ads: 0, active: 0, spend: null };
+    row.ads += 1;
+    if (c.status === 'ACTIVE') row.active += 1;
+    const spend = spendByCreative.get(String(c.id));
+    if (spend !== undefined) row.spend = (row.spend ?? 0) + spend;
+    out.set(c.reference, row);
+  }
+  return out;
+}

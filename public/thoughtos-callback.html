@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>Signing in</title>
+  </head>
+  <body style="font: 15px system-ui; padding: 40px; color: #0c0c0c">
+    <p>Signed in. You can close this window.</p>
+    <script>
+      // Hands the ThoughtOS session to the Buddy tab that opened this window (same origin only).
+      // See src/integrations/thoughtos/signIn.ts.
+      var p = new URLSearchParams(location.hash.slice(1));
+      history.replaceState(null, '', location.pathname);
+      var channel = new BroadcastChannel('thoughtos-sign-in');
+      channel.postMessage({
+        access_token: p.get('access_token'),
+        refresh_token: p.get('refresh_token'),
+        error: p.get('error_description'),
+      });
+      if (!p.get('access_token')) document.querySelector('p').textContent = p.get('error_description') || 'Sign-in did not finish.';
+      setTimeout(function () { window.close(); }, 200);
+    </script>
+  </body>
+</html>

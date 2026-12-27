@@ -1,5 +1,20 @@
 # HISTORY.md
 
+### Dec 27, 2026 — Posts space: ThoughtOS inside Buddy (trial, Panorays only)
+
+ThoughtOS (repo `social-scribe-safe`) writes and publishes LinkedIn posts; Buddy runs the ads. Gery
+rejected single merged screens and chose two spaces with an **Ads / Posts** switch at the top of the
+sidebar, Ads unchanged. The trial reads ThoughtOS's own Supabase as the signed-in ThoughtOS user, so
+its row-level security applies, and the client refuses every request that is not sign-in or a table
+read. Posts join to ads by id: `posts.linkedin_post_urn` equals the creative's `reference`.
+
+Sign-in is a second LinkedIn popup. It returns to a static page, not an app route, because Buddy's
+Supabase client reads tokens from the URL and a ThoughtOS token there could end the Buddy session.
+Checked with made-up data only: the real sign-in waits for ThoughtOS to allow the return address.
+Not built: Write with AI, publishing, Promote. Publishing waits for ThoughtOS's `linkedin-post`
+function to check its caller. People are display only (no export, no link to audiences or leads),
+because LinkedIn forbids using member activity for ads or leads.
+
 ### Dec 27, 2026 — Conversion breakdown with names, for the MCP
 
 Asked about Duda, the MCP could only give conversion ids: 1,161 conversions in 30 days, 1,110 of them

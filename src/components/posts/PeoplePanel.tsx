@@ -1,0 +1,145 @@
+import { useMemo, useState } from 'react';
+import { ExternalLink, MessageCircle, ThumbsUp, Users } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
+import { useEngagers } from '@/hooks/usePostsSpace';
+import { mergePeople } from '@/lib/postsSpace';
+
+const REACTION_EMOJI: Record<string, string> = {
+  like: '👍', celebrate: '👏', praise: '👏', support: '💚', empathy: '❤️',
+  love: '❤️', insightful: '💡', interest: '💡', curious: '🤔',
+};
+
+export function PersonAvatar({ name, url }: { name: string; url?: string | null }) {
+  const [failed, setFailed] = useState(false); // LinkedIn photo links expire
+  if (url && !failed) return <img src={url} alt="" onError={() => setFailed(true)} className="h-9 w-9 shrink-0 rounded-full object-cover" />;
+  const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  return (
+    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
+      {initials || '?'}
+    </span>
+  );
+}
+
+/**
+ * The people who reacted or commented, laid out as in ThoughtOS. Display only: LinkedIn
+ * does not allow member activity to feed ads, leads or exports, so don't link it to those.
+ */
+export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics }: { workspaceId: string; postIds: string[]; commentsInAnalytics: number }) {
+  const { data, isLoading, error } = useEngagers(workspaceId, postIds);
+  const [view, setView] = useState<'profiles' | 'comments'>('profiles');
+  const [filter, setFilter] = useState<string | null>(null);
+
+  const people = useMemo(() => mergePeople(data?.reactors ?? [], data?.comments ?? []), [data]);
+  const types = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const r of data?.reactors ?? []) n[r.reaction_type || 'like'] = (n[r.reaction_type || 'like'] || 0) + 1;
+    return Object.entries(n).sort((a, b) => b[1] - a[1]);
+  }, [data]);
+
+  if (error) return <p className="py-6 text-sm text-destructive">Could not load the people. {(error as Error).message}</p>;
+  if (isLoading) return <div className="space-y-2 pt-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>;
+
+  const reactors = data?.reactors ?? [];
+  const comments = data?.comments ?? [];
+  const commentCount = Math.max(comments.length, commentsInAnalytics);
+  const shown = people.filter((p) =>
+    !filter ? true : filter === 'reactions' ? p.reactions > 0 : filter === 'comments' ? p.comments > 0 : p.types[filter] > 0);
+
+  const tab = (id: typeof view, Icon: typeof Users, label: string) => (
+    <button
+      type="button"
+      aria-pressed={view === id}
+      onClick={() => setView(id)}
+      className={cn(
+        '-mb-px flex flex-1 items-center justify-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium',
+        view === id ? 'border-brand text-primary' : 'border-transparent text-muted-foreground hover:text-foreground',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" /> {label}
+    </button>
+  );
+  const chip = (id: string | null, body: React.ReactNode, label: string) => (
+    <button
+      key={label}
+      type="button"
+      aria-label={label}
+      aria-pressed={filter === id}
+      onClick={() => setFilter(filter === id ? null : id)}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium',
+        filter === id ? 'border-primary/30 bg-primary/10 text-primary' : 'border-border bg-muted/50 text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {body}
+    </button>
+  );
+  const badge = 'inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums';
+
+  return (
+    <div>
+      <div className="mb-3 flex border-b border-border">
+        {tab('profiles', Users, `Profiles (${people.length})`)}
+        {tab('comments', MessageCircle, `Comments (${commentCount})`)}
+      </div>
+      {view === 'profiles' ? (
+        people.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">No engagement data available</p>
+        ) : (
+          <>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {chip(null, `All (${people.length})`, 'All people')}
+              {reactors.length > 0 && chip('reactions', <><ThumbsUp className="h-3 w-3" />{reactors.length}</>, 'People who reacted')}
+              {comments.length > 0 && chip('comments', <><MessageCircle className="h-3 w-3" />{comments.length}</>, 'People who commented')}
+              {types.map(([t, n]) => chip(t, <><span>{REACTION_EMOJI[t] ?? '👍'}</span>{n}</>, `Reaction: ${t}`))}
+            </div>
+            <ul className="-mx-2">
+              {shown.map((p) => {
+                const body = (
+                  <>
+                    <PersonAvatar name={p.name} url={p.avatarUrl} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-medium group-hover:text-primary">{p.name}</span>
+                        {p.profileUrl && <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />}
+                      </span>
+                      {p.headline && <span className="block truncate text-[11px] leading-tight text-muted-foreground">{p.headline}</span>}
+                    </span>
+                    {p.reactions > 0 && <span className={badge}><ThumbsUp className="h-2.5 w-2.5" />{p.reactions}</span>}
+                    {p.comments > 0 && <span className={badge}><MessageCircle className="h-2.5 w-2.5" />{p.comments}</span>}
+                  </>
+                );
+                const cls = 'group flex items-center gap-3 rounded-lg p-2 hover:bg-primary/5';
+                return (
+                  <li key={p.profileUrl ?? p.name}>
+                    {p.profileUrl
+                      ? <a href={p.profileUrl} target="_blank" rel="noopener noreferrer" className={cls}>{body}</a>
+                      : <div className={cls}>{body}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )
+      ) : comments.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {commentCount > 0
+            ? `${commentCount} comment${commentCount === 1 ? '' : 's'} found in analytics, but text wasn’t imported yet.`
+            : 'No comments data available'}
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {comments.map((c) => (
+            <li key={c.id} className="flex gap-2.5 rounded-lg border border-border bg-muted/30 p-3">
+              <PersonAvatar name={c.author_name || 'LinkedIn Member'} url={c.author_avatar_url} />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">{c.author_name || 'LinkedIn Member'}</p>
+                <p className="whitespace-pre-line text-sm">{c.content}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLinkedInAuth } from "@/hooks/useLinkedInAuth";
 import { useLinkedInAds } from "@/hooks/useLinkedInAds";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,7 +8,9 @@ import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { fetchSegments, preloadCompanies } from "@/hooks/useCompanyIntelligence";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { Sidebar, navGroups } from "@/components/dashboard/Sidebar";
+import { Sidebar, navGroups, postsNavGroups } from "@/components/dashboard/Sidebar";
+import { PostsSpace } from "@/components/posts/PostsSpace";
+import { POSTS_WORKSPACES } from "@/lib/postsSpace";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AccountSelector } from "@/components/dashboard/AccountSelector";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -91,7 +94,14 @@ const tabMeta: Record<string, { group: string; title: string; subtitle: string }
   lead_gen_analyzer:   { group: "Analytics",  title: "Lead Gen Analyzer",             subtitle: "CPL analysis, form quality, creative performance for lead generation campaigns" },
   account_health:      { group: "Analytics",  title: "Account Health",                subtitle: "AI-powered account diagnosis with severity-ranked action items" },
   segmentation:        { group: "Analytics",  title: "Segmentation",                  subtitle: "Performance segmentation by business line, objective, activity, and audience" },
+  posts:               { group: "Posts",      title: "Posts",                         subtitle: "Every post, and whether it runs as an ad" },
+  posts_results:       { group: "Posts",      title: "Results",                       subtitle: "How the published posts did, by writer" },
+  posts_documents:     { group: "Posts",      title: "Documents",                     subtitle: "Transcripts and drafts that posts come from" },
+  posts_engage:        { group: "Posts",      title: "Engage",                        subtitle: "New posts from the people your writers follow" },
+  posts_team:          { group: "Posts",      title: "Writers and access",            subtitle: "Who posts, their voice, and who can see this space" },
 };
+
+const isPostsTab = (tab: string) => postsNavGroups.some((g) => g.items.some((i) => i.id === tab));
 
 export default function Dashboard() {
   const { accessToken, profile, logout: disconnect } = useLinkedInAuth();
@@ -138,6 +148,14 @@ export default function Dashboard() {
       setSearchParams(firstAllowedTab === "overview" ? {} : { tab: firstAllowedTab }, { replace: true });
     }
   }, [access, activeTab, canView, firstAllowedTab, setSearchParams]);
+
+  // Posts space (ThoughtOS): full-access users, on accounts that have a workspace there.
+  const postsWorkspace = fullAccess && selectedAccount ? POSTS_WORKSPACES[selectedAccount] : undefined;
+  const inPosts = isPostsTab(activeTab);
+  useEffect(() => {
+    if (access && selectedAccount && inPosts && !postsWorkspace) setSearchParams({}, { replace: true });
+  }, [access, selectedAccount, inPosts, postsWorkspace, setSearchParams]);
+  const queryClient = useQueryClient();
 
   // Account Intel's companies and matched audiences take a while on a large account,
   // so start them as soon as one opens. The short wait skips accounts only clicked past.
@@ -233,6 +251,10 @@ export default function Dashboard() {
   }, [selectedAccount, adAccounts]);
 
   const handleRefresh = () => {
+    if (inPosts) {
+      queryClient.invalidateQueries({ queryKey: ["thoughtos"] });
+      return;
+    }
     if (selectedAccount) {
       fetchCampaigns(selectedAccount);
       fetchAnalytics(selectedAccount);
@@ -293,6 +315,8 @@ export default function Dashboard() {
         onCollapsedChange={setSidebarCollapsed}
         onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
         brand={brand}
+        space={postsWorkspace ? (inPosts ? "posts" : "ads") : undefined}
+        onSpaceChange={(s) => setActiveTab(s === "posts" ? "posts" : "overview")}
       />
       {/* Competitor monitor: checks on visit, at most daily per competitor */}
       {canView("competitor_ads") && activeTab !== "competitor_ads" && (
@@ -362,6 +386,17 @@ export default function Dashboard() {
 
         <ErrorBoundary resetKey={activeTab} label={meta.title}>
         <div key={activeTab} className="animate-fade-in">
+        {inPosts && postsWorkspace && selectedAccount && (
+          <PostsSpace
+            key={selectedAccount}
+            tab={activeTab}
+            workspaceId={postsWorkspace}
+            accessToken={accessToken}
+            accountId={selectedAccount}
+            currency={adAccounts.find((a) => a.id === selectedAccount)?.currency}
+          />
+        )}
+
         {activeTab === "overview" && (
           <AccountOverview
             key={selectedAccount ?? "none"}

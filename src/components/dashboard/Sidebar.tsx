@@ -38,6 +38,10 @@ import {
   Flame,
   Route,
   Lock,
+  PenLine,
+  FileText,
+  HeartHandshake,
+  UserPen,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -55,6 +59,9 @@ interface SidebarProps {
   fullAccess?: boolean;
   /** Selected ad account: its name and company logo replace the app name. */
   brand?: { name: string; logoUrl?: string | null } | null;
+  /** Set only for accounts with a Posts space: shows the Ads / Posts switch. */
+  space?: "ads" | "posts";
+  onSpaceChange?: (space: "ads" | "posts") => void;
 }
 
 /* Brand mark: the account's company logo, else the Pipelight mark. */
@@ -169,6 +176,20 @@ export const navGroups: NavGroup[] = [
   },
 ];
 
+/** The Posts space (ThoughtOS). Kept out of navGroups: only some accounts have it. */
+export const postsNavGroups: NavGroup[] = [
+  {
+    id: "posts",
+    items: [
+      { id: "posts", label: "Posts", icon: PenLine },
+      { id: "posts_results", label: "Results", icon: BarChart3 },
+      { id: "posts_documents", label: "Documents", icon: FileText },
+      { id: "posts_engage", label: "Engage", icon: HeartHandshake },
+      { id: "posts_team", label: "Writers and access", icon: UserPen },
+    ],
+  },
+];
+
 function getActiveGroupId(activeTab: string): string {
   for (const group of navGroups) {
     if (group.items.some((item) => item.id === activeTab)) {
@@ -244,7 +265,10 @@ export function Sidebar({
   canView = () => true,
   fullAccess = true,
   brand,
+  space,
+  onSpaceChange,
 }: SidebarProps) {
+  const inPosts = space === "posts";
   const navigate = useNavigate();
   const showLocked = (label: string) =>
     toast(`${label} is locked`, { description: "Ask your Pipelight contact to open it for you" });
@@ -293,16 +317,46 @@ export function Sidebar({
                 {brand?.name ?? "Pipelight"}
               </p>
               <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                {brand ? "LinkedIn Ads by Pipelight" : "LinkedIn Ads"}
+                {inPosts ? "LinkedIn Posts by Pipelight" : brand ? "LinkedIn Ads by Pipelight" : "LinkedIn Ads"}
               </p>
             </div>
           </div>
         )}
       </div>
 
+      {space && onSpaceChange && (
+        collapsed ? (
+          <div className="px-2 pt-3">
+            <NavRow
+              icon={inPosts ? Megaphone : PenLine}
+              label={inPosts ? "Switch to Ads" : "Switch to Posts"}
+              collapsed
+              onClick={() => onSpaceChange(inPosts ? "ads" : "posts")}
+            />
+          </div>
+        ) : (
+          <div role="group" aria-label="Space" className="mx-3 mt-3 flex shrink-0 rounded-lg bg-sidebar-accent p-0.5">
+            {(["ads", "posts"] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={space === s}
+                onClick={() => space !== s && onSpaceChange(s)}
+                className={cn(
+                  "h-7 flex-1 rounded-md text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
+                  space === s ? "bg-card font-medium text-foreground shadow-sm" : "text-sidebar-foreground hover:text-foreground"
+                )}
+              >
+                {s === "ads" ? "Ads" : "Posts"}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+
       {/* ── Nav ───────────────────────────────────────────────── */}
       <nav className={cn("flex-1 overflow-y-auto py-3", collapsed ? "px-2" : "px-3")}>
-        {navGroups.map((group, groupIdx) => {
+        {(inPosts ? postsNavGroups : navGroups).map((group, groupIdx) => {
           const hasLabel = !!group.label;
           // Tabs this user can't open stay in the list, locked, so they can see what exists.
           const visibleItems = group.items.filter((item) => !item.hidden);
@@ -348,7 +402,7 @@ export function Sidebar({
         })}
 
         {/* Social Listener */}
-        <div className="mt-5 pt-3 border-t border-sidebar-border">
+        {!inPosts && <div className="mt-5 pt-3 border-t border-sidebar-border">
           <NavRow
             icon={Radio}
             label="Social Listener"
@@ -356,10 +410,10 @@ export function Sidebar({
             locked={!fullAccess}
             onClick={() => (fullAccess ? navigate("/social-listener") : showLocked("Social Listener"))}
           />
-        </div>
+        </div>}
 
         {/* Admin */}
-        {isAdmin && (
+        {isAdmin && !inPosts && (
           <div className="mt-2">
             <NavRow
               icon={Shield}
