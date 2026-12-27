@@ -1,6 +1,12 @@
-/** Ad accounts that have a Posts space, and their ThoughtOS workspace. Trial: Panorays only. */
+/** Ad accounts that have a ThoughtOS space, and their workspace there. Add a client by adding a line. */
 export const POSTS_WORKSPACES: Record<string, string> = {
-  '503269346': 'e242dbe4-0455-4886-8302-a89185211343',
+  '503269346': 'e242dbe4-0455-4886-8302-a89185211343', // Panorays
+  '506621531': '99c37a1d-6d89-418a-b953-855561c3cf37', // Hyro
+  '513475292': '3c7a301c-9a3a-4ba3-afd4-0083e17a12eb', // Datafy
+  '515211878': '3a3a1634-93c4-481b-968e-1e5811df07b3', // Reindeer AI
+  '517806287': '81a97160-87ff-46f6-bfd0-449942b126b7', // Opti
+  '518518345': 'a88626d5-d6ef-436b-96fc-069b581349e7', // Sellence
+  '530530559': '12fb911b-779c-4d9c-afa4-179388ff5fc5', // Luminar
 };
 
 export interface Post {

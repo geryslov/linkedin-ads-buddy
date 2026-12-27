@@ -1,5 +1,12 @@
 # HISTORY.md
 
+### Dec 27, 2026 — ThoughtOS space for six more clients
+
+Hyro, Datafy, Reindeer AI, Opti, Sellence and Luminar joined Panorays: one line each in
+`POSTS_WORKSPACES`, matched by name. Left out: Medison Pharma (two ad accounts, empty workspace), and
+Legacy Data, MineOS, Celery, Willow, Quicklizard and Vega, which have a workspace but no ad account
+under that name.
+
 ### Dec 27, 2026 — ThoughtOS space: Results first, reactions list, document counts, sorting and delete
 
 Gery's first round of UI requests by voice. Deleting a document keeps the posts made from it, because

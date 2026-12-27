@@ -7,7 +7,7 @@ import { mergePeople, peopleCsv } from '@/lib/postsSpace';
 
 const REACTION_EMOJI: Record<string, string> = {
   like: '👍', celebrate: '👏', praise: '👏', support: '💚', empathy: '❤️',
-  love: '❤️', insightful: '💡', interest: '💡', curious: '🤔',
+  love: '❤️', insightful: '💡', interest: '💡', curious: '🤔', appreciation: '💚', entertainment: '😄',
 };
 
 export function PersonAvatar({ name, url, small }: { name: string; url?: string | null; small?: boolean }) {

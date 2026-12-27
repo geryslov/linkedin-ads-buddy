@@ -123,9 +123,10 @@ Groups and items:
 
 Company Intelligence also supports the backend-only `breakdown: 'campaign_title'`: `fetchCampaignTitle` returns `byTitle[campaignId]` with numeric title IDs (strings), impressions, clicks, spend, leads and conversions. Explicit `from`/`to` YYYY-MM-DD dates override the seniority-style lookback when both are supplied; up to 60 campaigns run four at a time with per-campaign failures and no top-N row trimming. MCP `call_linkedin_action` forwards these params unchanged; no dashboard controls were added.
 
-## Posts space (ThoughtOS, trial)
+## Posts space (ThoughtOS)
 
-Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays only,
+Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays, Hyro, Datafy,
+Reindeer AI, Opti, Sellence and Luminar,
 show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. ThoughtOS has five tabs
 ([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Results (opens first), Posts, Documents,
 Engage, Writers and access. In Results the reactions total and each post's reactions open the list of
