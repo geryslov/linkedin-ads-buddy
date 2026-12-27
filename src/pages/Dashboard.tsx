@@ -316,7 +316,7 @@ export default function Dashboard() {
         onConnectClaude={hasFeature("connect_claude") ? () => setConnectClaudeOpen(true) : undefined}
         brand={brand}
         space={postsWorkspace ? (inPosts ? "posts" : "ads") : undefined}
-        onSpaceChange={(s) => setActiveTab(s === "posts" ? "posts" : "overview")}
+        onSpaceChange={(s) => setActiveTab(s === "posts" ? "posts_results" : "overview")}
       />
       {/* Competitor monitor: checks on visit, at most daily per competitor */}
       {canView("competitor_ads") && activeTab !== "competitor_ads" && (

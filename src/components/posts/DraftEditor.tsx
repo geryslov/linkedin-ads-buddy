@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { usePublishers, type Publisher } from '@/hooks/usePostsSpace';
 import { assignDraft, LINKEDIN_LIMIT, publishDraft, PublishUnclear, updateDraft } from '@/integrations/thoughtos/write';
 import type { Post } from '@/lib/postsSpace';
+import { PersonAvatar } from './PeoplePanel';
 import { PostEditor, selectClass } from './PostEditor';
 
 export function WriterSelect({ writers, value, onChange, disabled, label }: {
@@ -88,6 +89,7 @@ export function DraftEditor({ post, workspaceId }: { post: Post; workspaceId: st
     <div className="mt-4">
       <label className="mb-3 flex items-center gap-2 text-sm">
         Assigned to
+        {writer && <PersonAvatar small key={writer.id} name={writer.name} url={writer.avatar_url} />}
         <WriterSelect
           label="Assigned to"
           writers={writers}

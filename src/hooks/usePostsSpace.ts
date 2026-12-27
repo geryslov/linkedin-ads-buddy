@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { thoughtos } from '@/integrations/thoughtos/client';
+import { isPlatformAdmin } from '@/integrations/thoughtos/write';
 import { adsByPost, type Comment, type Post, type Reactor, type Section } from '@/lib/postsSpace';
 
 /** undefined while the stored session loads. */
@@ -33,6 +34,7 @@ export interface Doc {
   status: string;
   content: string;
   updated_at: string;
+  created_at: string;
   publisher_ids: string[];
 }
 export interface Member {
@@ -62,7 +64,7 @@ const COLUMNS = {
   posts:
     'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,document_id,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
   publishers: 'id,name,headline,role,linkedin_url,avatar_url,linkedin_connected,voice_profile,followers_count',
-  documents: 'id,title,status,content,updated_at,publisher_ids',
+  documents: 'id,title,status,content,updated_at,created_at,publisher_ids',
   workspace_members: 'id,email,role',
   engagement_targets: 'id,name,headline,avatar_url,linkedin_url',
   engagement_posts: 'id,target_id,content,linkedin_post_url,published_at,is_liked,is_commented',
@@ -115,6 +117,12 @@ export function useSections(workspaceId: string, documentIds: string[]) {
       return rows;
     },
   });
+}
+
+/** Platform admins only: the rule in ThoughtOS's database for deleting a document. */
+export function useIsAdmin() {
+  const { data } = useQuery({ queryKey: ['thoughtos', 'is-admin'], queryFn: isPlatformAdmin });
+  return !!data;
 }
 
 /** Whether this user may write here: the rule in ThoughtOS's database, which leaves out workspace owners. */

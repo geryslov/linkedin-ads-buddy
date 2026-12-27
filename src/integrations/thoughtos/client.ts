@@ -20,7 +20,8 @@ const DRAFT_COLUMNS = [
 /**
  * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
  * publishing one post, saving new drafts, and changing a post's text or writer. Anything
- * else (scheduling, deleting, changing a status) is refused before it is sent.
+ * else (scheduling, deleting a post, changing a status) is refused before it is sent. One
+ * document can be deleted by its id, after its posts are detached from it.
  */
 export function isAllowedRequest(url: string, method: string, body?: unknown): boolean {
   const path = new URL(url).pathname;
@@ -31,6 +32,7 @@ export function isAllowedRequest(url: string, method: string, body?: unknown): b
   const table = path.match(/^\/rest\/v1\/(\w+)$/)?.[1];
   if (!table) return false;
   if (verb === 'GET' || verb === 'HEAD') return true;
+  if (verb === 'DELETE') return table === 'documents' && /^eq\.[\w-]+$/.test(new URL(url).searchParams.get('id') ?? '');
   if (verb === 'POST' && INSERTS.includes(table)) return true;
   if (table !== 'posts' && table !== 'document_sections') return false;
   let rows: Record<string, unknown>[];
@@ -40,7 +42,7 @@ export function isAllowedRequest(url: string, method: string, body?: unknown): b
     return false;
   }
   const only = (columns: string[]) => rows.every((r) => Object.keys(r).length > 0 && Object.keys(r).every((k) => columns.includes(k)));
-  if (verb === 'PATCH') return only(table === 'posts' ? POST_EDITS : SECTION_EDITS);
+  if (verb === 'PATCH') return table === 'posts' ? only(POST_EDITS) || only(['document_id']) : only(SECTION_EDITS);
   return verb === 'POST' && only(DRAFT_COLUMNS) && rows.every((r) => r.status === 'draft');
 }
 

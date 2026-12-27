@@ -160,6 +160,7 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
   const open = posts.find((p) => p.id === openId);
   const money = moneyIn(currency);
   const adsOf = (p: Post): PostAds | undefined => (p.linkedin_post_urn ? ads.data?.get(p.linkedin_post_urn) : undefined);
+  const [reactionsOf, setReactionsOf] = useState<Post | null>(null);
   const avatar = (p: Post) => publishers.data?.find((x) => x.name === p.publisher_name)?.avatar_url;
 
   const adCell = (p: Post) => {
@@ -205,7 +206,18 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
                       </div>
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums">{p.impressions ? int(p.impressions) : '–'}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{p.reactions ? int(p.reactions) : '–'}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">
+                      {p.reactions ? (
+                        <button
+                          type="button"
+                          aria-label={`See who reacted, ${plural(p.reactions, 'reaction')}`}
+                          onClick={() => setReactionsOf(p)}
+                          className="font-medium text-primary underline-offset-2 hover:underline"
+                        >
+                          {int(p.reactions)}
+                        </button>
+                      ) : '–'}
+                    </td>
                     <td className="px-3 py-3 text-right tabular-nums">{spend ? `${money(spend)}+` : '–'}</td>
                     <td className="whitespace-nowrap px-5 py-3">{adCell(p)}</td>
                   </tr>
@@ -221,8 +233,36 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
           <button type="button" className="underline underline-offset-2" onClick={() => ads.refetch()}>Try again</button>
         </p>
       )}
+      <ReactionsSheet
+        open={!!reactionsOf}
+        onClose={() => setReactionsOf(null)}
+        subtitle={reactionsOf?.content.split('\n')[0] ?? ''}
+        posts={reactionsOf ? [reactionsOf] : []}
+        workspaceId={workspaceId}
+      />
       <PostSheet post={open} onClose={() => setOpenId(null)} ads={open && adsOf(open)} money={money} workspaceId={workspaceId} />
     </>
+  );
+}
+
+function ReactionsSheet({ open, onClose, subtitle, posts, workspaceId }: { open: boolean; onClose: () => void; subtitle: string; posts: Post[]; workspaceId: string }) {
+  const sum = (k: 'reactions' | 'comments_count') => posts.reduce((n, p) => n + (p[k] ?? 0), 0);
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader className="mb-4 text-left">
+          <SheetTitle>Reactions</SheetTitle>
+          <SheetDescription className="truncate">{subtitle}</SheetDescription>
+        </SheetHeader>
+        <PeoplePanel
+          startWith="reactions"
+          workspaceId={workspaceId}
+          postIds={posts.map((p) => p.id)}
+          commentsInAnalytics={sum('comments_count')}
+          reactionsInAnalytics={sum('reactions')}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -286,6 +326,8 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
 function Results({ workspaceId, accessToken, accountId, currency }: Props) {
   const posts = usePosts(workspaceId);
   const ads = usePostAds(accessToken, accountId);
+  const publishers = usePublishers(workspaceId);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
   const published = useMemo(() => (posts.data ?? []).filter((p) => stageOf(p) === 'published'), [posts.data]);
   const sum = (k: 'impressions' | 'reactions' | 'comments_count') => published.reduce((n, p) => n + (p[k] ?? 0), 0);
   const writers = [...new Set(published.map((p) => p.publisher_name))]
@@ -308,18 +350,30 @@ function Results({ workspaceId, accessToken, accountId, currency }: Props) {
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {kpis.map(([label, value], i) => (
-              <div key={label} className={cn('rounded-xl px-4 py-3', i === 0 ? 'ink-tile' : 'border border-border bg-card')}>
-                <p className={cn('text-[11px] font-medium', i === 0 ? 'text-white/70' : 'text-muted-foreground')}>{label}</p>
-                <p className={cn('font-display text-xl font-semibold tabular-nums', i === 0 && 'text-lime')}>{int(value)}</p>
-              </div>
-            ))}
+            {kpis.map(([label, value], i) => {
+              const opens = label === 'Reactions' && value > 0;
+              const Tile = opens ? 'button' : 'div';
+              return (
+                <Tile
+                  key={label}
+                  {...(opens && { type: 'button' as const, onClick: () => setReactionsOpen(true) })}
+                  className={cn('rounded-xl px-4 py-3 text-left', i === 0 ? 'ink-tile' : 'border border-border bg-card', opens && 'transition-colors hover:border-primary/40')}
+                >
+                  <p className={cn('text-[11px] font-medium', i === 0 ? 'text-white/70' : 'text-muted-foreground')}>{label}</p>
+                  <p className={cn('font-display text-xl font-semibold tabular-nums', i === 0 && 'text-lime')}>
+                    {int(value)}
+                    {opens && <span className="ml-2 font-sans text-xs font-medium text-primary">See who</span>}
+                  </p>
+                </Tile>
+              );
+            })}
           </div>
           <div className="grid items-start gap-6 lg:grid-cols-2">
             <WidgetCard title="By writer">
               {writers.map((w) => (
-                <div key={w.name} className="flex justify-between border-t border-border py-2.5 text-sm first:border-t-0">
-                  <span className="font-medium">{w.name}</span>
+                <div key={w.name} className="flex items-center gap-3 border-t border-border py-2.5 text-sm first:border-t-0">
+                  <PersonAvatar name={w.name} url={publishers.data?.find((p) => p.name === w.name)?.avatar_url} />
+                  <span className="min-w-0 flex-1 truncate font-medium">{w.name}</span>
                   <span className="tabular-nums text-text-2">{plural(w.posts, 'post')}, {int(w.impressions)} impressions</span>
                 </div>
               ))}
@@ -334,6 +388,7 @@ function Results({ workspaceId, accessToken, accountId, currency }: Props) {
             <h3 className="mb-3 font-display text-[17px] font-semibold">Most seen posts</h3>
             <PostTable posts={best} ads={ads} workspaceId={workspaceId} currency={currency} />
           </section>
+          <ReactionsSheet open={reactionsOpen} onClose={() => setReactionsOpen(false)} subtitle="Across all published posts" posts={published} workspaceId={workspaceId} />
         </div>
       )}
     </Loaded>

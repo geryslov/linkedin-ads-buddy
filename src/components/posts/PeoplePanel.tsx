@@ -10,12 +10,13 @@ const REACTION_EMOJI: Record<string, string> = {
   love: '❤️', insightful: '💡', interest: '💡', curious: '🤔',
 };
 
-export function PersonAvatar({ name, url }: { name: string; url?: string | null }) {
+export function PersonAvatar({ name, url, small }: { name: string; url?: string | null; small?: boolean }) {
+  const size = small ? 'h-5 w-5 text-[8px]' : 'h-9 w-9 text-[11px]';
   const [failed, setFailed] = useState(false); // LinkedIn photo links expire
-  if (url && !failed) return <img src={url} alt="" onError={() => setFailed(true)} className="h-9 w-9 shrink-0 rounded-full object-cover" />;
+  if (url && !failed) return <img src={url} alt="" onError={() => setFailed(true)} className={cn(size, 'shrink-0 rounded-full object-cover')} />;
   const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return (
-    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
+    <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold')}>
       {initials || '?'}
     </span>
   );
@@ -25,10 +26,17 @@ export function PersonAvatar({ name, url }: { name: string; url?: string | null 
  * The people who reacted or commented, laid out as in ThoughtOS. Display only: LinkedIn
  * does not allow member activity to feed ads, leads or exports, so don't link it to those.
  */
-export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics }: { workspaceId: string; postIds: string[]; commentsInAnalytics: number }) {
+export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics, reactionsInAnalytics, startWith = null }: {
+  workspaceId: string;
+  postIds: string[];
+  commentsInAnalytics: number;
+  /** When given, says how many reactions have no name yet. */
+  reactionsInAnalytics?: number;
+  startWith?: 'reactions' | null;
+}) {
   const { data, isLoading, error } = useEngagers(workspaceId, postIds);
   const [view, setView] = useState<'profiles' | 'comments'>('profiles');
-  const [filter, setFilter] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(startWith);
 
   const people = useMemo(() => mergePeople(data?.reactors ?? [], data?.comments ?? []), [data]);
   const types = useMemo(() => {
@@ -42,6 +50,7 @@ export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics }: { wor
 
   const reactors = data?.reactors ?? [];
   const comments = data?.comments ?? [];
+  const unnamed = (reactionsInAnalytics ?? 0) - reactors.length;
   const commentCount = Math.max(comments.length, commentsInAnalytics);
   const shown = people.filter((p) =>
     !filter ? true : filter === 'reactions' ? p.reactions > 0 : filter === 'comments' ? p.comments > 0 : p.types[filter] > 0);
@@ -78,6 +87,11 @@ export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics }: { wor
 
   return (
     <div>
+      {unnamed > 0 && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          LinkedIn counts {reactionsInAnalytics} reactions. ThoughtOS has names for {reactors.length} of them.
+        </p>
+      )}
       <div className="mb-3 flex border-b border-border">
         {tab('profiles', Users, `Profiles (${people.length})`)}
         {tab('comments', MessageCircle, `Comments (${commentCount})`)}

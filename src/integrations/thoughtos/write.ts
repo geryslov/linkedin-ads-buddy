@@ -236,3 +236,28 @@ export async function publishDraft(post: Post, writer: Publisher): Promise<strin
   }
   return data.linkedinPostUrl ?? null;
 }
+
+export async function isPlatformAdmin(): Promise<boolean> {
+  const userId = (await thoughtos.auth.getSession()).data.session?.user.id;
+  if (!userId) return false;
+  const { data, error } = await thoughtos.from('user_roles').select('role').eq('user_id', userId);
+  if (error) throw error;
+  return data.some((r) => r.role === 'admin');
+}
+
+/**
+ * Deletes a document with its sections and comments. The database refuses while posts point
+ * at it, so they are detached first and stay in Posts; if the delete fails they are put back.
+ */
+export async function deleteDocument(documentId: string) {
+  if (!(await isPlatformAdmin())) throw new Error('Only ThoughtOS admins can delete documents.');
+  const detached = await thoughtos.from('posts').update({ document_id: null }).eq('document_id', documentId).select('id');
+  if (detached.error) throw detached.error;
+  const { data, error } = await thoughtos.from('documents').delete().eq('id', documentId).select('id');
+  if (!error && data.length) return;
+  if (detached.data.length) {
+    const back = await thoughtos.from('posts').update({ document_id: documentId }).in('id', detached.data.map((p) => p.id));
+    if (back.error) console.error('[posts] posts not put back on the document:', back.error);
+  }
+  throw error ?? new Error('ThoughtOS did not delete the document.');
+}

@@ -181,8 +181,8 @@ export const postsNavGroups: NavGroup[] = [
   {
     id: "posts",
     items: [
-      { id: "posts", label: "Posts", icon: PenLine },
       { id: "posts_results", label: "Results", icon: BarChart3 },
+      { id: "posts", label: "Posts", icon: PenLine },
       { id: "posts_documents", label: "Documents", icon: FileText },
       { id: "posts_engage", label: "Engage", icon: HeartHandshake },
       { id: "posts_team", label: "Writers and access", icon: UserPen },

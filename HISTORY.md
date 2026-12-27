@@ -1,5 +1,12 @@
 # HISTORY.md
 
+### Dec 27, 2026 — ThoughtOS space: Results first, reactions list, document counts, sorting and delete
+
+Gery's first round of UI requests by voice. Deleting a document keeps the posts made from it, because
+published ones carry the results; the texts with no draft are lost, and the dialog counts them. The
+reactions list says when LinkedIn counts more reactions than ThoughtOS has names for. No export of the
+people: LinkedIn's member-data terms do not allow it.
+
 ### Dec 27, 2026 — Posts space: assign drafts, writers in Documents, publish
 
 Gery asked to assign existing drafts to people, see the assignment in Documents, and publish.

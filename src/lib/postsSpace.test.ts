@@ -58,10 +58,20 @@ describe('isAllowedRequest', () => {
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', { content: 'a', schedule_status: 'scheduled' })).toBe(false);
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', { publisher_name: 'a', publisher_role: null, linkedin_url: null })).toBe(true);
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', { status: 'done' })).toBe(false);
+    expect(allowed(`${posts}?document_id=eq.1`, 'PATCH', { document_id: null })).toBe(true);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', { document_id: null, content: 'x' })).toBe(false);
     expect(allowed(`${posts}?id=eq.1`, 'PATCH', {})).toBe(false);
     expect(allowed(`${posts}?id=eq.1`, 'DELETE')).toBe(false);
     expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'PATCH', { publisher_id: 'a' })).toBe(true);
     expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'PATCH', { document_id: 'a' })).toBe(false);
+  });
+  it('deletes one document by id, and nothing wider', () => {
+    const docs = `${u}/rest/v1/documents`;
+    expect(allowed(`${docs}?id=eq.4a27c1d8-6f78&select=id`, 'DELETE')).toBe(true);
+    expect(allowed(docs, 'DELETE')).toBe(false);
+    expect(allowed(`${docs}?workspace_id=eq.1`, 'DELETE')).toBe(false);
+    expect(allowed(`${docs}?id=neq.1`, 'DELETE')).toBe(false);
+    expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'DELETE')).toBe(false);
   });
   it('allows publishing through the one function, and refuses everything else', () => {
     expect(allowed(`${u}/functions/v1/linkedin-post`, 'POST', {})).toBe(true);
