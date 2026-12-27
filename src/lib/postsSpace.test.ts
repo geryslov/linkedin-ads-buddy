@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { adsByPost, mergePeople, postOfSection, stageOf, type Post, type Reactor } from './postsSpace';
+import { adsByPost, mergePeople, peopleCsv, postOfSection, stageOf, type Post, type Reactor } from './postsSpace';
 import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
@@ -80,6 +80,21 @@ describe('isAllowedRequest', () => {
     expect(allowed(`${u}/rest/v1/publishers`, 'PATCH', { content: 'a' })).toBe(false);
     expect(allowed(`${u}/rest/v1/documents?id=eq.1`, 'PATCH', { content: 'a' })).toBe(false);
     expect(allowed(`${u}/storage/v1/object/a`, 'POST')).toBe(false);
+  });
+});
+
+describe('peopleCsv', () => {
+  it('writes one row a person, quotes text and defuses formulas', () => {
+    const p = { avatarUrl: null, comments: 0 };
+    const csv = peopleCsv([
+      { ...p, name: 'Dana, "D"', headline: '=HYPERLINK("x")', profileUrl: 'https://l/1', reactions: 2, types: { like: 1, celebrate: 1 } },
+      { ...p, name: 'Avi', headline: null, profileUrl: null, reactions: 0, types: {}, comments: 3 },
+    ]);
+    expect(csv.split('\n')).toEqual([
+      'Name,Headline,LinkedIn profile,Reactions,celebrate,like,Comments',
+      `"Dana, ""D""","'=HYPERLINK(""x"")",https://l/1,2,1,1,0`,
+      'Avi,,,0,0,0,3',
+    ]);
   });
 });
 

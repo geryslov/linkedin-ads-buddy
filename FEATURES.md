@@ -129,7 +129,8 @@ Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), 
 show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. ThoughtOS has five tabs
 ([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Results (opens first), Posts, Documents,
 Engage, Writers and access. In Results the reactions total and each post's reactions open the list of
-who reacted. Opening a post shows its text, results, ads and the people who engaged
+who reacted, and *Export CSV* downloads the people shown (name, headline, profile, reactions by type,
+comments). Opening a post shows its text, results, ads and the people who engaged
 ([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)).
 
 - Write with AI ([WriteWithAI.tsx](src/components/posts/WriteWithAI.tsx)): topic, writers, count,

@@ -116,6 +116,18 @@ export function mergePeople(reactors: Reactor[], comments: Comment[]): Person[] 
   return [...people.values()].sort((a, b) => b.reactions + b.comments - (a.reactions + a.comments));
 }
 
+/** The people as a spreadsheet: the same facts as ThoughtOS's own "Export engagers". */
+export function peopleCsv(people: Person[]): string {
+  const types = [...new Set(people.flatMap((p) => Object.keys(p.types)))].sort();
+  const cell = (v: string | number | null) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // a headline must not run as a formula
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = people.map((p) => [p.name, p.headline, p.profileUrl, p.reactions, ...types.map((t) => p.types[t] ?? 0), p.comments]);
+  return [['Name', 'Headline', 'LinkedIn profile', 'Reactions', ...types, 'Comments'], ...rows].map((r) => r.map(cell).join(',')).join('\n');
+}
+
 export interface PostAds {
   ads: number;
   active: number;

@@ -4,8 +4,9 @@
 
 Gery's first round of UI requests by voice. Deleting a document keeps the posts made from it, because
 published ones carry the results; the texts with no draft are lost, and the dialog counts them. The
-reactions list says when LinkedIn counts more reactions than ThoughtOS has names for. No export of the
-people: LinkedIn's member-data terms do not allow it.
+reactions list says when LinkedIn counts more reactions than ThoughtOS has names for. The list
+exports to CSV, as ThoughtOS already does. LinkedIn's member-data terms restrict such exports; Gery was
+told and chose to have it.
 
 ### Dec 27, 2026 — Posts space: assign drafts, writers in Documents, publish
 

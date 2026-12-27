@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, MessageCircle, ThumbsUp, Users } from 'lucide-react';
+import { Download, ExternalLink, MessageCircle, ThumbsUp, Users } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useEngagers } from '@/hooks/usePostsSpace';
-import { mergePeople } from '@/lib/postsSpace';
+import { mergePeople, peopleCsv } from '@/lib/postsSpace';
 
 const REACTION_EMOJI: Record<string, string> = {
   like: '👍', celebrate: '👏', praise: '👏', support: '💚', empathy: '❤️',
@@ -23,8 +23,8 @@ export function PersonAvatar({ name, url, small }: { name: string; url?: string 
 }
 
 /**
- * The people who reacted or commented, laid out as in ThoughtOS. Display only: LinkedIn
- * does not allow member activity to feed ads, leads or exports, so don't link it to those.
+ * The people who reacted or commented, laid out as in ThoughtOS, with its CSV export. LinkedIn
+ * restricts what member activity may be used for: don't feed it to ads, audiences or leads.
  */
 export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics, reactionsInAnalytics, startWith = null }: {
   workspaceId: string;
@@ -54,6 +54,14 @@ export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics, reactio
   const commentCount = Math.max(comments.length, commentsInAnalytics);
   const shown = people.filter((p) =>
     !filter ? true : filter === 'reactions' ? p.reactions > 0 : filter === 'comments' ? p.comments > 0 : p.types[filter] > 0);
+
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + peopleCsv(shown)], { type: 'text/csv;charset=utf-8' })); // BOM for Excel
+    a.download = `engagers-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   const tab = (id: typeof view, Icon: typeof Users, label: string) => (
     <button
@@ -106,6 +114,14 @@ export function PeoplePanel({ workspaceId, postIds, commentsInAnalytics, reactio
               {reactors.length > 0 && chip('reactions', <><ThumbsUp className="h-3 w-3" />{reactors.length}</>, 'People who reacted')}
               {comments.length > 0 && chip('comments', <><MessageCircle className="h-3 w-3" />{comments.length}</>, 'People who commented')}
               {types.map(([t, n]) => chip(t, <><span>{REACTION_EMOJI[t] ?? '👍'}</span>{n}</>, `Reaction: ${t}`))}
+              <button
+                type="button"
+                onClick={download}
+                disabled={!shown.length}
+                className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium hover:bg-muted"
+              >
+                <Download className="h-3 w-3" /> Export CSV
+              </button>
             </div>
             <ul className="-mx-2">
               {shown.map((p) => {
