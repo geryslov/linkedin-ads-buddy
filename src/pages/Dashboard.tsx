@@ -374,15 +374,15 @@ export default function Dashboard() {
 
         {/* ── Page content ────────────────────────────────────── */}
         <div className="px-6 py-8 max-w-[1440px] mx-auto">
-          {/* Page title + subtitle */}
-          <div className="mb-8">
+          {/* Page title + subtitle. ThoughtOS screens open with their own headline. */}
+          {!(inPosts && postsWorkspace) && <div className="mb-8">
             <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground leading-tight">
               {meta.title}
             </h2>
             {meta.subtitle && (
               <p className="text-sm text-text-2 mt-1.5 max-w-[72ch]">{meta.subtitle}</p>
             )}
-          </div>
+          </div>}
 
         <ErrorBoundary resetKey={activeTab} label={meta.title}>
         <div key={activeTab} className="animate-fade-in">

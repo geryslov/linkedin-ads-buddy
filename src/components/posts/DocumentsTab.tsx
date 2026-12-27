@@ -1,27 +1,50 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileText, Loader2, Trash2 } from 'lucide-react';
+import { FileText, Loader2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { EmptyState, WidgetCard } from '@/components/dashboard/widgets';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/dashboard/widgets';
+import { cn } from '@/lib/utils';
 import { useCanWrite, useIsAdmin, usePosts, usePublishers, useSections, type Doc, type Publisher } from '@/hooks/usePostsSpace';
 import { assignDraft, deleteDocument, draftFromSection, splitDocument } from '@/integrations/thoughtos/write';
 import { parsePosts } from '@/lib/aiPosts';
-import { isOpenDraft, postOfSection, stageOf, type Post, type Section } from '@/lib/postsSpace';
+import { isOpenDraft, postOfSection, stageOf, titleOf, type Post, type Section } from '@/lib/postsSpace';
 import { WriterSelect } from './DraftEditor';
 import { PersonAvatar } from './PeoplePanel';
 import { selectClass } from './PostEditor';
+import { day, PageHead } from './shared';
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const SORTS = {
   newest: { label: 'Newest first', compare: (a: Doc, b: Doc) => b.created_at.localeCompare(a.created_at) },
   oldest: { label: 'Oldest first', compare: (a: Doc, b: Doc) => a.created_at.localeCompare(b.created_at) },
   updated: { label: 'Recently updated', compare: (a: Doc, b: Doc) => b.updated_at.localeCompare(a.updated_at) },
 };
 const STATE = { drafts: 'Draft', scheduled: 'Scheduled', published: 'Published' };
+
+const PAGE = {
+  published: 'border-transparent bg-compare/50',
+  drafts: 'border-input bg-card',
+  none: 'border-dashed border-muted-foreground/60 bg-transparent',
+};
+
+/** One post of a document, as a page. */
+function PageTile({ text, look, label, writer, onClick }: { text: string; look: keyof typeof PAGE; label: string; writer?: Publisher; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label}: ${text}`}
+      className={cn('flex h-[148px] w-[118px] shrink-0 flex-col justify-between rounded-lg border p-3 text-left outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring', PAGE[look])}
+    >
+      <span dir="auto" className="line-clamp-5 break-words text-[13px] font-medium leading-[1.35]">{text}</span>
+      {writer ? <PersonAvatar small key={writer.id} name={writer.name} url={writer.avatar_url} /> : <span aria-hidden className="h-5 w-5 rounded-full border border-dashed border-muted-foreground/60" />}
+    </button>
+  );
+}
 
 /** Documents with who each post inside them is assigned to. */
 export function DocumentList({ docs, workspaceId, onOpenPost }: { docs: Doc[]; workspaceId: string; onOpenPost: (p: Post) => void }) {
@@ -48,60 +71,93 @@ export function DocumentList({ docs, workspaceId, onOpenPost }: { docs: Doc[]; w
   };
   const inside = (d: Doc) => all.filter((s) => s.document_id === d.id);
 
-  if (!docs.length) return <EmptyState icon={FileText} title="No documents yet" description="Transcripts and AI drafts from ThoughtOS appear here." />;
+  if (!docs.length) {
+    return (
+      <>
+        <PageHead title="Where posts come from" />
+        <EmptyState icon={FileText} title="No documents yet" description="Transcripts and AI drafts from ThoughtOS appear here." />
+      </>
+    );
+  }
+  const ready = !loading && !sections.error;
+  const states = all.map((s) => postOfSection(s, all, posts)).map((p) => p && stageOf(p));
+  const out = states.filter((s) => s === 'published').length;
+  const noDraft = states.filter((s) => !s).length;
   return (
     <>
-      <label className="mb-3 flex items-center gap-2 text-sm">
-        Sort by
-        <select className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
-          {Object.entries(SORTS).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
-        </select>
-      </label>
-      <WidgetCard>
-        {[...docs].sort(SORTS[sort].compare).map((d) => {
-          const count = inside(d).length;
-          const people = assigned(d);
-          return (
-            <div key={d.id} className="flex items-center gap-2 border-t border-border first:border-t-0">
-              <button type="button" onClick={() => setOpenId(d.id)} className="group flex min-w-0 flex-1 items-center gap-3 py-3 text-left">
-                <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium group-hover:underline">{d.title}</span>
-                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span>{sort === 'updated' ? `Updated ${day(d.updated_at)}` : day(d.created_at)}</span>
-                    {!loading && !sections.error && (
-                      <>
-                        <span className="font-medium text-foreground">
-                          {count ? `${count} post${count === 1 ? '' : 's'}` : 'Not split into posts'}
-                        </span>
-                        {people.length === 0 && <span>Not assigned</span>}
-                        {people.map((w) => (
-                          <span key={w.id} className="inline-flex items-center gap-1.5">
-                            <PersonAvatar small name={w.name} url={w.avatar_url} /> {w.name}
-                          </span>
-                        ))}
-                      </>
-                    )}
-                  </span>
-                </span>
-                <span className="hidden rounded-full bg-muted px-2 py-0.5 text-xs capitalize sm:inline">{d.status.replace(/_/g, ' ')}</span>
-              </button>
-              {isAdmin && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`Delete ${d.title}`}
-                  disabled={loading || !!sections.error}
-                  onClick={() => setDeleting(d)}
-                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+      <PageHead
+        title={ready && all.length ? `${out} of ${all.length} texts in your documents are out` : `${docs.length} document${docs.length === 1 ? '' : 's'}`}
+        subtitle={ready && noDraft ? `${noDraft} ${noDraft === 1 ? 'has' : 'have'} no draft yet. Open one to assign it to a writer.` : 'Each document, split into the posts it became.'}
+      />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-5 text-[13px] text-muted-foreground">
+        {([['Published', PAGE.published], ['Draft or scheduled', PAGE.drafts], ['No draft yet', PAGE.none]] as const).map(([label, cls]) => (
+          <span key={label} className="flex items-center gap-2"><span aria-hidden className={cn('h-4 w-3 rounded-[3px] border', cls)} />{label}</span>
+        ))}
+        <label className="ml-auto flex items-center gap-2 text-sm text-foreground">
+          Sort by
+          <select className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+            {Object.entries(SORTS).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+      {[...docs].sort(SORTS[sort].compare).map((d) => {
+        const mine = inside(d);
+        const people = assigned(d);
+        return (
+          <article key={d.id} className="flex flex-wrap gap-x-10 gap-y-4 border-t border-border py-6">
+            <div className="flex min-w-0 flex-[1_1_230px] flex-col">
+              <h3 dir="auto" className="line-clamp-3 break-words font-display text-lg font-semibold leading-snug">{d.title}</h3>
+              <p className="mt-1 text-[13px] text-muted-foreground">
+                {sort === 'updated' ? `Updated ${day(d.updated_at)}` : `Added ${day(d.created_at)}`}, <span className="lowercase">{d.status.replace(/_/g, ' ')}</span>
+              </p>
+              {ready && (
+                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span>{mine.length ? `${mine.length} post${mine.length === 1 ? '' : 's'}` : 'Not split into posts'}</span>
+                  {people.length === 0 && <span className="text-muted-foreground">Not assigned</span>}
+                  {people.map((w) => (
+                    <span key={w.id} className="inline-flex items-center gap-1.5 text-text-2">
+                      <PersonAvatar small name={w.name} url={w.avatar_url} /> {w.name}
+                    </span>
+                  ))}
+                </p>
               )}
+              <div className="mt-auto flex gap-1 pt-4">
+                <Button size="sm" variant="outline" aria-label={`Open ${d.title}`} onClick={() => setOpenId(d.id)}>Open</Button>
+                {isAdmin && (
+                  <Button size="sm" variant="ghost" aria-label={`Delete ${d.title}`} disabled={!ready} onClick={() => setDeleting(d)} className="text-muted-foreground hover:text-destructive">
+                    Delete
+                  </Button>
+                )}
+              </div>
             </div>
-          );
-        })}
-      </WidgetCard>
+            <div className="min-w-0 flex-[3_1_520px] overflow-x-auto p-0.5">
+              <div className="flex gap-2.5">
+                {!ready ? (
+                  loading && <Skeleton className="h-[148px] w-[118px] rounded-lg" />
+                ) : mine.length ? (
+                  mine.map((s) => {
+                    const post = postOfSection(s, all, posts);
+                    const writer = writerOf(s);
+                    const stage = post && stageOf(post);
+                    return (
+                      <PageTile
+                        key={s.id}
+                        text={titleOf(post?.content ?? s.content)}
+                        look={!stage ? 'none' : stage === 'published' ? 'published' : 'drafts'}
+                        label={`Post ${s.section_number}, ${stage ? STATE[stage] : 'No draft yet'}`}
+                        writer={writer}
+                        onClick={() => (post ? onOpenPost(post) : setOpenId(d.id))}
+                      />
+                    );
+                  })
+                ) : (
+                  <PageTile text={titleOf(d.content)} look="none" label="Not split into posts" onClick={() => setOpenId(d.id)} />
+                )}
+              </div>
+            </div>
+          </article>
+        );
+      })}
       {deleting && (
         <DeleteDialog
           doc={deleting}

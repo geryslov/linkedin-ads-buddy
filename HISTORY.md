@@ -1,5 +1,15 @@
 # HISTORY.md
 
+### Dec 27, 2026 — ThoughtOS space redesigned
+
+Gery asked for a more visual ThoughtOS. The first proposal (illustrated faces, thick outlines, tilted
+sheets) was "too drawn"; the clean version in Buddy's own style was approved and built. The clients have
+few posts, text only, so posts and people lead instead of KPI tiles. Only the screens changed: the
+editor, publish confirmation, assigning, deleting, people list and every request to ThoughtOS are as
+before. Differences from the design: bars sit one per post rather than on a true time scale (posts days
+apart would overlap), the voice shows the start of the stored profile (there is no short summary), and
+"Add a document" and "Write for ..." were left out because nothing in Buddy does them yet.
+
 ### Dec 27, 2026 — ThoughtOS space for six more clients
 
 Hyro, Datafy, Reindeer AI, Opti, Sellence and Luminar joined Panorays: one line each in

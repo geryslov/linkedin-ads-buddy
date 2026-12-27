@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { adsByPost, mergePeople, peopleCsv, postOfSection, stageOf, type Post, type Reactor } from './postsSpace';
+import { adsByPost, mergePeople, peopleCsv, postOfSection, postsByMonth, standout, stageOf, titleOf, usualImpressions, voiceIntro, type Post, type Reactor } from './postsSpace';
 import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
@@ -111,5 +111,35 @@ describe('postOfSection', () => {
     const one = [sec('s1', 'A')];
     expect(postOfSection(one[0], one, [p('x', 'edited')])?.id).toBe('x');
     expect(postOfSection(one[0], one, [p('x', 'A', 'other')])).toBeUndefined();
+  });
+});
+
+describe('results headline', () => {
+  const out = (id: string, impressions: number | null, published_at = '2026-05-01T12:00:00Z') =>
+    ({ ...post, id, status: 'done', content: 'x', created_at: published_at, published_at, impressions }) as unknown as Post;
+  it('compares the most seen post with the middle one, ignoring posts without numbers', () => {
+    const posts = [out('a', 100), out('b', 200), out('c', 300), out('d', 1000), out('e', 0), out('f', null)];
+    expect(usualImpressions(posts)).toBe(250);
+    expect(standout(posts)).toMatchObject({ post: { id: 'd' }, times: 4 });
+  });
+  it('makes no comparison from too few posts or a small gap', () => {
+    expect(standout([out('a', 1), out('b', 900), out('c', 2)]).times).toBeNull();
+    expect(standout([out('a', 100), out('b', 110), out('c', 100), out('d', 120)]).times).toBeNull();
+    expect(standout([]).post).toBeUndefined();
+  });
+  it('picks the newest post when none has numbers', () => {
+    expect(standout([out('a', 0, '2026-01-01T12:00:00Z'), out('b', null, '2026-02-01T12:00:00Z')]).post?.id).toBe('b');
+  });
+  it('groups by month across a year change', () => {
+    const m = postsByMonth([out('a', 5, '2026-12-10T12:00:00Z'), out('b', 7, '2026-12-20T12:00:00Z'), out('c', 9, '2025-12-10T12:00:00Z')], 3, new Date(2027, 0, 15));
+    expect(m.map((x) => [x.month.getMonth(), x.posts, x.impressions])).toEqual([[10, 0, 0], [11, 2, 12], [0, 0, 0]]);
+  });
+});
+
+describe('text helpers', () => {
+  it('reads a title and a voice without the markdown', () => {
+    expect(titleOf('\n## **Hello** there\nMore')).toBe('Hello there');
+    expect(titleOf('  ')).toBe('Untitled post');
+    expect(voiceIntro('## VOICE PROFILE: Dana\n\n## Identity\n**[INFERRED]** Head of Product.\n- Short sentences.')).toBe('Head of Product. Short sentences.');
   });
 });

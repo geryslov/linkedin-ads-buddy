@@ -128,11 +128,25 @@ Company Intelligence also supports the backend-only `breakdown: 'campaign_title'
 Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays, Hyro, Datafy,
 Reindeer AI, Opti, Sellence and Luminar,
 show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. ThoughtOS has five tabs
-([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Results (opens first), Posts, Documents,
-Engage, Writers and access. In Results the reactions total and each post's reactions open the list of
-who reacted, and *Export CSV* downloads the people shown (name, headline, profile, reactions by type,
-comments). Opening a post shows its text, results, ads and the people who engaged
-([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)).
+([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)). Each opens with one sentence (`PageHead` in
+[shared.tsx](src/components/posts/shared.tsx)) instead of the dashboard's page title:
+
+- **Results** ([ResultsTab.tsx](src/components/posts/ResultsTab.tsx), opens first): every published post
+  as a bar in date order, one slot per post, scheduled ones after them, a dashed line for the usual
+  post, filter by writer. The picked post shows below with its text, numbers, ads and the people who
+  engaged. *Everyone who engaged* covers all posts. The headline compares the most seen post with the
+  median (`standout`, `usualImpressions` in [postsSpace.ts](src/lib/postsSpace.ts)); it needs four posts
+  with numbers and a gap of 1.5 times, otherwise it only counts posts. Impressions include ads.
+- **Posts** ([PostsTab.tsx](src/components/posts/PostsTab.tsx)): the AI ask bar, drafts as cards, what
+  goes out next, and the published table with ad spend. A post's reactions open who reacted.
+- **Documents** ([DocumentsTab.tsx](src/components/posts/DocumentsTab.tsx)): each document as a row of
+  pages, one per post in it: grey is published, white a draft or scheduled, dashed has no draft.
+- **Engage**: new posts from the people followed in ThoughtOS.
+- **Writers and access** ([WritersTab.tsx](src/components/posts/WritersTab.tsx)): per writer, impressions
+  by month, best post, the start of the voice profile and the LinkedIn connection; then who has access.
+
+*Export CSV* in any people list ([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)) downloads the
+people shown (name, headline, profile, reactions by type, comments).
 
 - Write with AI ([WriteWithAI.tsx](src/components/posts/WriteWithAI.tsx)): topic, writers, count,
   length, guidance and source links go to ThoughtOS's `create-document`. The answer is split into

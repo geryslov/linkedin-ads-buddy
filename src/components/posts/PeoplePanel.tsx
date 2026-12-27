@@ -10,8 +10,8 @@ const REACTION_EMOJI: Record<string, string> = {
   love: '❤️', insightful: '💡', interest: '💡', curious: '🤔', appreciation: '💚', entertainment: '😄',
 };
 
-export function PersonAvatar({ name, url, small }: { name: string; url?: string | null; small?: boolean }) {
-  const size = small ? 'h-5 w-5 text-[8px]' : 'h-9 w-9 text-[11px]';
+export function PersonAvatar({ name, url, small, size: px }: { name: string; url?: string | null; small?: boolean; size?: 'md' | 'lg' }) {
+  const size = small ? 'h-5 w-5 text-[8px]' : px === 'lg' ? 'h-12 w-12 text-sm' : px === 'md' ? 'h-7 w-7 text-[10px]' : 'h-9 w-9 text-[11px]';
   const [failed, setFailed] = useState(false); // LinkedIn photo links expire
   if (url && !failed) return <img src={url} alt="" onError={() => setFailed(true)} className={cn(size, 'shrink-0 rounded-full object-cover')} />;
   const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();

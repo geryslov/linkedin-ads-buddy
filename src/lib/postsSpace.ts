@@ -159,3 +159,52 @@ export function adsByPost(
   }
   return out;
 }
+
+/** The first line, which is how a LinkedIn post introduces itself. */
+export const titleOf = (content: string) =>
+  content.split('\n').map((l) => l.replace(/^[#>*\s]+/, '').replace(/\*\*/g, '').trim()).find(Boolean) ?? 'Untitled post';
+
+/** The text after the first line, on one line. */
+export const restOf = (content: string) => content.split('\n').filter((l) => l.trim()).slice(1).join(' ');
+
+const median = (numbers: number[]) => {
+  const s = [...numbers].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** The middle post's impressions. Null under four posts with numbers: too few to call anything usual. */
+export function usualImpressions(posts: Post[]): number | null {
+  const n = posts.map((p) => p.impressions ?? 0).filter((i) => i > 0);
+  return n.length >= 4 ? median(n) : null;
+}
+
+/** The most seen post, and how many times the usual it got (null when that says little). */
+export function standout(posts: Post[]): { post: Post | undefined; times: number | null } {
+  const post = [...posts].sort((a, b) => (b.impressions ?? 0) - (a.impressions ?? 0) || postDate(b).localeCompare(postDate(a)))[0];
+  const usual = usualImpressions(posts);
+  const times = post?.impressions && usual ? post.impressions / usual : 0;
+  return { post, times: times >= 1.5 ? times : null };
+}
+
+/** Published posts per calendar month for the last `count` months, oldest first. */
+export function postsByMonth(posts: Post[], count: number, now = new Date()) {
+  return Array.from({ length: count }, (_, i) => {
+    const month = new Date(now.getFullYear(), now.getMonth() - count + 1 + i, 1);
+    const mine = posts.filter((p) => {
+      const d = new Date(postDate(p));
+      return stageOf(p) === 'published' && d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth();
+    });
+    return { month, posts: mine.length, impressions: mine.reduce((n, p) => n + (p.impressions ?? 0), 0) };
+  });
+}
+
+/** A voice profile's opening text: ThoughtOS stores it as markdown with headings and markers. */
+export const voiceIntro = (voice: string) =>
+  voice
+    .split('\n')
+    .filter((l) => l.trim() && !/^\s*#/.test(l) && !/^\W*voice profile\b/i.test(l))
+    .map((l) => l.replace(/\*\*/g, '').replace(/\[[A-Z ]+\]/g, '').replace(/^[\s\-•*]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(' ');

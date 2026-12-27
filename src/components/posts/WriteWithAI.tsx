@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Trash2, WandSparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { createPosts, saveBatch, type Batch } from '@/integrations/thoughtos/write';
 import type { DraftPost } from '@/lib/aiPosts';
 import { usePublishers } from '@/hooks/usePostsSpace';
+import { PersonAvatar } from './PeoplePanel';
 import { PostEditor, selectClass } from './PostEditor';
 
 const LENGTHS: [string, string][] = [
@@ -21,7 +21,7 @@ const LENGTHS: [string, string][] = [
 const COUNTS: [string, string][] = [['single', '1 post'], ['2-4', '2 to 4 posts'], ['4-6', '4 to 6 posts']];
 
 /** The ask bar and its panel. State lives here, so closing the panel keeps unsaved posts. */
-export function WriteWithAI({ workspaceId, onSaved }: { workspaceId: string; onSaved: () => void }) {
+export function WriteWithAI({ workspaceId }: { workspaceId: string }) {
   const queryClient = useQueryClient();
   const { data: publishers = [] } = usePublishers(workspaceId);
   const [open, setOpen] = useState(false);
@@ -71,7 +71,6 @@ export function WriteWithAI({ workspaceId, onSaved }: { workspaceId: string; onS
       setGuidance('');
       setWebsites('');
       setOpen(false);
-      onSaved();
     } catch (e) {
       setError(`Not everything was saved. ${(e as Error).message}`);
     } finally {
@@ -84,25 +83,55 @@ export function WriteWithAI({ workspaceId, onSaved }: { workspaceId: string; onS
   const locked = busy !== null || attempted;
   const barLabel = busy === 'writing' ? 'Writing' : batch ? `Review ${batch.posts.length} unsaved` : 'Write with AI';
 
+  const writerPicker = (
+    <div className="flex min-w-0 flex-wrap gap-1.5">
+      {publishers.map((p) => {
+        const on = writerIds.includes(p.id);
+        return (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={on}
+            disabled={!!batch || !!busy}
+            onClick={() => setPicked(on ? writerIds.filter((id) => id !== p.id) : [...writerIds, p.id])}
+            className={cn(
+              'flex min-h-9 max-w-full items-center gap-2 rounded-lg border py-1 pl-2 pr-3 text-[13px] disabled:opacity-60',
+              on ? 'border-ink bg-card font-medium' : 'border-border bg-card text-text-2 hover:text-foreground',
+            )}
+          >
+            <PersonAvatar small name={p.name} url={p.avatar_url} />
+            <span className="truncate">{p.name}{!p.voice_profile && ' (no voice yet)'}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
       <form
-        className="mb-5 flex flex-col gap-2 rounded-xl sm:flex-row border border-border bg-card p-2"
+        className="rounded-2xl border border-border bg-card p-5 sm:px-7 sm:py-6"
+        style={{ boxShadow: 'var(--shadow-sm)' }}
         onSubmit={(e) => { e.preventDefault(); setOpen(true); }}
       >
-        <Input
-          aria-label="Post topic"
+        <label htmlFor="ai-ask" className="text-[13px] text-muted-foreground">Start with a thought. It gets written in their voice.</label>
+        <textarea
+          id="ai-ask"
           dir="auto"
+          rows={2}
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           disabled={!!batch || !!busy}
           placeholder="What should the next post be about?"
-          className="border-0 bg-transparent shadow-none focus-visible:ring-0"
+          className="mt-2 block w-full resize-none rounded-md bg-transparent font-display text-xl font-semibold leading-snug tracking-[-0.02em] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 disabled:opacity-60"
         />
-        <Button type="submit" className="shrink-0">
-          {busy === 'writing' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <WandSparkles className="mr-2 h-4 w-4" />}
-          {barLabel}
-        </Button>
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+          {writerPicker}
+          <Button type="submit" className="shrink-0">
+            {busy === 'writing' ? <Loader2 className="animate-spin" /> : <WandSparkles />}
+            {barLabel}
+          </Button>
+        </div>
       </form>
 
       <Sheet open={open} onOpenChange={setOpen}>
@@ -122,28 +151,7 @@ export function WriteWithAI({ workspaceId, onSaved }: { workspaceId: string; onS
               </div>
               <fieldset disabled={!!busy}>
                 <legend className="mb-1.5 text-sm font-medium">Writers</legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {publishers.map((p) => {
-                    const on = writerIds.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setPicked((prev) => {
-                          const ids = prev ?? writerIds;
-                          return ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id];
-                        })}
-                        className={cn(
-                          'rounded-full border px-3 py-1 text-[13px]',
-                          on ? 'border-primary/30 bg-primary/10 font-medium text-primary' : 'border-border bg-card text-text-2 hover:text-foreground',
-                        )}
-                      >
-                        {p.name}{!p.voice_profile && ' (no voice yet)'}
-                      </button>
-                    );
-                  })}
-                </div>
+                {writerPicker}
               </fieldset>
               <div className="flex flex-wrap gap-5">
                 <div className="space-y-1.5">
