@@ -36,6 +36,7 @@ const PASSTHROUGH_READ = new Set([
   "get_audiences", "get_budget_pacing", "get_budget_pacing_summary",
   "get_campaign_group_performance", "get_campaign_performance_report", "get_campaign_report",
   "get_campaigns", "get_company_campaign_breakdown", "get_company_conversion_breakdown",
+  "get_conversion_breakdown",
   "get_company_demographic", "get_company_engagement_report", "get_company_engagement_timeline",
   "get_company_influence", "get_company_intelligence", "get_creative_analytics",
   "get_creative_company_breakdown", "get_creative_fatigue", "get_creative_names_report",
@@ -231,6 +232,23 @@ export function createLinkedInAdsServer(
       ok(await callEdge("get_demographic_analytics", {
         accountId,
         pivot: pivot || "MEMBER_JOB_FUNCTION",
+        dateRange: dates(startDate, endDate),
+        ...(campaignIds?.length ? { campaignIds } : {}),
+      }))
+  );
+
+  server.tool(
+    "get_conversion_breakdown",
+    "Get website conversions for a LinkedIn Ad account by conversion rule: each rule's name, type, trigger URLs, count, post-click vs post-view split, and which campaigns drove it. Use this for any question about which conversions happened or a conversion breakdown.",
+    {
+      accountId: z.string().describe("LinkedIn Ad Account ID (numeric)"),
+      startDate: z.string().optional().describe("Start date YYYY-MM-DD (default: 30 days ago)"),
+      endDate: z.string().optional().describe("End date YYYY-MM-DD (default: today)"),
+      campaignIds: z.array(z.string()).optional().describe("Only these campaigns (numeric IDs); default: the whole account"),
+    },
+    async ({ accountId, startDate, endDate, campaignIds }) =>
+      ok(await callEdge("get_conversion_breakdown", {
+        accountId,
         dateRange: dates(startDate, endDate),
         ...(campaignIds?.length ? { campaignIds } : {}),
       }))

@@ -9,6 +9,7 @@ import { AccountIntelError, fetchAccountIntel, fetchAudienceBreakdown, fetchCamp
 import { targetingCompatibilityError, resolveTargetingConflicts, type TargetingMove } from './targeting-compatibility.ts';
 import { createCompanyAudience, getCompanyAudience } from './audiences.ts';
 import { fetchAccountLists } from './account-lists.ts';
+import { ConversionsError, fetchConversionBreakdown } from './conversions.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14290,6 +14291,25 @@ async function handleRequest(req: Request): Promise<Response> {
           return new Response(JSON.stringify({ error: 'Failed to save custom fields' }), {
             status: 500,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+      }
+
+      case 'get_conversion_breakdown': {
+        // Conversions per named conversion rule, split by campaign and click / view (conversions.ts).
+        const { accountId, dateRange, campaignIds } = params || {};
+        const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86400000).toISOString().split('T')[0];
+        try {
+          const result = await fetchConversionBreakdown(accessToken, {
+            accountId: String(accountId ?? ''), from: dateRange?.start || day(30), to: dateRange?.end || day(0),
+            campaignIds: Array.isArray(campaignIds) ? campaignIds.map(String) : undefined,
+          }, LINKEDIN_VERSION);
+          return new Response(JSON.stringify(result), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (e) {
+          const err = e as ConversionsError;
+          return new Response(JSON.stringify({ error: String(err?.message || e), details: err?.details || '' }), {
+            status: err?.status === 401 || err?.status === 400 ? err.status : 502,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
       }

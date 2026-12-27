@@ -1,5 +1,15 @@
 # HISTORY.md
 
+### Dec 27, 2026 — Conversion breakdown with names, for the MCP
+
+Asked about Duda, the MCP could only give conversion ids: 1,161 conversions in 30 days, 1,110 of them
+from rule 6533225, name unknown. `get_demographic_analytics` with `pivot: CONVERSION` has the counts,
+but the only name lookup read the account's rule list, which returns 10 per page, so older rules were
+missing. New `get_conversion_breakdown` fetches names by id and splits each rule by campaign and by
+click / view. `get_company_conversion_breakdown` still returns no companies on Duda, JiBe and monday
+service and hides its request errors; LinkedIn's own company pivot attributes only 12 of Duda's 1,161
+conversions to a company, so it is not worth fixing first.
+
 ### Dec 24, 2026 — Account Intel starts loading when the account opens
 
 Reading all 115,576 companies of monday service takes an estimated 1.5 minutes, and the scan only

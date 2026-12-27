@@ -222,7 +222,7 @@ rows. Details and the open decision in CLAUDE.md.
 
 **Analytics** — `get_analytics`, `get_ad_analytics`, `get_demographic_analytics`, `get_objective_breakdowns`, `get_form_creative_analytics`
 
-**Company analysis** — `get_company_demographic`, `get_company_intelligence`, `get_company_influence`, `get_company_campaign_breakdown`, `get_company_conversion_breakdown`, `get_company_engagement_report`, `get_company_engagement_timeline`, `get_creative_company_breakdown`, `exclude_companies_from_campaigns`, `update_company_name`
+**Company analysis** — `get_company_demographic`, `get_company_intelligence`, `get_company_influence`, `get_company_campaign_breakdown`, `get_company_conversion_breakdown`, `get_conversion_breakdown`, `get_company_engagement_report`, `get_company_engagement_timeline`, `get_creative_company_breakdown`, `exclude_companies_from_campaigns`, `update_company_name`
 
 **Leads** — `get_lead_gen_forms`, `get_lead_gen_overview`, `get_lead_form_responses` (without `formUrn`: pages all of the account's leads, up to 30×100, keeps the date range, sorts by submission time and returns 100 from `offset`; a full page counts as "more" when LinkedIn omits `paging.total`; with `formUrn`: pages the account's leads, up to 30×100, and keeps that form's across all versions — LinkedIn's `versionedLeadGenFormUrn` filter 500s on a plain form URN; name/email/company come from the answer's `predefinedField`, else the form question's, else the label, incl. `COMPANY_NAME`/`WORK_EMAIL`; all other answers are question columns in Lead Records and Forms & Leads), `get_lead_company_journey` (company matched among the orgs the ads reached in the window by work-email domain and name via `resolveLeadOrg`, then its own paid activity in the 90 days before submission via `fetchCompanyTouches`; loads on row expand)
 
@@ -264,9 +264,11 @@ Three things it does that nothing else in the codebase does — all needed by th
 
 Production: `https://linkedin-ads-buddy-production.up.railway.app/mcp`. Registry in [mcp-server/src/tools.ts](mcp-server/src/tools.ts).
 
-18 tools exposed: `get_lead_form_responses`, `get_ad_accounts`, `get_campaigns`, `get_analytics`, `get_campaign_analytics`, `get_creative_analytics`, `get_demographic_analytics`, `get_creatives`, `get_ad_copy`, `get_audiences`, `update_campaign_status`, `get_lead_gen_forms`, `search_job_titles`, `get_budget_pacing`, `get_creative_performance_report`, `get_creative_fatigue`, `update_campaign_budget`, and `call_linkedin_action`.
+19 tools exposed: `get_conversion_breakdown`, `get_lead_form_responses`, `get_ad_accounts`, `get_campaigns`, `get_analytics`, `get_campaign_analytics`, `get_creative_analytics`, `get_demographic_analytics`, `get_creatives`, `get_ad_copy`, `get_audiences`, `update_campaign_status`, `get_lead_gen_forms`, `search_job_titles`, `get_budget_pacing`, `get_creative_performance_report`, `get_creative_fatigue`, `update_campaign_budget`, and `call_linkedin_action`.
 
 **`get_lead_form_responses`** (read-only): lead gen form submissions for an account and date range, 100 per page (`offset`, `hasMore`). With `anonymous: true` (the Pipelight Brain always sends it) names, emails, phones and any answer that looks like contact details are removed in the MCP server before the response leaves; job title, seniority, function, industry, company size, company, country, campaign, creative and other answers stay.
+
+**`get_conversion_breakdown`** (edge action and MCP tool, [conversions.ts](supabase/functions/linkedin-api/conversions.ts) + tests): website conversions per conversion rule with name, type, enabled, trigger URLs, count, post-click / post-view split and the campaigns behind each. Params `accountId`, `startDate` / `endDate` (edge: `dateRange`), optional `campaignIds`. One `adAnalytics?q=statistics&pivots=List(CAMPAIGN,CONVERSION)` call; names come from `/rest/conversions?ids=List(…)`, because the account list returns only 10 rules per page. A missing name or a failed lookup is reported in `metadata.warnings`.
 
 **`get_demographic_analytics`** takes optional `campaignIds` (numeric IDs) to break down only those campaigns; pivots include `MEMBER_COMPANY_SIZE` (values like `SIZE_1001_TO_5000`). **`get_campaign_analytics`** honours `startDate` / `endDate` (before Dec 17, 2026 it always returned the last 30 days). The Pipelight Brain's audience sync relies on both.
 
