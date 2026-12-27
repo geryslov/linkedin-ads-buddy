@@ -1,7 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { thoughtos } from './client';
 import { parsePosts, type DraftPost } from '@/lib/aiPosts';
-import type { Publisher } from '@/hooks/usePostsSpace';
+import type { Member, Publisher } from '@/hooks/usePostsSpace';
 import { isOpenDraft, postOfSection, type Post, type Section } from '@/lib/postsSpace';
 
 async function callAi(name: 'create-document' | 'rewrite-section', body: object) {
@@ -260,4 +260,20 @@ export async function deleteDocument(documentId: string) {
     if (back.error) console.error('[posts] posts not put back on the document:', back.error);
   }
   throw error ?? new Error('ThoughtOS did not delete the document.');
+}
+
+const MEMBER_CHANGED = 'Nothing was changed. Their access may have changed meanwhile: refresh the page.';
+
+/** Changes what one person may do in a workspace, unless their role changed since it was loaded. */
+export async function setMemberRole(member: Member, role: string) {
+  const { data, error } = await thoughtos.from('workspace_members').update({ role }).eq('id', member.id).eq('role', member.role).select('id');
+  if (error) throw error;
+  if (!data.length) throw new Error(MEMBER_CHANGED);
+}
+
+/** Takes one person's access to a workspace away. Their account, posts and writer card stay. */
+export async function removeMember(member: Member) {
+  const { data, error } = await thoughtos.from('workspace_members').delete().eq('id', member.id).select('id');
+  if (error) throw error;
+  if (!data.length) throw new Error(MEMBER_CHANGED);
 }

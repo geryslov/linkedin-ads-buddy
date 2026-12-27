@@ -1,5 +1,17 @@
 # HISTORY.md
 
+### Dec 27, 2026 — ThoughtOS space: invite people and change access
+
+Gery could not find where to invite someone or edit their access: Buddy only listed the names, and
+the controls sat in ThoughtOS's own admin page. They now work from *Writers and access*, under the
+rules ThoughtOS's database already had. Buddy's request guard allows only a role change to member,
+creator or admin, or a removal, for one membership id. Making someone an owner is refused, because
+owners cannot write there. Tested against a mock only.
+
+Found on the way, not fixed (ThoughtOS side): `workspaces` is readable by anyone while
+`invite_enabled` is on, invite token included, and it is on for all 14 clients. The join flow also
+moves an existing writer out of their previous client.
+
 ### Dec 27, 2026 — ThoughtOS space redesigned
 
 Gery asked for a more visual ThoughtOS. The first proposal (illustrated faces, thick outlines, tilted

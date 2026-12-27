@@ -1,20 +1,19 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { WidgetCard } from '@/components/dashboard/widgets';
 import { cn } from '@/lib/utils';
-import { useMembers, usePosts, usePublishers, type Publisher } from '@/hooks/usePostsSpace';
+import { usePosts, usePublishers, type Publisher } from '@/hooks/usePostsSpace';
 import { postDate, postsByMonth, standout, stageOf, titleOf, voiceIntro, type Post } from '@/lib/postsSpace';
+import { Access, InviteButton } from './Access';
 import { PersonAvatar } from './PeoplePanel';
 import { Card, day, int, Loaded, PageHead, plural, TextSheet, type SpaceProps } from './shared';
 
 const MONTHS = 10;
 const RECENT_DAYS = 30;
 
-/** Each writer's rhythm, best post and voice, and who can see the space. */
+/** Each writer's rhythm, best post and voice, then who has access. */
 export function Writers({ workspaceId }: SpaceProps) {
   const publishers = usePublishers(workspaceId);
   const posts = usePosts(workspaceId);
-  const members = useMembers(workspaceId);
   const [voice, setVoice] = useState<Publisher | null>(null);
   const writers = publishers.data ?? [];
   const published = (posts.data ?? []).filter((p) => stageOf(p) === 'published');
@@ -29,6 +28,7 @@ export function Writers({ workspaceId }: SpaceProps) {
         <PageHead
           title={!writers.length ? 'No writers yet' : active === 0 ? `No one has published in the last ${RECENT_DAYS} days` : `${active} of ${plural(writers.length, 'writer')} published in the last ${RECENT_DAYS} days`}
           subtitle={writers.length ? 'How often each one posts, the post that did best, and how they sound.' : 'Add writers in ThoughtOS.'}
+          action={<InviteButton workspaceId={workspaceId} />}
         />
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {[...writers].sort((a, b) => by(b).length - by(a).length).map((w) => (
@@ -36,18 +36,7 @@ export function Writers({ workspaceId }: SpaceProps) {
           ))}
         </div>
       </Loaded>
-      <div className="mt-10 max-w-xl">
-        <Loaded q={members}>
-          <WidgetCard title="Who has access" subtitle="Roles come from ThoughtOS">
-            {members.data?.map((m) => (
-              <div key={m.id} className="flex justify-between gap-3 border-t border-border py-3 text-sm first:border-t-0">
-                <span className="min-w-0 truncate">{m.email ?? 'No email saved'}</span>
-                <span className="capitalize text-text-2">{m.role}</span>
-              </div>
-            ))}
-          </WidgetCard>
-        </Loaded>
-      </div>
+      <Access workspaceId={workspaceId} />
       <TextSheet item={voice && { title: voice.name, subtitle: 'Voice profile', text: voice.voice_profile ?? '' }} onClose={() => setVoice(null)} />
     </Loaded>
   );

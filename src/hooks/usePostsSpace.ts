@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { thoughtos } from '@/integrations/thoughtos/client';
+import { THOUGHTOS_SITE, thoughtos } from '@/integrations/thoughtos/client';
 import { isPlatformAdmin } from '@/integrations/thoughtos/write';
 import { adsByPost, type Comment, type Post, type Reactor, type Section } from '@/lib/postsSpace';
 
@@ -39,6 +39,7 @@ export interface Doc {
 }
 export interface Member {
   id: string;
+  user_id: string;
   email: string | null;
   role: string;
 }
@@ -65,7 +66,7 @@ const COLUMNS = {
     'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,document_id,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
   publishers: 'id,name,headline,role,linkedin_url,avatar_url,linkedin_connected,voice_profile,followers_count',
   documents: 'id,title,status,content,updated_at,created_at,publisher_ids',
-  workspace_members: 'id,email,role',
+  workspace_members: 'id,user_id,email,role',
   engagement_targets: 'id,name,headline,avatar_url,linkedin_url',
   engagement_posts: 'id,target_id,content,linkedin_post_url,published_at,is_liked,is_commented',
 } as const;
@@ -125,24 +126,49 @@ export function useIsAdmin() {
   return !!data;
 }
 
-/** Whether this user may write here: the rule in ThoughtOS's database, which leaves out workspace owners. */
-export function useCanWrite(workspaceId: string) {
-  const { data } = useQuery({
-    queryKey: ['thoughtos', 'can-write', workspaceId],
+/** The signed-in user's own role here, and whether they run all of ThoughtOS. */
+function useMyRole(workspaceId: string) {
+  return useQuery({
+    queryKey: ['thoughtos', 'my-role', workspaceId],
     queryFn: async () => {
       const userId = (await thoughtos.auth.getSession()).data.session?.user.id;
-      if (!userId) return false;
+      if (!userId) return null;
       const [member, roles] = await Promise.all([
         thoughtos.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', userId),
         thoughtos.from('user_roles').select('role').eq('user_id', userId),
       ]);
       if (member.error) throw member.error;
-      return (
-        member.data.some((m) => ['admin', 'creator'].includes(m.role)) || !!roles.data?.some((r) => r.role === 'admin')
-      );
+      return {
+        userId,
+        role: member.data[0]?.role as string | undefined,
+        platformAdmin: !!roles.data?.some((r) => r.role === 'admin'),
+      };
+    },
+  }).data;
+}
+
+/** Whether this user may write here: the rule in ThoughtOS's database, which leaves out workspace owners. */
+export function useCanWrite(workspaceId: string) {
+  const me = useMyRole(workspaceId);
+  return !!me && (me.platformAdmin || ['admin', 'creator'].includes(me.role ?? ''));
+}
+
+/** The user's id if they may manage who has access (the rule in ThoughtOS's database), otherwise null. */
+export function useManagerId(workspaceId: string) {
+  const me = useMyRole(workspaceId);
+  return me && (me.platformAdmin || ['admin', 'owner'].includes(me.role ?? '')) ? me.userId : null;
+}
+
+/** The workspace's invite link, or null while it is switched off in ThoughtOS. */
+export function useInviteLink(workspaceId: string) {
+  return useQuery({
+    queryKey: ['thoughtos', 'invite', workspaceId],
+    queryFn: async () => {
+      const { data, error } = await thoughtos.from('workspaces').select('invite_token,invite_enabled').eq('id', workspaceId).single();
+      if (error) throw error;
+      return data.invite_enabled && data.invite_token ? `${THOUGHTOS_SITE}/join/${data.invite_token}` : null;
     },
   });
-  return !!data;
 }
 
 /** Everyone who reacted to or commented on these posts. */

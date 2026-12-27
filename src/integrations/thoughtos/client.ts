@@ -5,6 +5,8 @@ import { createClient } from '@supabase/supabase-js';
  * reads it as the signed-in ThoughtOS user, so its row-level security decides what shows.
  */
 export const THOUGHTOS_URL = 'https://vstuoqlvakfvrowpxsae.supabase.co';
+/** Where people open ThoughtOS itself; invite links live here. */
+export const THOUGHTOS_SITE = 'https://social-scribe-safe.lovable.app';
 // The public anon key, the same one ThoughtOS ships in its own page.
 const THOUGHTOS_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzdHVvcWx2YWtmdnJvd3B4c2FlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg4MjA2NjksImV4cCI6MjA4NDM5NjY2OX0.iRhYp6CBAld3KwqzpWMs5-CKTaAXcb9AFdwbmL15QWc';
@@ -13,6 +15,8 @@ const FUNCTIONS = ['create-document', 'rewrite-section', 'linkedin-post'];
 const INSERTS = ['documents', 'document_sections', 'post_edit_history'];
 const POST_EDITS = ['content', 'publisher_name', 'publisher_role', 'linkedin_url'];
 const SECTION_EDITS = ['content', 'publisher_id'];
+/** Roles Buddy may give. Owner is left out: ThoughtOS's database does not let owners write. */
+export const MEMBER_ROLES = ['member', 'creator', 'admin'];
 const DRAFT_COLUMNS = [
   'id', 'content', 'status', 'scheduled_date', 'publisher_name', 'publisher_role', 'linkedin_url', 'created_by', 'document_id', 'workspace_id',
 ];
@@ -21,7 +25,8 @@ const DRAFT_COLUMNS = [
  * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
  * publishing one post, saving new drafts, and changing a post's text or writer. Anything
  * else (scheduling, deleting a post, changing a status) is refused before it is sent. One
- * document can be deleted by its id, after its posts are detached from it.
+ * document can be deleted by its id, after its posts are detached from it. One person's role
+ * can be changed, or their access removed, by the id of their membership.
  */
 export function isAllowedRequest(url: string, method: string, body?: unknown): boolean {
   const path = new URL(url).pathname;
@@ -32,9 +37,10 @@ export function isAllowedRequest(url: string, method: string, body?: unknown): b
   const table = path.match(/^\/rest\/v1\/(\w+)$/)?.[1];
   if (!table) return false;
   if (verb === 'GET' || verb === 'HEAD') return true;
-  if (verb === 'DELETE') return table === 'documents' && /^eq\.[\w-]+$/.test(new URL(url).searchParams.get('id') ?? '');
+  const oneRow = /^eq\.[\w-]+$/.test(new URL(url).searchParams.get('id') ?? '');
+  if (verb === 'DELETE') return oneRow && (table === 'documents' || table === 'workspace_members');
   if (verb === 'POST' && INSERTS.includes(table)) return true;
-  if (table !== 'posts' && table !== 'document_sections') return false;
+  if (!['posts', 'document_sections', 'workspace_members'].includes(table)) return false;
   let rows: Record<string, unknown>[];
   try {
     rows = [JSON.parse(String(body))].flat();
@@ -42,6 +48,7 @@ export function isAllowedRequest(url: string, method: string, body?: unknown): b
     return false;
   }
   const only = (columns: string[]) => rows.every((r) => Object.keys(r).length > 0 && Object.keys(r).every((k) => columns.includes(k)));
+  if (table === 'workspace_members') return verb === 'PATCH' && oneRow && only(['role']) && rows.every((r) => MEMBER_ROLES.includes(String(r.role)));
   if (verb === 'PATCH') return table === 'posts' ? only(POST_EDITS) || only(['document_id']) : only(SECTION_EDITS);
   return verb === 'POST' && only(DRAFT_COLUMNS) && rows.every((r) => r.status === 'draft');
 }

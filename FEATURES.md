@@ -144,6 +144,12 @@ show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. Th
 - **Engage**: new posts from the people followed in ThoughtOS.
 - **Writers and access** ([WritersTab.tsx](src/components/posts/WritersTab.tsx)): per writer, impressions
   by month, best post, the start of the voice profile and the LinkedIn connection; then who has access.
+  Workspace owners, workspace admins and platform admins ([Access.tsx](src/components/posts/Access.tsx))
+  also get **Invite people** (the workspace's ThoughtOS invite link), a role picker (view / write and
+  publish / also manage people) and Remove. Owner rows and your own row are locked. The link leads to
+  ThoughtOS, not Buddy, joins as view only, and suits only people new to ThoughtOS: an existing writer's
+  profile moves to the new client, and someone already signed in there is sent home without joining.
+  Access to the ads side stays in `/admin`.
 
 *Export CSV* in any people list ([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)) downloads the
 people shown (name, headline, profile, reactions by type, comments).

@@ -73,6 +73,16 @@ describe('isAllowedRequest', () => {
     expect(allowed(`${docs}?id=neq.1`, 'DELETE')).toBe(false);
     expect(allowed(`${u}/rest/v1/document_sections?id=eq.1`, 'DELETE')).toBe(false);
   });
+  it('changes one person\'s role or removes them, and never makes an owner', () => {
+    const members = `${u}/rest/v1/workspace_members`;
+    expect(allowed(`${members}?id=eq.1&role=eq.member&select=id`, 'PATCH', { role: 'creator' })).toBe(true);
+    expect(allowed(`${members}?id=eq.1`, 'PATCH', { role: 'owner' })).toBe(false);
+    expect(allowed(`${members}?id=eq.1`, 'PATCH', { role: 'admin', user_id: 'x' })).toBe(false);
+    expect(allowed(`${members}?workspace_id=eq.1`, 'PATCH', { role: 'admin' })).toBe(false);
+    expect(allowed(members, 'POST', { role: 'member' })).toBe(false);
+    expect(allowed(`${members}?id=eq.1&select=id`, 'DELETE')).toBe(true);
+    expect(allowed(`${members}?workspace_id=eq.1`, 'DELETE')).toBe(false);
+  });
   it('allows publishing through the one function, and refuses everything else', () => {
     expect(allowed(`${u}/functions/v1/linkedin-post`, 'POST', {})).toBe(true);
     expect(allowed(`${u}/functions/v1/run-auto-likes`, 'POST', {})).toBe(false);
