@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { adsByPost, mergePeople, stageOf, type Reactor } from './postsSpace';
-import { isReadOnlyRequest } from '../integrations/thoughtos/client';
+import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
 const like = (over: Partial<Reactor>): Reactor => ({
@@ -40,14 +40,29 @@ describe('adsByPost', () => {
   });
 });
 
-describe('isReadOnlyRequest', () => {
+describe('isAllowedRequest', () => {
   const u = 'https://x.supabase.co';
-  it('allows sign-in and table reads only', () => {
-    expect(isReadOnlyRequest(`${u}/auth/v1/token?grant_type=refresh_token`, 'POST')).toBe(true);
-    expect(isReadOnlyRequest(`${u}/rest/v1/posts?select=id`, 'GET')).toBe(true);
-    expect(isReadOnlyRequest(`${u}/rest/v1/posts`, 'POST')).toBe(false);
-    expect(isReadOnlyRequest(`${u}/rest/v1/rpc/anything`, 'GET')).toBe(false);
-    expect(isReadOnlyRequest(`${u}/functions/v1/linkedin-post`, 'POST')).toBe(false);
-    expect(isReadOnlyRequest(`${u}/storage/v1/object/a`, 'POST')).toBe(false);
+  const posts = `${u}/rest/v1/posts`;
+  const allowed = (url: string, method: string, body?: unknown) => isAllowedRequest(url, method, body && JSON.stringify(body));
+  it('allows sign-in, reads and the two writing functions', () => {
+    expect(allowed(`${u}/auth/v1/token?grant_type=refresh_token`, 'POST')).toBe(true);
+    expect(allowed(`${posts}?select=id`, 'GET')).toBe(true);
+    expect(allowed(`${u}/functions/v1/create-document`, 'POST', {})).toBe(true);
+    expect(allowed(`${u}/functions/v1/rewrite-section`, 'POST', {})).toBe(true);
+  });
+  it('lets posts be saved as drafts and their text be changed, nothing more', () => {
+    expect(allowed(posts, 'POST', [{ content: 'a', status: 'draft' }])).toBe(true);
+    expect(allowed(posts, 'POST', [{ content: 'a', status: 'draft' }, { content: 'b', status: 'done' }])).toBe(false);
+    expect(allowed(posts, 'POST', { content: 'a', status: 'draft', schedule_status: 'scheduled' })).toBe(false);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', { content: 'a' })).toBe(true);
+    expect(allowed(`${posts}?id=eq.1`, 'PATCH', { content: 'a', schedule_status: 'scheduled' })).toBe(false);
+    expect(allowed(`${posts}?id=eq.1`, 'DELETE')).toBe(false);
+  });
+  it('refuses publishing and everything else', () => {
+    expect(allowed(`${u}/functions/v1/linkedin-post`, 'POST', {})).toBe(false);
+    expect(allowed(`${u}/rest/v1/rpc/anything`, 'GET')).toBe(false);
+    expect(allowed(`${u}/rest/v1/publishers`, 'PATCH', { content: 'a' })).toBe(false);
+    expect(allowed(`${u}/rest/v1/documents?id=eq.1`, 'PATCH', { content: 'a' })).toBe(false);
+    expect(allowed(`${u}/storage/v1/object/a`, 'POST')).toBe(false);
   });
 });

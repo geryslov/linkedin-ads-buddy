@@ -9,11 +9,14 @@ import { cn } from '@/lib/utils';
 import { signInToThoughtOS } from '@/integrations/thoughtos/signIn';
 import { thoughtos } from '@/integrations/thoughtos/client';
 import {
-  useDocuments, useMembers, usePostAds, usePosts, usePublishers, useTargetPosts, useTargets, useThoughtOSSession,
+  useCanWrite, useDocuments, useMembers, usePostAds, usePosts, usePublishers, useTargetPosts, useTargets, useThoughtOSSession,
   type Doc, type Publisher,
 } from '@/hooks/usePostsSpace';
 import { postDate, stageOf, type Post, type PostAds, type Stage } from '@/lib/postsSpace';
+import { updateDraft } from '@/integrations/thoughtos/write';
 import { PeoplePanel, PersonAvatar } from './PeoplePanel';
+import { PostEditor } from './PostEditor';
+import { WriteWithAI } from './WriteWithAI';
 
 interface Props {
   tab: string;
@@ -28,7 +31,7 @@ const int = (n: number | null | undefined) => (n ?? 0).toLocaleString('en-US');
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const plural = (n: number, w: string) => `${int(n)} ${w}${n === 1 ? '' : 's'}`;
 
-/** ThoughtOS inside Buddy. Read only: writing, publishing and promoting come later. */
+/** ThoughtOS inside Buddy. Reads, writes with AI and edits drafts; publishing and promoting come later. */
 export function PostsSpace(props: Props) {
   const session = useThoughtOSSession();
   const queryClient = useQueryClient();
@@ -42,7 +45,7 @@ export function PostsSpace(props: Props) {
     <>
       <Screen {...props} />
       <p className="mt-6 text-xs text-muted-foreground">
-        Reading from ThoughtOS as {session.user.email}.{' '}
+        Connected to ThoughtOS as {session.user.email}.{' '}
         <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={signOut}>
           Sign out of ThoughtOS
         </button>
@@ -118,10 +121,12 @@ function Posts({ workspaceId, accessToken, accountId, currency }: Props) {
   const posts = usePosts(workspaceId);
   const ads = usePostAds(accessToken, accountId);
   const [stage, setStage] = useState<Stage>('published');
+  const canWrite = useCanWrite(workspaceId);
   const all = posts.data ?? [];
   const shown = all.filter((p) => stageOf(p) === stage).sort((a, b) => postDate(b).localeCompare(postDate(a)));
   return (
     <Loaded q={posts}>
+      {canWrite && <WriteWithAI workspaceId={workspaceId} onSaved={() => setStage('drafts')} />}
       <div className="mb-4 flex flex-wrap gap-1.5">
         {STAGES.map((s) => (
           <button
@@ -141,7 +146,7 @@ function Posts({ workspaceId, accessToken, accountId, currency }: Props) {
       {shown.length ? (
         <PostTable posts={shown} ads={ads} workspaceId={workspaceId} currency={currency} />
       ) : (
-        <EmptyState icon={PenLine} title={`No ${stage === 'drafts' ? 'drafts' : `${stage} posts`}`} description="Posts you write in ThoughtOS appear here." />
+        <EmptyState icon={PenLine} title={`No ${stage === 'drafts' ? 'drafts' : `${stage} posts`}`} description="Posts you write here or in ThoughtOS appear in this list." />
       )}
     </Loaded>
   );
@@ -225,6 +230,7 @@ function PostTable({ posts, ads, workspaceId, currency }: { posts: Post[]; ads: 
 }
 
 function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostAds; money: (n: number) => string; workspaceId: string }) {
+  const canWrite = useCanWrite(workspaceId);
   const rows: [string, string][] = [
     ['Impressions, including ads', int(post.impressions)],
     ['People reached', int(post.unique_impressions)],
@@ -240,7 +246,9 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
         <SheetTitle>{post.publisher_name}</SheetTitle>
         <SheetDescription>{day(postDate(post))}</SheetDescription>
       </SheetHeader>
-      <p className="mt-4 whitespace-pre-line text-sm leading-relaxed">{post.content}</p>
+      {canWrite && post.status === 'draft' && stageOf(post) === 'drafts'
+        ? <DraftEditor key={post.id} post={post} workspaceId={workspaceId} />
+        : <p className="mt-4 whitespace-pre-line text-sm leading-relaxed">{post.content}</p>}
       {post.media_url && <img src={post.media_url} alt="" className="mt-3 max-h-64 rounded-lg border border-border" />}
       {post.linkedin_post_url && (
         <a href={post.linkedin_post_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
@@ -265,6 +273,43 @@ function PostDetail({ post, ads, money, workspaceId }: { post: Post; ads?: PostA
         </>
       )}
     </>
+  );
+}
+
+function DraftEditor({ post, workspaceId }: { post: Post; workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const publishers = usePublishers(workspaceId);
+  // The version being edited. A background refresh must not move it, or another person's change gets overwritten.
+  const [base, setBase] = useState(post);
+  const [text, setText] = useState(post.content);
+  const [saving, setSaving] = useState(false);
+  const [rewriting, setRewriting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = text !== base.content;
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      setBase(await updateDraft(base, text));
+      await queryClient.invalidateQueries({ queryKey: ['thoughtos', 'posts', workspaceId] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-4">
+      <PostEditor value={text} onChange={setText} writer={publishers.data?.find((p) => p.name === post.publisher_name)} disabled={saving} onBusy={setRewriting} />
+      {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+      <div className="mt-3 flex items-center gap-3">
+        <Button size="sm" onClick={save} disabled={!changed || !text.trim() || saving || rewriting}>
+          {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          Save changes
+        </Button>
+        {changed && <span className="text-xs text-muted-foreground">Not saved yet</span>}
+      </div>
+    </div>
   );
 }
 

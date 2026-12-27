@@ -9,6 +9,7 @@ export interface Post {
   status: string;
   publisher_name: string;
   created_at: string;
+  updated_at: string;
   published_at: string | null;
   scheduled_at: string | null;
   schedule_status: string | null;

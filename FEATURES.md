@@ -126,13 +126,19 @@ Company Intelligence also supports the backend-only `breakdown: 'campaign_title'
 ## Posts space (ThoughtOS, trial)
 
 Accounts listed in `POSTS_WORKSPACES` ([postsSpace.ts](src/lib/postsSpace.ts)), today Panorays only,
-show an **Ads / Posts** switch in the sidebar to full-access users. Posts has five read-only tabs
+show an **Ads / Posts** switch in the sidebar to full-access users. Posts has five tabs
 ([PostsSpace.tsx](src/components/posts/PostsSpace.tsx)): Posts, Results, Documents, Engage, Writers
 and access. Opening a post shows its text, results, ads and the people who engaged
 ([PeoplePanel.tsx](src/components/posts/PeoplePanel.tsx)).
 
-- Data: ThoughtOS's own Supabase through [client.ts](src/integrations/thoughtos/client.ts), read only
-  by construction. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
+- Write with AI ([WriteWithAI.tsx](src/components/posts/WriteWithAI.tsx)): topic, writers, count,
+  length, guidance and source links go to ThoughtOS's `create-document`. The answer is split into
+  posts ([aiPosts.ts](src/lib/aiPosts.ts)) to edit, rewrite (`rewrite-section`) and save as a document,
+  its sections and draft posts. Opening a draft edits it in place. Shown to ThoughtOS owners, admins
+  and creators. No PDF upload yet.
+- Data: ThoughtOS's own Supabase through [client.ts](src/integrations/thoughtos/client.ts).
+  `isAllowedRequest` there lists every request Buddy may send; publishing, scheduling and deleting
+  are refused in the browser before they leave. Column lists live in [usePostsSpace.ts](src/hooks/usePostsSpace.ts); never select
   the publisher token columns.
 - Sign-in: [signIn.ts](src/integrations/thoughtos/signIn.ts) opens a popup that returns to
   [thoughtos-callback.html](public/thoughtos-callback.html). That address must be in ThoughtOS's

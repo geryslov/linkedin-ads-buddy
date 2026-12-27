@@ -20,6 +20,8 @@ export interface Publisher {
   id: string;
   name: string;
   headline: string | null;
+  role: string | null;
+  linkedin_url: string | null;
   avatar_url: string | null;
   linkedin_connected: boolean | null;
   voice_profile: string | null;
@@ -57,8 +59,8 @@ export interface TargetPost {
 // Never select publisher tokens: the columns sit on the same row.
 const COLUMNS = {
   posts:
-    'id,content,status,publisher_name,created_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
-  publishers: 'id,name,headline,avatar_url,linkedin_connected,voice_profile,followers_count',
+    'id,content,status,publisher_name,created_at,updated_at,published_at,scheduled_at,schedule_status,schedule_error,linkedin_post_url,linkedin_post_urn,media_url,impressions,unique_impressions,reactions,comments_count,reshares,engagement_rate,analytics_fetched_at',
+  publishers: 'id,name,headline,role,linkedin_url,avatar_url,linkedin_connected,voice_profile,followers_count',
   documents: 'id,title,status,content,updated_at',
   workspace_members: 'id,email,role',
   engagement_targets: 'id,name,headline,avatar_url,linkedin_url',
@@ -91,6 +93,26 @@ export const useDocuments = (w: string) => useRows<Doc>('documents', w);
 export const useMembers = (w: string) => useRows<Member>('workspace_members', w);
 export const useTargets = (w: string) => useRows<Target>('engagement_targets', w);
 export const useTargetPosts = (w: string) => useRows<TargetPost>('engagement_posts', w);
+
+/** Whether this user may write here. ThoughtOS enforces the same rule when a draft is saved. */
+export function useCanWrite(workspaceId: string) {
+  const { data } = useQuery({
+    queryKey: ['thoughtos', 'can-write', workspaceId],
+    queryFn: async () => {
+      const userId = (await thoughtos.auth.getSession()).data.session?.user.id;
+      if (!userId) return false;
+      const [member, roles] = await Promise.all([
+        thoughtos.from('workspace_members').select('role').eq('workspace_id', workspaceId).eq('user_id', userId),
+        thoughtos.from('user_roles').select('role').eq('user_id', userId),
+      ]);
+      if (member.error) throw member.error;
+      return (
+        member.data.some((m) => ['owner', 'admin', 'creator'].includes(m.role)) || !!roles.data?.some((r) => r.role === 'admin')
+      );
+    },
+  });
+  return !!data;
+}
 
 /** Everyone who reacted to or commented on these posts. */
 export function useEngagers(workspaceId: string, postIds: string[]) {

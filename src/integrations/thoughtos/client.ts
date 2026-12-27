@@ -9,22 +9,47 @@ export const THOUGHTOS_URL = 'https://vstuoqlvakfvrowpxsae.supabase.co';
 const THOUGHTOS_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzdHVvcWx2YWtmdnJvd3B4c2FlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg4MjA2NjksImV4cCI6MjA4NDM5NjY2OX0.iRhYp6CBAld3KwqzpWMs5-CKTaAXcb9AFdwbmL15QWc';
 
-/** The trial is read only: anything but sign-in and table reads is refused before it is sent. */
-export function isReadOnlyRequest(url: string, method: string): boolean {
+const AI_FUNCTIONS = ['create-document', 'rewrite-section'];
+const INSERTS = ['documents', 'document_sections', 'post_edit_history'];
+const DRAFT_COLUMNS = [
+  'id', 'content', 'status', 'scheduled_date', 'publisher_name', 'publisher_role', 'linkedin_url', 'created_by', 'document_id', 'workspace_id',
+];
+
+/**
+ * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
+ * saving new drafts, and changing a post's text. Anything else (publishing, scheduling,
+ * deleting) is refused before it is sent.
+ */
+export function isAllowedRequest(url: string, method: string, body?: unknown): boolean {
   const path = new URL(url).pathname;
+  const verb = method.toUpperCase();
   if (path.startsWith('/auth/v1/')) return true;
-  return path.startsWith('/rest/v1/') && !path.startsWith('/rest/v1/rpc/') && ['GET', 'HEAD'].includes(method.toUpperCase());
+  const fn = path.match(/^\/functions\/v1\/([\w-]+)$/)?.[1];
+  if (fn) return verb === 'POST' && AI_FUNCTIONS.includes(fn);
+  const table = path.match(/^\/rest\/v1\/(\w+)$/)?.[1];
+  if (!table) return false;
+  if (verb === 'GET' || verb === 'HEAD') return true;
+  if (verb === 'POST' && INSERTS.includes(table)) return true;
+  if (table !== 'posts') return false;
+  let rows: Record<string, unknown>[];
+  try {
+    rows = [JSON.parse(String(body))].flat();
+  } catch {
+    return false;
+  }
+  if (verb === 'POST') return rows.every((r) => r.status === 'draft' && Object.keys(r).every((k) => DRAFT_COLUMNS.includes(k)));
+  return verb === 'PATCH' && rows.every((r) => Object.keys(r).join() === 'content');
 }
 
-const readOnlyFetch: typeof fetch = (input, init) => {
+const guardedFetch: typeof fetch = (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-  if (!isReadOnlyRequest(url, method)) return Promise.reject(new Error('The Posts space is read only for now'));
+  if (!isAllowedRequest(url, method, init?.body)) return Promise.reject(new Error('Buddy cannot do this in ThoughtOS yet'));
   return fetch(input, init);
 };
 
 export const thoughtos = createClient(THOUGHTOS_URL, THOUGHTOS_ANON_KEY, {
-  global: { fetch: readOnlyFetch },
+  global: { fetch: guardedFetch },
   auth: {
     // Its own key, so it never touches Buddy's session.
     storageKey: 'thoughtos-auth',

@@ -1,5 +1,15 @@
 # HISTORY.md
 
+### Dec 27, 2026 — Posts space: Write with AI
+
+First writes from Buddy to ThoughtOS, limited by an allowlist in the client: two AI functions, new
+drafts, and a draft's text. Saving follows ThoughtOS (document, one section per post, one draft per
+section with identical text, which is how ThoughtOS links them). Ids are made in the browser, so
+saving again after a failure adds nothing twice. A draft edit is refused if the post changed since it
+was opened. `rewrite-section` takes no writer, so the voice profile goes in its guidelines field; in
+ThoughtOS itself a rewrite loses the voice. `create-document` caps its answer at 4,096 tokens, so 4
+to 6 long posts are not offered. Checked against a mock; no real AI call or save was made.
+
 ### Dec 27, 2026 — Posts space: ThoughtOS inside Buddy (trial, Panorays only)
 
 ThoughtOS (repo `social-scribe-safe`) writes and publishes LinkedIn posts; Buddy runs the ads. Gery
@@ -10,8 +20,8 @@ read. Posts join to ads by id: `posts.linkedin_post_urn` equals the creative's `
 
 Sign-in is a second LinkedIn popup. It returns to a static page, not an app route, because Buddy's
 Supabase client reads tokens from the URL and a ThoughtOS token there could end the Buddy session.
-Checked with made-up data only: the real sign-in waits for ThoughtOS to allow the return address.
-Not built: Write with AI, publishing, Promote. Publishing waits for ThoughtOS's `linkedin-post`
+`https://app.pipelight.io/thoughtos-callback.html` was added to ThoughtOS's allowed redirect URLs, and
+Gery confirmed the sign-in and posts work live. Not built: publishing, Promote. Publishing waits for ThoughtOS's `linkedin-post`
 function to check its caller. People are display only (no export, no link to audiences or leads),
 because LinkedIn forbids using member activity for ads or leads.
 
