@@ -1,5 +1,19 @@
 # HISTORY.md
 
+### Dec 28, 2026 — Closed the functions anyone could call
+
+A security audit found two functions here that answered without any login: `apify-proxy` (any request on
+our Apify account) and `analyze-data` (our Claude key). Both now ask `linkedin-api` who the caller is
+through `get_my_access`, so there is one set of access rules; Apify also needs full access, as its page
+does, and is limited to the paths Social Listener uses. The browser sends the LinkedIn token, so the
+frontend must be live before the functions, and a tab left open from before gets "refresh the page".
+The check forwards an `Origin`, or it would show up as Claude activity in Admin. Tested on fakes only.
+
+Found on the way: every AI analysis except the client weekly report failed with "AI service error"
+(seen live with `creative_performance`; the weekly report answered). The failing ones all used
+`claude-sonnet-4-20250514`, so all now use the model the weekly report does. The larger part of the fix is
+in ThoughtOS (tables and functions open to the public key).
+
 ### Dec 27, 2026 — ThoughtOS space: edit and delete live posts
 
 Gery asked whether posts published through ThoughtOS can be deleted, then edited. LinkedIn's Posts API

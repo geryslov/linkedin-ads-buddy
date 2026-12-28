@@ -17,7 +17,7 @@ async function apifyFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const body = options?.body ? JSON.parse(options.body as string) : undefined;
 
   const { data, error } = await supabase.functions.invoke('apify-proxy', {
-    body: { path, method, body },
+    body: { path, method, body, accessToken: localStorage.getItem('linkedin_access_token') },
   });
 
   if (error) {

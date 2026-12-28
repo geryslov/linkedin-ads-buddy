@@ -6,16 +6,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const DEFAULT_MODEL = "claude-sonnet-4-20250514";
-const MODEL_BY_REPORT_TYPE: Record<string, string> = {
-  client_weekly_report: "claude-sonnet-4-6",
-};
+const DEFAULT_MODEL = "claude-sonnet-4-6";
 const MAX_TOKENS = 4096;
 const MAX_TOOL_ITERATIONS = 5;
-
-function modelFor(reportType?: string): string {
-  return (reportType && MODEL_BY_REPORT_TYPE[reportType]) || DEFAULT_MODEL;
-}
 
 // ---------------------------------------------------------------------------
 // System prompts
@@ -537,11 +530,34 @@ async function handleAgentic(
 // Main handler
 // ---------------------------------------------------------------------------
 
+/** Who is calling, from linkedin-api"s own access rules (member_access + admins). Null: not a signed-in LinkedIn user. */
+async function callerAccess(req: Request, accessToken: unknown): Promise<{ status: string; allowedViews: string[] | null; isAdmin: boolean } | null> {
+  if (typeof accessToken !== "string" || !accessToken) return null;
+  const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/linkedin-api`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: req.headers.get("Authorization") ?? "",
+      // Without an Origin, linkedin-api logs the call as Claude (MCP) activity.
+      Origin: req.headers.get("Origin") ?? "https://app.pipelight.io",
+    },
+    body: JSON.stringify({ action: "get_my_access", accessToken }),
+  });
+  const access = await res.json().catch(() => null);
+  // An unknown token still gets the default access, without a member id.
+  return res.ok && access?.memberId && access.status === "active" ? access : null;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
     const { question, data, reportType, mode, accountId, accessToken } = await req.json();
+    if (!(await callerAccess(req, accessToken))) {
+      return new Response(JSON.stringify({ error: "Sign in with LinkedIn to use AI analysis. If you are signed in, refresh the page." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     if (!ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not configured");
 
@@ -568,7 +584,7 @@ Question: ${question}`;
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: modelFor(reportType),
+        model: DEFAULT_MODEL,
         system: systemPrompt,
         messages: [{ role: "user", content: userContent }],
         max_tokens: MAX_TOKENS,

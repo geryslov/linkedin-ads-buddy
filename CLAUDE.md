@@ -209,26 +209,13 @@ would be reading one shared Google account. `tools.ts` enforces `enableGoogleAds
 the Google actions are also absent from `PASSTHROUGH_READ`, so `call_linkedin_action` cannot reach
 them in product mode either. Keep both.
 
-### 🔴 `get_google_ads_links` / `get_google_spend` leak across users
+### Who may read the Google links
 
-Both scope to the caller only `if (ownerId)` — and `supabaseClient` is the **service role**, which
-bypasses RLS:
-
-```js
-const ownerForLinks = await resolveOwnerId(req);
-if (ownerForLinks) linkQuery = linkQuery.eq('user_id', ownerForLinks);  // ← skipped when null
-```
-
-`resolveOwnerId` returns null whenever no user JWT is present. `linkedin-api` is `verify_jwt = false`
-and the anon key is committed to this **public** repo, so an unauthenticated caller can read **every
-user's** Google customer IDs and names. `getGoogleLinks()` has the same shape, so `get_google_spend`
-and budget pacing share it.
-
-Not yet fixed, because failing closed would regress the LinkedIn-only-session path the code
-deliberately allows (`resolveOwnerId`'s own comment says owner "may be null"). Deciding that is a
-product call. In the meantime neither action is exposed as an MCP tool or allowlisted — Claude gets
-customer IDs from `list_google_ads_accounts`, which is scoped by the connected Google account rather
-than by table row.
+`get_google_ads_links` and `get_google_spend` scope rows with `if (ownerId)` on the **service role**
+client, so without a user JWT the query itself is unscoped. What keeps strangers out is the member
+check that runs before the action switch: without the Google feature the call gets 403 (checked live
+2026-12-28 with no login). Never move or loosen that check without scoping these two queries first.
+Neither is an MCP tool or allowlisted.
 
 ### Two guards worth knowing
 
@@ -387,7 +374,7 @@ Agency-facing feature: generate a Claude-written narrative report for a client's
 - **Table**: `published_reports` — see [migration](supabase/migrations/20260705130557_34183441-072a-4dde-b818-8b93628e8cb2.sql). RLS: owners manage own rows via `auth.uid() = user_id`. No `to anon` policy.
 - **Public read**: `SECURITY DEFINER` RPC `get_published_report(token)` — returns at most one non-revoked row by exact-token lookup. `grant execute` to `anon` + `authenticated`. Anon cannot query the table directly.
 - **Edge function actions** (in `linkedin-api/index.ts`): `publish_weekly_report`, `list_published_reports`, `revoke_published_report`. All three verify the caller's JWT via `supabaseClient.auth.getUser()` before touching the table.
-- **Claude prompt**: new `client_weekly_report` reportType in `analyze-data/index.ts` — 400-600 word markdown narrative with fixed section structure (TL;DR, What Happened, What's Working, What's Not, Actions, Looking Ahead). Uses `MODEL_BY_REPORT_TYPE` override for a newer Sonnet than the other digest modes.
+- **Claude prompt**: new `client_weekly_report` reportType in `analyze-data/index.ts` — 400-600 word markdown narrative with fixed section structure (TL;DR, What Happened, What's Working, What's Not, Actions, Looking Ahead).
 - **UI flow**: [WeeklyReport.tsx](src/components/dashboard/WeeklyReport.tsx) has a "Publish for client" button that opens [GenerateClientReportDialog](src/components/dashboard/GenerateClientReportDialog.tsx). Dialog: preview → stream from Claude → edit textarea + live preview → publish. "Past reports" tab lists prior publishes with Copy/Revoke.
 - **Public route**: `/report/:token` → [src/pages/PublishedReport.tsx](src/pages/PublishedReport.tsx) → [PublishedReportView](src/components/dashboard/PublishedReportView.tsx). No auth. Renders KPI cards + markdown narrative.
 - **Data path**: platform assembles data via [`useWeeklyReport`](src/hooks/useWeeklyReport.ts) hook, then hands compact payload to Claude via [serializeReportForClaude](src/lib/serializeReportForClaude.ts). No agentic tool loop — single Claude API call.
@@ -449,6 +436,7 @@ Design system is **Pipelight light** (rules in [.impeccable.md](.impeccable.md))
 ## Common pitfalls
 
 - Editing edge function without deploying → changes never take effect. Watch for stale behavior.
+- **`analyze-data` and `apify-proxy` check their caller through `linkedin-api` → `get_my_access`** (`callerAccess`), so the browser must send the LinkedIn token as `accessToken`. An unknown token still gets the default access there: check `memberId`, not just `status`. A new function that spends money or reads data needs the same check: `verify_jwt` accepts the public key.
 - **`bun run build` / `vite build` is NOT the type gate.** esbuild strips types without checking them, and root `tsconfig.json` has no `files`, so `tsc --noEmit` checks nothing. Always type-check with **`tsc -p tsconfig.app.json --noEmit`** — that's what catches "X is not defined" and generics regressions before they ship.
 - `imageUrl: undefined` gets stripped by `JSON.stringify` — so a missing key in the response means the extraction produced empty, not that the field doesn't exist in the code.
 - The MCP server hardcodes Supabase URL + anon key (no env vars) — intentional for simplicity, do not add env setup unless there's a reason.

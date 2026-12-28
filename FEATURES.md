@@ -237,8 +237,8 @@ Agency → client publishing flow.
 | Function | Purpose |
 |---|---|
 | `linkedin-api` | Monolith (~14k lines), **67 actions**. LinkedIn reporting + writes. Product auth is NOT here — see `mcp-auth` in the product repo |
-| `analyze-data` | Claude calls. `DEFAULT_MODEL` = `claude-sonnet-4-20250514`, overridden per report type via `MODEL_BY_REPORT_TYPE` |
-| `apify-proxy` | Apify passthrough for Social Listener. Needs `APIFY_TOKEN` |
+| `analyze-data` | Claude calls, `DEFAULT_MODEL` for every report type. Only for a signed-in, active LinkedIn member (`callerAccess`) |
+| `apify-proxy` | Apify passthrough for Social Listener. Full-access members only, and only the paths it uses. Needs `APIFY_TOKEN` |
 
 `create-test-user` was **deleted 2026-08-05** — a public `verify_jwt = false` endpoint that minted email-confirmed accounts with the service role for anyone who knew the URL. ⚠️ Deleting the folder does not undeploy it; remove it in the Supabase dashboard (or `npx supabase functions delete create-test-user`) or it stays live.
 

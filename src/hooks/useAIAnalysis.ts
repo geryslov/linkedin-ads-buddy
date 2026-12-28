@@ -67,11 +67,14 @@ export function useAIAnalysis() {
     };
 
     try {
-      const body: Record<string, unknown> = { question, data, reportType };
+      // The function answers signed-in LinkedIn users only.
+      const body: Record<string, unknown> = {
+        question, data, reportType,
+        accessToken: options.accessToken ?? localStorage.getItem('linkedin_access_token'),
+      };
       if (options.mode === 'agentic' && options.accountId && options.accessToken) {
         body.mode = 'agentic';
         body.accountId = options.accountId;
-        body.accessToken = options.accessToken;
       }
 
       const resp = await fetch(ANALYZE_URL, {
