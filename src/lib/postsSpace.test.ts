@@ -43,11 +43,12 @@ describe('isAllowedRequest', () => {
   const u = 'https://x.supabase.co';
   const posts = `${u}/rest/v1/posts`;
   const allowed = (url: string, method: string, body?: unknown) => isAllowedRequest(url, method, body && JSON.stringify(body));
-  it('allows sign-in, reads and the two writing functions', () => {
+  it('allows sign-in, reads and the three writing functions', () => {
     expect(allowed(`${u}/auth/v1/token?grant_type=refresh_token`, 'POST')).toBe(true);
     expect(allowed(`${posts}?select=id`, 'GET')).toBe(true);
     expect(allowed(`${u}/functions/v1/create-document`, 'POST', {})).toBe(true);
     expect(allowed(`${u}/functions/v1/rewrite-section`, 'POST', {})).toBe(true);
+    expect(allowed(`${u}/functions/v1/structure-post`, 'POST', {})).toBe(true);
   });
   it('lets drafts be saved, and a text or writer be changed, nothing more', () => {
     expect(allowed(posts, 'POST', [{ content: 'a', status: 'draft' }])).toBe(true);

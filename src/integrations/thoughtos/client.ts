@@ -11,7 +11,7 @@ export const THOUGHTOS_SITE = 'https://social-scribe-safe.lovable.app';
 const THOUGHTOS_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzdHVvcWx2YWtmdnJvd3B4c2FlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg4MjA2NjksImV4cCI6MjA4NDM5NjY2OX0.iRhYp6CBAld3KwqzpWMs5-CKTaAXcb9AFdwbmL15QWc';
 
-const FUNCTIONS = ['create-document', 'rewrite-section', 'linkedin-post'];
+const FUNCTIONS = ['create-document', 'rewrite-section', 'structure-post', 'linkedin-post'];
 const INSERTS = ['documents', 'document_sections', 'post_edit_history'];
 const POST_EDITS = ['content', 'publisher_name', 'publisher_role', 'linkedin_url'];
 const SECTION_EDITS = ['content', 'publisher_id'];
@@ -22,7 +22,7 @@ const DRAFT_COLUMNS = [
 ];
 
 /**
- * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the two AI writing calls,
+ * Everything Buddy may ask of ThoughtOS: sign-in, table reads, the three AI writing calls,
  * publishing one post, changing or deleting one published post, saving new drafts, and changing a post's text or writer. Anything
  * else (scheduling, deleting a post's row, changing a status) is refused before it is sent. One
  * document can be deleted by its id, after its posts are detached from it. One person's role

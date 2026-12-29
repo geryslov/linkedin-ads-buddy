@@ -11,6 +11,7 @@ import type { DraftPost } from '@/lib/aiPosts';
 import { usePublishers } from '@/hooks/usePostsSpace';
 import { PersonAvatar } from './PeoplePanel';
 import { PostEditor, selectClass } from './PostEditor';
+import { WriteYourself } from './WriteYourself';
 
 const LENGTHS: [string, string][] = [
   ['super_short', 'Under 100 words'],
@@ -127,10 +128,13 @@ export function WriteWithAI({ workspaceId }: { workspaceId: string }) {
         />
         <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
           {writerPicker}
-          <Button type="submit" className="shrink-0">
-            {busy === 'writing' ? <Loader2 className="animate-spin" /> : <WandSparkles />}
-            {barLabel}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <WriteYourself workspaceId={workspaceId} suggested={writerIds.length === 1 ? writerIds[0] : undefined} />
+            <Button type="submit" className="shrink-0">
+              {busy === 'writing' ? <Loader2 className="animate-spin" /> : <WandSparkles />}
+              {barLabel}
+            </Button>
+          </div>
         </div>
       </form>
 

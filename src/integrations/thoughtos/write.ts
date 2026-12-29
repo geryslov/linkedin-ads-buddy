@@ -4,14 +4,20 @@ import { parsePosts, type DraftPost } from '@/lib/aiPosts';
 import type { Member, Publisher } from '@/hooks/usePostsSpace';
 import { isOpenDraft, postOfSection, type Post, type Section } from '@/lib/postsSpace';
 
-async function callAi(name: 'create-document' | 'rewrite-section', body: object) {
+async function askAi(name: 'create-document' | 'rewrite-section' | 'structure-post', body: object) {
   const { data, error } = await thoughtos.functions.invoke(name, { body });
   if (error instanceof FunctionsHttpError) {
     const detail = await error.context.json().catch(() => null);
     throw new Error(detail?.error || 'ThoughtOS could not write this. Try again.');
   }
   if (error) throw new Error('ThoughtOS did not answer. Try again.');
-  if (!data?.success || !data.content) throw new Error(data?.error || 'ThoughtOS returned no text. Try again.');
+  if (!data?.success) throw new Error(data?.error || 'ThoughtOS returned no text. Try again.');
+  return data;
+}
+
+async function callAi(name: 'create-document' | 'rewrite-section', body: object) {
+  const data = await askAi(name, body);
+  if (!data.content) throw new Error('ThoughtOS returned no text. Try again.');
   return data as { title?: string; content: string };
 }
 
@@ -66,6 +72,21 @@ export async function rewritePost(content: string, tone: string, length: string,
   return text.trim();
 }
 
+/** ThoughtOS's structure pass: order, paragraphs and spacing change, the content and voice stay. */
+export async function structurePost(content: string, writer?: Publisher): Promise<{ text: string; notes: string[] }> {
+  const data = await askAi('structure-post', { content, publisher_name: writer?.name, voice_profile: writer?.voice_profile || undefined });
+  if (!data.structured) throw new Error('ThoughtOS returned no text. Try again.');
+  return {
+    text: data.structured.trim(),
+    notes: [data.hook_note, ...(data.changes ?? []).map((c: { note: string }) => c.note)].filter(Boolean),
+  };
+}
+
+/** Saves one hand-written draft, with no document behind it. Safe to repeat with the same id. */
+export async function saveDraft(draft: { id: string; content: string; writer: Publisher }, workspaceId: string) {
+  await insertDrafts([draft], null, workspaceId, (await currentUser()).id);
+}
+
 /** Saves a document, its sections and one draft post per section, the way ThoughtOS does. */
 export async function saveBatch(batch: Batch, workspaceId: string, writers: Publisher[]) {
   const user = await currentUser();
@@ -109,7 +130,7 @@ export async function saveBatch(batch: Batch, workspaceId: string, writers: Publ
 const writerColumns = (w: Publisher) => ({ publisher_name: w.name, publisher_role: w.role, linkedin_url: w.linkedin_url });
 
 /** Safe to repeat: a draft whose id already exists is left alone. */
-async function insertDrafts(drafts: { id: string; content: string; writer: Publisher }[], documentId: string, workspaceId: string, userId: string) {
+async function insertDrafts(drafts: { id: string; content: string; writer: Publisher }[], documentId: string | null, workspaceId: string, userId: string) {
   const { error } = await thoughtos.from('posts').upsert(
     drafts.map((d) => ({
       id: d.id,

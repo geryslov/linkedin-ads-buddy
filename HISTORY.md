@@ -1,5 +1,10 @@
 # HISTORY.md
 
+### Dec 29, 2026 — ThoughtOS space: write a post without AI
+
+Asked for by voice: the only way to add a post was *Write with AI*. A hand-written draft gets no document,
+because one post does not need one. The structure pass is ThoughtOS's own, so both give the same result.
+
 ### Dec 29, 2026 — ThoughtOS space: the picked post as a LinkedIn post, and spend for every advertised post
 
 Asked for by voice. Many advertised posts showed no spend because it came from `get_overview_top_ads`,

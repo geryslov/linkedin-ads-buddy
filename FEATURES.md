@@ -161,6 +161,10 @@ people shown (name, headline, profile, reactions by type, comments).
   length, guidance and source links go to ThoughtOS's `create-document`. The answer is split into
   posts ([aiPosts.ts](src/lib/aiPosts.ts)) to edit, rewrite (`rewrite-section`) and save as a document,
   its sections and draft posts. Opening a draft edits it in place. No PDF upload yet.
+- Write it yourself ([WriteYourself.tsx](src/components/posts/WriteYourself.tsx)): next to *Write with AI*;
+  one post typed or pasted for one writer, saved as a draft with no document. **Fix structure**, in every
+  post editor, calls ThoughtOS's `structure-post`: it reorders, splits and spaces the text without
+  changing what it says, lists what it did, and can be undone.
 - Assign: a draft can be given to another writer from the post
   ([DraftEditor.tsx](src/components/posts/DraftEditor.tsx)) or from Documents
   ([DocumentsTab.tsx](src/components/posts/DocumentsTab.tsx)), which shows who each document and each
