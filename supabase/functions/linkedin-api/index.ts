@@ -15489,6 +15489,73 @@ async function handleRequest(req: Request): Promise<Response> {
         }
       }
 
+      case 'get_post_ads': {
+        // ThoughtOS space: every LinkedIn post this account advertises, with all its ads summed.
+        // get_overview_top_ads only covers the top ads, so most posts had no spend.
+        const acct = String(params?.accountId ?? '').replace(/\D/g, '');
+        const start = String(params?.start ?? '');
+        if (!acct || !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+          return new Response(JSON.stringify({ error: 'accountId and start (YYYY-MM-DD) required' }), {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        const authHdr = { 'Authorization': `Bearer ${accessToken}` };
+        const [sy, sm, sd] = start.split('-').map(Number);
+        try {
+          const readAds = async () => {
+            const all: any[] = [];
+            const size = 500;
+            // Four pages at a time: large accounts hold thousands of ads.
+            for (let first = 0; first < 20000; first += size * 4) {
+              const pages = await Promise.all([0, 1, 2, 3].map(async (i) => {
+                const res = await fetch(`https://api.linkedin.com/v2/adCreativesV2?q=search&search.account.values[0]=urn:li:sponsoredAccount:${acct}&count=${size}&start=${first + i * size}&fields=id,reference,status`, { headers: authHdr });
+                const json = await res.json().catch(() => null);
+                return res.ok && Array.isArray(json?.elements) ? json.elements : new Error(json?.message || `LinkedIn ads ${res.status}`);
+              }));
+              for (const page of pages) {
+                if (page instanceof Error) throw page;
+                all.push(...page);
+                if (page.length < size) return all; // the pages after the last one don't matter
+              }
+            }
+            return all;
+          };
+          const readTotals = async () => {
+            const res = await fetch(`https://api.linkedin.com/v2/adAnalyticsV2?q=analytics` +
+              `&dateRange.start.day=${sd}&dateRange.start.month=${sm}&dateRange.start.year=${sy}` +
+              `&timeGranularity=ALL&pivot=CREATIVE&accounts[0]=urn:li:sponsoredAccount:${acct}` +
+              `&fields=impressions,costInLocalCurrency,pivotValue&count=10000`, { headers: authHdr });
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !Array.isArray(json?.elements)) throw new Error(json?.message || `LinkedIn analytics ${res.status}`);
+            return new Map<string, any>(json.elements.map((el: any) => [String(el.pivotValue || '').split(':').pop() || '', el]));
+          };
+          const [ads, totals] = await Promise.all([
+            readAds(),
+            // Without the numbers the ad counts still show.
+            readTotals().catch((e) => { console.error('[get_post_ads] totals:', (e as Error).message); return null; }),
+          ]);
+          const posts = new Map<string, { reference: string; ads: number; active: number; spend: number | null; impressions: number | null }>();
+          for (const ad of ads) {
+            const reference = typeof ad.reference === 'string' ? ad.reference : '';
+            if (!/^urn:li:(share|ugcPost|activity):/.test(reference)) continue;
+            const row = posts.get(reference) ?? { reference, ads: 0, active: 0, spend: totals ? 0 : null, impressions: totals ? 0 : null };
+            row.ads += 1;
+            if (ad.status === 'ACTIVE') row.active += 1;
+            const t = totals?.get(String(ad.id));
+            if (t) {
+              row.spend = (row.spend ?? 0) + (parseFloat(t.costInLocalCurrency || '0') || 0);
+              row.impressions = (row.impressions ?? 0) + Number(t.impressions || 0);
+            }
+            posts.set(reference, row);
+          }
+          return new Response(JSON.stringify({ posts: [...posts.values()] }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        } catch (error) {
+          return new Response(JSON.stringify({ error: (error as Error).message }), {
+            status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       case 'get_overview_videos': {
         // Overview → Video: the funnel per video, aggregated by video name (the same
         // video often runs as several ads across campaigns). One CREATIVE-pivot call

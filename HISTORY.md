@@ -1,5 +1,13 @@
 # HISTORY.md
 
+### Dec 29, 2026 — ThoughtOS space: the picked post as a LinkedIn post, and spend for every advertised post
+
+Asked for by voice. Many advertised posts showed no spend because it came from `get_overview_top_ads`,
+which knows only the 12 best ads of the 30 it reads, over 12 months. The new `get_post_ads` reads all the
+account's ads and one CREATIVE-pivot analytics call and sums them per post, so spend is a total, not a
+floor ("at least" and "+" are gone), with paid impressions beside it. It also replaces `get_creatives` here,
+which returned 3.9 MB for Panorays (3,718 ads). The edge function must be live before the frontend.
+
 ### Dec 28, 2026 — Closed the functions anyone could call
 
 A security audit found two functions here that answered without any login: `apify-proxy` (any request on

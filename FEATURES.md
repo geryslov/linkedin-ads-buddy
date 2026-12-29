@@ -133,12 +133,15 @@ show an **Ads Buddy / ThoughtOS** switch in the sidebar to full-access users. Th
 
 - **Results** ([ResultsTab.tsx](src/components/posts/ResultsTab.tsx), opens first): every published post
   as a bar in date order, one slot per post, scheduled ones after them, a dashed line for the usual
-  post, filter by writer. The picked post shows below with its text, numbers, ads and the people who
+  post, filter by writer. The picked post shows below as it looks in the LinkedIn feed
+  ([LinkedInPost.tsx](src/components/posts/LinkedInPost.tsx): writer, headline, text with *see more*, image,
+  real reaction types; the Like / Comment row is only drawn), then its numbers, ads and the people who
   engaged. *Everyone who engaged* covers all posts. The headline compares the most seen post with the
   median (`standout`, `usualImpressions` in [postsSpace.ts](src/lib/postsSpace.ts)); it needs four posts
   with numbers and a gap of 1.5 times, otherwise it only counts posts. Impressions include ads.
 - **Posts** ([PostsTab.tsx](src/components/posts/PostsTab.tsx)): the AI ask bar, drafts as cards, what
-  goes out next, and the published table with ad spend. A post's reactions open who reacted.
+  goes out next, and the published table with each post's ads, ad spend and paid impressions. These come
+  from edge `get_post_ads`, which sums **every** ad of a post over the last three years. A post's reactions open who reacted.
 - **Documents** ([DocumentsTab.tsx](src/components/posts/DocumentsTab.tsx)): each document as a row of
   pages, one per post in it: grey is published, white a draft or scheduled, dashed has no draft.
 - **Engage**: new posts from the people followed in ThoughtOS.

@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/dashboard/widgets';
 import { cn } from '@/lib/utils';
 import { usePostAds, usePosts, usePublishers } from '@/hooks/usePostsSpace';
-import { postDate, standout, stageOf, titleOf, usualImpressions, type Post } from '@/lib/postsSpace';
+import { postDate, standout, stageOf, titleOf, usualImpressions, type Post, type PostAds } from '@/lib/postsSpace';
+import { LinkedInPost } from './LinkedInPost';
 import { PeoplePanel, PersonAvatar } from './PeoplePanel';
 import { AdsChip, adsOf, Card, day, int, Loaded, moneyIn, monthDay, PageHead, plural, PostSheet, ReactionsSheet, shortDay, type SpaceProps } from './shared';
 
@@ -85,19 +86,15 @@ export function Results({ workspaceId, accessToken, accountId, currency }: Space
 
           <section aria-label="The post you picked" className="mt-10 grid items-start gap-10 lg:grid-cols-2 lg:gap-12">
             <article className="min-w-0">
-              <div className="flex items-center gap-3">
-                <PersonAvatar key={picked.publisher_name} name={picked.publisher_name} url={avatar(picked.publisher_name)} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{picked.publisher_name}</p>
-                  <p className="text-[13px] text-muted-foreground">{day(postDate(picked))}</p>
-                </div>
-                <AdsChip post={picked} ads={ads} />
-              </div>
-              <h3 dir="auto" className="mt-5 text-balance break-words font-display text-[26px] font-semibold leading-tight tracking-[-0.02em]">{titleOf(picked.content)}</h3>
-              <p dir="auto" className="mt-3 line-clamp-[7] whitespace-pre-line break-words text-[15px] leading-relaxed text-text-2">
-                {picked.content.split('\n').slice(picked.content.split('\n').findIndex((l) => l.trim()) + 1).join('\n').trim()}
-              </p>
-              <Facts post={picked} spend={adsOf(ads, picked)?.spend} money={moneyIn(currency)} />
+              <LinkedInPost
+                key={picked.id}
+                post={picked}
+                headline={publishers.data?.find((w) => w.name === picked.publisher_name)?.headline}
+                avatarUrl={avatar(picked.publisher_name)}
+                workspaceId={workspaceId}
+              />
+              <div className="mt-4"><AdsChip post={picked} ads={ads} /></div>
+              <Facts post={picked} paid={adsOf(ads, picked)} money={moneyIn(currency)} />
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => setDetail(true)}>Full post and results</Button>
                 {picked.linkedin_post_url && !picked.linkedin_deleted_at && (
@@ -128,12 +125,12 @@ export function Results({ workspaceId, accessToken, accountId, currency }: Space
   );
 }
 
-function Facts({ post, spend, money }: { post: Post; spend?: number | null; money: (n: number) => string }) {
+function Facts({ post, paid, money }: { post: Post; paid?: PostAds; money: (n: number) => string }) {
   if (!post.impressions) return <p className="mt-4 text-sm text-muted-foreground">LinkedIn has no numbers for this post yet.</p>;
   return (
     <p className="mt-4 text-sm tabular-nums text-text-2">
       <span className="font-medium text-foreground">{plural(post.impressions, 'impression')}</span> including ads, {plural(post.reactions ?? 0, 'reaction')}, {plural(post.comments_count ?? 0, 'comment')}
-      {spend ? `, at least ${money(spend)} in ad spend` : ''}.
+      {paid && paid.spend !== null ? `. ${paid.impressions ? `Its ads brought ${plural(paid.impressions, 'paid impression')} for ${money(paid.spend)}` : 'Its ads have no impressions yet'}` : ''}.
     </p>
   );
 }

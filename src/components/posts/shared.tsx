@@ -114,7 +114,7 @@ function PostDetail({ post, ads: allAds, money, workspaceId }: { post: Post; ads
     ['Comments', int(post.comments_count)],
     ['Reposts', int(post.reshares)],
     ...(ads ? ([['Ads using this post', `${ads.ads}, ${ads.active} active`]] as [string, string][]) : []),
-    ...(ads?.spend ? ([['Ad spend, at least', money(ads.spend)]] as [string, string][]) : []),
+    ...(ads && ads.spend !== null ? ([['Paid impressions', int(ads.impressions)], ['Ad spend', money(ads.spend)]] as [string, string][]) : []),
   ];
   return (
     <>

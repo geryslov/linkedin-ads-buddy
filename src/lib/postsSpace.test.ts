@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { adsByPost, isLivePost, mergePeople, peopleCsv, postOfSection, postsByMonth, standout, stageOf, titleOf, usualImpressions, voiceIntro, type Post, type Reactor } from './postsSpace';
+import { isLivePost, mergePeople, peopleCsv, postOfSection, postsByMonth, standout, stageOf, titleOf, usualImpressions, voiceIntro, type Post, type Reactor } from './postsSpace';
 import { isAllowedRequest } from '../integrations/thoughtos/client';
 
 const post = { status: 'draft', published_at: null, linkedin_post_url: null, schedule_status: null };
@@ -36,18 +36,6 @@ describe('mergePeople', () => {
   });
   it('keeps two people with the same name apart', () => {
     expect(mergePeople([like({ actor_profile_url: 'u1' }), like({ actor_profile_url: 'u2' })], [])).toHaveLength(2);
-  });
-});
-
-describe('adsByPost', () => {
-  it('counts ads per post and sums only the spend it knows', () => {
-    const m = adsByPost(
-      [{ id: 1, reference: 'urn:li:share:9', status: 'ACTIVE' }, { id: 2, reference: 'urn:li:share:9', status: 'PAUSED' }, { id: 3, reference: '' }, { id: 4, reference: 'urn:li:share:8' }],
-      [{ creativeId: '1', spend: 100 }],
-    );
-    expect(m.get('urn:li:share:9')).toEqual({ ads: 2, active: 1, spend: 100 });
-    expect(m.get('urn:li:share:8')).toEqual({ ads: 1, active: 0, spend: null });
-    expect(m.size).toBe(2);
   });
 });
 

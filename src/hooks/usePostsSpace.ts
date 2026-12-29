@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { THOUGHTOS_SITE, thoughtos } from '@/integrations/thoughtos/client';
 import { isPlatformAdmin } from '@/integrations/thoughtos/write';
-import { adsByPost, type Comment, type Post, type Reactor, type Section } from '@/lib/postsSpace';
+import { type Comment, type Post, type PostAds, type Reactor, type Section } from '@/lib/postsSpace';
 
 /** undefined while the stored session loads. */
 export function useThoughtOSSession() {
@@ -216,25 +216,12 @@ export function usePostAds(accessToken: string | null, accountId: string) {
     staleTime: 30 * 60_000,
     retry: false, // reads every ad in the account, too slow to repeat on its own
     queryFn: async () => {
-      const call = async (action: string, params: object) => {
-        const { data, error } = await supabase.functions.invoke('linkedin-api', { body: { action, accessToken, params } });
-        if (error) throw error;
-        if (data?.error) throw new Error(data.error);
-        return data;
-      };
-      const day = (d: Date) => d.toISOString().slice(0, 10);
-      const end = new Date();
-      const start = new Date(end.getTime() - 365 * 86400000);
-      const [list, top] = await Promise.all([
-        call('get_creatives', { accountId }),
-        // Spend is a bonus: without it the ad counts still show.
-        call('get_overview_top_ads', { accountId, dateRange: { start: day(start), end: day(end) }, limit: 12 }).catch(() => null),
-      ]);
-      // On a LinkedIn error the action still answers 200, with LinkedIn's error body.
-      if (!Array.isArray(list?.elements) || list.serviceErrorCode || Number(list.status) >= 400) {
-        throw new Error(list?.message || 'LinkedIn did not return the ads');
-      }
-      return adsByPost(list.elements, top?.ads ?? []);
+      // LinkedIn wants a start date; no post here is older than three years.
+      const start = new Date(Date.now() - 3 * 365 * 86400000).toISOString().slice(0, 10);
+      const { data, error } = await supabase.functions.invoke('linkedin-api', { body: { action: 'get_post_ads', accessToken, params: { accountId, start } } });
+      if (error) throw error;
+      if (!Array.isArray(data?.posts)) throw new Error(data?.error || 'LinkedIn did not return the ads');
+      return new Map((data.posts as (PostAds & { reference: string })[]).map((p) => [p.reference, p]));
     },
   });
 }

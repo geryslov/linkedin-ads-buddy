@@ -123,19 +123,20 @@ function PublishedTable({ posts, ads, avatar, onOpen, workspaceId, currency, max
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] table-fixed text-sm">
+        <table className="w-full min-w-[700px] table-fixed text-sm">
           <thead>
-            <tr className="border-b border-input text-left text-[13px] text-muted-foreground">
-              <th className="w-[44%] pb-2.5 pr-4 font-medium">Post</th>
-              <th className="w-[24%] pb-2.5 pr-4 font-medium">Impressions, including ads</th>
-              <th className="w-[10%] pb-2.5 pr-4 font-medium">Reactions</th>
-              <th className="w-[11%] pb-2.5 pr-4 font-medium" title="From this account's top ads in the last 12 months, so it can be higher">Ad spend</th>
-              <th className="w-[11%] pb-2.5 font-medium">Ads</th>
+            <tr className="border-b border-input text-left align-bottom text-[13px] text-muted-foreground">
+              <th className="w-[31%] pb-2.5 pr-4 font-medium">Post</th>
+              <th className="w-[20%] pb-2.5 pr-4 font-medium">Impressions, including ads</th>
+              <th className="w-[11%] pb-2.5 pr-4 font-medium">Reactions</th>
+              <th className="w-[14%] pb-2.5 pr-4 font-medium">Ads</th>
+              <th className="w-[11%] pb-2.5 pr-4 font-medium">Ad spend</th>
+              <th className="w-[13%] pb-2.5 font-medium">Paid impressions</th>
             </tr>
           </thead>
           <tbody>
             {posts.map((p) => {
-              const spend = adsOf(ads, p)?.spend;
+              const paid = adsOf(ads, p);
               return (
                 <tr key={p.id} className="border-b border-border last:border-b-0">
                   <td className="py-3.5 pr-4">
@@ -162,8 +163,9 @@ function PublishedTable({ posts, ads, avatar, onOpen, workspaceId, currency, max
                       </button>
                     ) : '–'}
                   </td>
-                  <td className="py-3.5 pr-4 tabular-nums">{spend ? `${money(spend)}+` : '–'}</td>
-                  <td className="py-3.5"><AdsChip post={p} ads={ads} /></td>
+                  <td className="py-3.5 pr-4"><AdsChip post={p} ads={ads} /></td>
+                  <td className="py-3.5 pr-4 tabular-nums">{ads.isLoading ? '' : paid && paid.spend !== null ? money(paid.spend) : '–'}</td>
+                  <td className="py-3.5 tabular-nums">{ads.isLoading ? '' : paid && paid.impressions !== null ? int(paid.impressions) : '–'}</td>
                 </tr>
               );
             })}

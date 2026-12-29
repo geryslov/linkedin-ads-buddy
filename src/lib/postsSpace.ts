@@ -145,27 +145,9 @@ export function peopleCsv(people: Person[]): string {
 export interface PostAds {
   ads: number;
   active: number;
-  /** From the account's top ads only, so a floor. Null = not among them. */
+  /** All its ads together. Null = LinkedIn did not return the numbers. */
   spend: number | null;
-}
-
-/** Joins posts to ads: a creative's `reference` is the LinkedIn post it promotes. */
-export function adsByPost(
-  creatives: { id: string | number; reference?: string; status?: string }[],
-  topAds: { creativeId: string; spend: number }[],
-): Map<string, PostAds> {
-  const spendByCreative = new Map(topAds.map((a) => [String(a.creativeId), a.spend]));
-  const out = new Map<string, PostAds>();
-  for (const c of creatives) {
-    if (!c.reference) continue;
-    const row = out.get(c.reference) ?? { ads: 0, active: 0, spend: null };
-    row.ads += 1;
-    if (c.status === 'ACTIVE') row.active += 1;
-    const spend = spendByCreative.get(String(c.id));
-    if (spend !== undefined) row.spend = (row.spend ?? 0) + spend;
-    out.set(c.reference, row);
-  }
-  return out;
+  impressions: number | null;
 }
 
 /** The first line, which is how a LinkedIn post introduces itself. */
